@@ -7,6 +7,10 @@ Fecha: 28-12-2026. Base: Starling 0.9.3. Estado: fase 0 en marcha.
 Que los mods de Starling se conecten entre sí en el teléfono, solos cuando sea
 posible, y también con mods de otras personas.
 
+El puente es **general**: su núcleo no sabe nada de Tinkers' ni de Thaumcraft.
+Esos dos son solo los primeros mods que se conectan. Un mod con mecánicas nuevas
+debe poder conectarse sin cambiar el núcleo.
+
 Primera meta: un metal de otro mod se puede fundir en Tinkers' y volver a
 moldear, sin comandos y sin ganar material gratis.
 
@@ -25,9 +29,25 @@ moldear, sin comandos y sin ganar material gratis.
 El puente usa **registros compartidos**, no dependencias entre mods:
 
 - `anuncio`: cada mod dice "existo, esta es mi versión y esto ofrezco".
-- `materiales`: metal, objeto, cantidad y fluido fundido.
-- `aspectos`: objeto y aspectos de Thaumcraft.
+- `datos`: información de cualquier tipo, con un nombre como `mimod:temperatura`.
 - `servicios`: funciones que un mod ofrece a otro, buscadas por nombre.
+- `avisos`: "ha pasado esto", para que otros mods reaccionen.
+
+Los metales (`puente:material`) y los aspectos (`puente:aspecto`) son dos tipos
+de `datos` más, no partes especiales. Un tipo desconocido se ignora sin fallar.
+Energía, fluidos e inventarios usan lo que Starling ya trae.
+
+### Cómo se conecta un mod con mecánicas distintas
+
+| Caso | Conexión |
+|---|---|
+| Usa objetos, recetas, etiquetas, energía o fluidos normales | Automática, en esa parte |
+| Su autor usa el puente | Completa: publica sus datos, servicios y avisos |
+| No usa el puente, pero su mecánica se ve desde la API | Adaptador: un módulo aparte hecho para ese mod |
+| Su mecánica es interna y no se ve desde fuera | No es posible sin cambiar ese mod |
+
+Que dos mods se comuniquen no decide qué debe pasar entre ellos (por ejemplo,
+qué hace el calor con la magia). Esa regla la escribe un mod o un adaptador.
 
 Reglas:
 
@@ -57,6 +77,7 @@ FALLO, para verlo en el teléfono sin mirar registros. `/puente_prueba` lo repit
 | Metal inventado y anunciado | Se detecta por el anuncio |
 | Metal inventado sin etiqueta ni anuncio | No se detecta y no rompe nada |
 | Anuncio con datos malos o de otra versión | Se rechaza con aviso, sin cerrar el juego |
+| Mecánica inventada (temperatura) que el núcleo no conoce | Otro mod la lee, la usa y recibe sus avisos |
 | Puente no instalado | El mod de prueba arranca y lo dice |
 
 Se amplía en cada fase (fundir, aspectos, ciclos) y después sirve de ejemplo
@@ -76,8 +97,10 @@ eso se comprueba con los mods de verdad.
 ### Fase 1. Núcleo del puente
 - Registros, versiones, lector de etiquetas `c:` y archivo de excepciones.
 - Añadir a `puente_prueba` los metales y los demás casos de la tabla.
+- Mecánica inventada de punta a punta, sin tocar el núcleo.
 - Un informe que diga qué mods y conexiones ha encontrado.
-- **Listo cuando:** detecta los metales del mod de prueba y arranca bien con y sin él.
+- **Listo cuando:** detecta los metales del mod de prueba y arranca bien con y sin él,
+  y la mecánica inventada funciona sin una sola línea propia en el núcleo.
 
 ### Fase 2. Tinkers' funde metales de otros mods
 - Fundir pepita, lingote, bloque y mena, y moldear de vuelta.
