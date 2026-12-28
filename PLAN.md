@@ -1,0 +1,143 @@
+# Plan: mod puente ("mini Forge") para Starling
+
+Fecha: 28-12-2026. Base: Starling 0.9.3. Estado: fase 0 en marcha.
+
+## 1. Objetivo
+
+Que los mods de Starling se conecten entre sí en el teléfono, solos cuando sea
+posible, y también con mods de otras personas.
+
+Primera meta: un metal de otro mod se puede fundir en Tinkers' y volver a
+moldear, sin comandos y sin ganar material gratis.
+
+## 2. Lo que ya se sabe
+
+| Tema | Resultado | De dónde sale |
+|---|---|---|
+| Un mod que usa el código de otro, en el teléfono | No funciona: cada mod se compila solo | Notas del 23-12; el servidor cambió el 26-12, se confirma en la fase 0 |
+| Compartir datos sin ese enlace | Sí: un mod publica un registro propio y otro lo lee | Notas del 23-12: probado en Linux y compila para Android, no visto en un teléfono |
+| Leer etiquetas, recetas y objetos de otros mods | La API lo ofrece | Documentación y conector de Starling |
+| Energía, fluidos e inventarios comunes | Starling ya los trae | Documentación de Starling |
+| Conector Starling | Sirve para consultar la API. Está hecho para portar mods de Modrinth y enviarlos a la biblioteca pública, así que el puente no se hace con él | Descripción del conector |
+
+## 3. Diseño
+
+El puente usa **registros compartidos**, no dependencias entre mods:
+
+- `anuncio`: cada mod dice "existo, esta es mi versión y esto ofrezco".
+- `materiales`: metal, objeto, cantidad y fluido fundido.
+- `aspectos`: objeto y aspectos de Thaumcraft.
+- `servicios`: funciones que un mod ofrece a otro, buscadas por nombre.
+
+Reglas:
+
+1. Solo tipos de Rust estándar y de la API, para que sean iguales en todos los mods.
+2. La versión va en el nombre del registro (`..._v1`), para no romper mods viejos.
+3. Cada mod debe seguir funcionando si el puente no está instalado.
+4. Un archivo de excepciones permite desactivar o corregir cualquier conexión.
+5. Si algo falla, se salta esa conexión y se escribe en el registro del juego.
+
+**Límite conocido:** los fluidos se declaran al arrancar, antes de ver la lista
+completa de objetos de otros mods. Por eso empezamos con una lista de metales
+conocidos (cobre, estaño, plata, plomo, níquel...). Un metal totalmente nuevo
+necesitará un anuncio del otro mod o una entrada en la lista.
+
+## 3b. El mod de prueba (idea del usuario)
+
+Un mod propio, `puente_prueba`, que hace de "mod de otra persona" y examina el
+puente. Al entrar en un mundo escribe en el chat una línea por prueba, con OK o
+FALLO, para verlo en el teléfono sin mirar registros. `/puente_prueba` lo repite.
+
+| Caso | Qué debe pasar |
+|---|---|
+| Dato enviado del puente al mod de prueba | Llega igual |
+| Dato enviado del mod de prueba al puente | Llega igual |
+| Función del puente llamada desde el mod de prueba | Devuelve lo correcto |
+| Metal conocido con etiqueta común (estaño) | Se detecta solo |
+| Metal inventado y anunciado | Se detecta por el anuncio |
+| Metal inventado sin etiqueta ni anuncio | No se detecta y no rompe nada |
+| Anuncio con datos malos o de otra versión | Se rechaza con aviso, sin cerrar el juego |
+| Puente no instalado | El mod de prueba arranca y lo dice |
+
+Se amplía en cada fase (fundir, aspectos, ciclos) y después sirve de ejemplo
+para otros autores. No prueba por sí solo que Tinkers' o Thaumcraft funcionen:
+eso se comprueba con los mods de verdad.
+
+## 4. Fases
+
+### Fase 0. Preparación y dudas
+- Montar Starling 0.9.3, el juego de prueba y la comprobación de Android.
+- Confirmar en el servidor actual que un mod dependiente no compila.
+- Hacer `puente` y `puente_prueba` mínimos: dato de ida, de vuelta y función.
+- **Prueba en tu teléfono:** instalas los dos y me dices qué líneas salen en el chat.
+- **Listo cuando:** las tres pruebas dan OK en el teléfono. Si falla, se para y se
+  cambia el diseño antes de gastar más.
+
+### Fase 1. Núcleo del puente
+- Registros, versiones, lector de etiquetas `c:` y archivo de excepciones.
+- Añadir a `puente_prueba` los metales y los demás casos de la tabla.
+- Un informe que diga qué mods y conexiones ha encontrado.
+- **Listo cuando:** detecta los metales del mod de prueba y arranca bien con y sin él.
+
+### Fase 2. Tinkers' funde metales de otros mods
+- Fundir pepita, lingote, bloque y mena, y moldear de vuelta.
+- Comprobar que ningún ciclo de fundir y moldear da material de más.
+- **Listo cuando:** se hace a mano en un mundo de supervivencia nuevo y Tinkers'
+  sigue igual sin el puente.
+- **Necesita:** código de Tinkers' (`tconstruct-...-codigo.tgz`).
+
+### Fase 3. Thaumcraft calcula aspectos solo
+- Sumar los aspectos de los ingredientes de cada receta, con límite y excepciones.
+- Evitar bucles (A hace B y B hace A) y respetar los aspectos puestos a mano.
+- Calcularlo una vez al cargar, para no frenar el teléfono.
+- **Listo cuando:** los objetos de Tinkers' y del mod de prueba tienen aspectos razonables.
+- **Necesita:** código de Thaumcraft (`thaumcraft-codigo-0.111.0.tgz` o posterior).
+
+### Fase 4. Twilight Forest y demás
+- Pasar al puente el enlace Thaumcraft-Twilight Forest que ya existe.
+- Mantener tu regla: sin biomas, árboles ni menas de Thaumcraft en el bosque.
+- Después, Mo' Creatures y los mods de otras personas, uno por uno.
+
+### Fase 5. Reglas para otros autores
+- Guía corta, plantilla y ejemplo para que otros mods se conecten.
+- Publicar solo si tú lo pides, y tras revisar la licencia de cada mod.
+
+## 5. Reparto para gastar menos tokens
+
+| Trabajo | Quién |
+|---|---|
+| Diseño, decisiones y revisión final | Yo (modelo principal) |
+| Escribir código y repetir pruebas | Un agente Sonnet, uno a la vez |
+| Buscar en el código y resumir registros | Un agente Haiku, solo si hay mucho que leer |
+
+- Cada agente recibe un encargo corto: archivos, límites, prueba y formato de respuesta.
+- Graphify localiza funciones; se lee solo ese trozo.
+- `ESTADO.md` guarda lo hecho y el siguiente paso, para no estudiar todo otra vez.
+- No me fío solo del "todo pasa": reviso el código y miro las capturas del juego.
+
+## 6. Pruebas de cada entrega
+
+1. Compila en Linux.
+2. Funciona en el juego: solo, con cada mod y con todos juntos.
+3. Pasa la comprobación de Android y las reglas del servidor (32 MiB y 64 MB).
+4. Se prueba en supervivencia, sin comandos.
+5. Un mundo viejo sigue abriendo.
+6. Tú lo pruebas en el teléfono. Hasta entonces no digo que funciona ahí.
+
+## 7. Riesgos
+
+| Riesgo | Qué haremos |
+|---|---|
+| El intercambio de datos falla en el teléfono | Se prueba primero, en la fase 0 |
+| Material infinito | Prueba automática de ciclos y lista de excepciones |
+| Otro mod no usa etiquetas comunes | Entrada a mano en la lista |
+| Starling se actualiza | Fijar 0.9.3 y revisar antes de subir de versión |
+| El contenedor se borra | Guardar en GitHub al final de cada fase |
+
+## 8. Lo que falta de tu parte
+
+1. Código de Tinkers' (para la fase 2) y de Thaumcraft (para la fase 3).
+2. Decidir si guardo el trabajo en `kit-starling`, que es privado y está vacío.
+3. Probar en el teléfono al final de cada fase.
+
+Las fases 0 y 1 no necesitan tus archivos.
