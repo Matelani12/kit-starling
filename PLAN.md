@@ -37,6 +37,25 @@ Los metales (`puente:material`) y los aspectos (`puente:aspecto`) son dos tipos
 de `datos` más, no partes especiales. Un tipo desconocido se ignora sin fallar.
 Energía, fluidos e inventarios usan lo que Starling ya trae.
 
+### Protecciones (de Forge, NeoForge y Fabric; ver INVESTIGACION.md)
+
+1. **Dos momentos:** primero todos publican, después se lee. El orden de carga
+   no debe importar, y un mod puede pedir "avísame cuando aparezca esto".
+2. **Firma en cada función:** nombre, versión y tipos. Si no coincide, no se
+   llama, y se dice qué dos mods no se entienden.
+3. **Fallos aislados:** si un mod devuelve un error, se anota quién fue y se sigue.
+4. **Límite de bucles:** si A avisa a B y B a A, se corta a cierta profundidad.
+5. **Número de cambio:** sube cuando cambian los datos, para no usar copias viejas.
+6. **Duplicados sin depender del orden:** nadie pisa lo de otro mod; decide una
+   lista de preferencia y, en empate, el nombre.
+7. **Nombres antiguos:** alias para lo que se renombra y reglas "solo si existe".
+8. **Versión mayor y menor:** la mayor rompe, la menor solo añade.
+
+Por comprobar en Starling antes de la fase 1: si se puede publicar tras el
+arranque (si no, cada mod publicará al arrancar una única "puerta" que consulta
+datos vivos), si un fallo grave de un mod se puede contener en el teléfono, si
+las funciones siguen valiendo tras una recarga, y qué ven cliente y servidor.
+
 ### Cómo se conecta un mod con mecánicas distintas
 
 | Caso | Conexión |
@@ -78,6 +97,10 @@ FALLO, para verlo en el teléfono sin mirar registros. `/puente_prueba` lo repit
 | Metal inventado sin etiqueta ni anuncio | No se detecta y no rompe nada |
 | Anuncio con datos malos o de otra versión | Se rechaza con aviso, sin cerrar el juego |
 | Mecánica inventada (temperatura) que el núcleo no conoce | Otro mod la lee, la usa y recibe sus avisos |
+| Función con otra firma | No se llama y se nombra a los dos mods |
+| Un mod devuelve un error | Se anota y los demás siguen |
+| Dos mods que se avisan sin fin | Se corta sin colgar el juego |
+| Dos mods ofrecen el mismo metal | Mismo resultado en cualquier orden de carga |
 | Puente no instalado | El mod de prueba arranca y lo dice |
 
 Se amplía en cada fase (fundir, aspectos, ciclos) y después sirve de ejemplo
