@@ -94,3 +94,48 @@ El fluido debe tener forma en el mundo (`"world"` en `data/<mod>/sunrise/fluid/<
 puede ir con `"bucket": false`). Sin ella el juego no tiene con qué dibujarlo dentro de un
 tanque y sale la textura de «falta» (visto en el juego). Objetos y fluido deben ser del mod
 que los anuncia.
+
+## Recetas que solo existen en el código (desde la 0.3.0)
+
+Las recetas que son archivos (`data/<mod>/recipe/*.json`) **no hay que declararlas**:
+«JEI para Starling» ya las lee solo, también las de tipos nuevos. Esto es solo para
+las recetas que tu mod hace en código y no están en ningún archivo.
+
+Declara el registro `<su id>:recetas_v1`, de tipo `String`, y mete una entrada por receta
+(en `Hooks::register`). No hace falta depender del puente ni de JEI: sin ellos no pasa nada.
+
+    const RECETAS: RegistryKey<String> = RegistryKey::new("mimod:recetas_v1");
+    r.declare_registry(RECETAS, RegistryOptions::new());
+    r.register_entry(RECETAS, "mimod:mi_receta", texto_json.to_owned());
+
+El texto es siempre así:
+
+    {"estacion": "mimod:altar",
+     "titulo": "Altar",
+     "entradas": [{"item": "minecraft:glowstone_dust", "cantidad": 2},
+                  {"etiqueta": "c:ingots/iron"},
+                  {"fluido": "minecraft:lava", "mb": 250}],
+     "salidas":  [{"item": "mimod:esencia", "cantidad": 3, "probabilidad": 0.25}]}
+
+- `estacion`: el objeto o bloque donde se hace (sale como icono). `titulo`: hasta 64 letras;
+  también puede ser una clave de idioma.
+- Cada parte lleva **uno** de `item`, `etiqueta` o `fluido`, con el mod delante.
+- `cantidad` de 1 a 99 (1 si falta); `mb` de 1 a 1000000 (1000 si falta); `probabilidad`
+  de más de 0 a 1.
+- De 1 a 16 entradas y de 1 a 16 salidas; 4096 bytes por receta; 500 recetas por mod.
+
+El puente publica un único complemento, `puente:jei_plugin_v1`, con una categoría por
+cada par de estación y título. Reglas:
+
+- Una receta mal escrita, o con algo que el juego no conoce, se salta y se anota en el
+  registro del juego con el motivo (`puente: receta ignorada …`). Las demás siguen.
+- Si ya hay una receta de archivo con **las mismas cosas** de entrada y de salida, la
+  declarada no se repite (`no se repite`). No se miran las cantidades: dos recetas que
+  solo se distinguen en eso cuentan como la misma.
+- Las excepciones del usuario sirven: `mods`, `tipos: ["puente:recetas"]` (apaga todas)
+  y `entradas: [{"tipo": "puente:recetas", "id": "mimod:mi_receta", "origen": "mimod"}]`.
+- La lista se fija al arrancar: no cambia con `/reload`.
+
+La forma de `puente:jei_plugin_v1` es la que pide «JEI para Starling» 26.3.4 (su `jei_plugin_v1`).
+Si JEI la cambia y le cambia el nombre, o los tipos dejan de coincidir, JEI simplemente
+no verá el complemento; no puede romper el juego.

@@ -1,0 +1,1 @@
+{"type": "prueba_prensa:pressing", "ingredients": [{"ingredient": "#c:ingots/iron", "count": 2}], "result": {"id": "prueba_prensa:placa_hierro", "count": 1}, "processing_time": 100}

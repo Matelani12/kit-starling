@@ -1,0 +1,1 @@
+{"type": "prueba_mezcla:crafting", "input": "prueba_mezcla:cristal_raro", "tool": "minecraft:shears", "fuel": "minecraft:blaze_powder", "energy": 5000, "energy_per_tick": 40, "chance": 0.5, "output": {"id": "minecraft:diamond", "count": 1}, "secondary": {"id": "minecraft:emerald", "chance": 0.25}, "byproducts": [{"item": "minecraft:flint", "chance": 10}]}

@@ -1,0 +1,1 @@
+{"type": "prueba_prensa:pressing", "ingredients": ["minecraft:copper_ingot"], "fluid_input": {"fluid": "minecraft:water", "amount": 250}, "results": [{"id": "prueba_prensa:placa_cobre", "count": 3}]}

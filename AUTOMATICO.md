@@ -116,3 +116,23 @@ Regla: el nombre **propone**, otra señal **confirma**. Nunca fundir ni crear na
 - Si `list_resources(ServerData)` devuelve algo en el cliente real.
 - REI con complementos de JEI, Every Compat, KubeJS, Thaumcraft.
 - Nada se compiló ni se ejecutó.
+
+## Añadir recetas y etiquetas calculadas al cargar (fase 2J, paso C)
+
+**Sí se puede**, y sirve a mods que no conocen el puente: lo que se añade son recetas y
+etiquetas normales del juego. Experimento: `pruebas/mods_jei/exp_generador` (no va en el puente).
+
+| Qué | Cómo se sabe |
+|---|---|
+| `Hooks::data_pack_files(&self, host, event)`: se empujan `(ruta, bytes)` en `event.files`; rutas `recipe/mod:x`, `tags/mod:item/x`, `loot_table/…`, `advancement/…` (sin `.json`) | Comprobado: la receta (cortapiedras) sale en JEI y la etiqueta funciona con `/clear` |
+| Momento: al abrir el mundo y en cada `/reload`, antes de montar recetas y etiquetas | Comprobado |
+| Lado: servidor (también el de un solo jugador) | Comprobado en un jugador; servidor dedicado, deducido |
+| Para leer lo de otros: `add_server_reload_listeners` con `ServerReloadListener::prepare` y `FileToIdConverter::json("recipe")`; guardar el resultado **en `prepare`** | Comprobado: el orden es `prepare` → `data_pack_files` → aplicar |
+| La documentación del SDK dice que los «apply» van antes de `data_pack_files` | Comprobado que **no** es así: guardando al aplicar, la primera apertura salió vacía |
+| `host.list_resources(ServerData, …)` dentro de `data_pack_files` ya ve los archivos al abrir | Visto (2046 archivos); en `/reload` se supone que aún ve los anteriores (no comprobado) |
+| Lo añadido queda por debajo de los datapacks del mundo | Documentación, no comprobado |
+| Teléfono (Android) | El experimento compila para Android y no le falta ningún símbolo; **no probado en un teléfono** |
+
+Límites: solo ve archivos (no las recetas hechas en código de otro mod); escribir una
+etiqueta que ya existe se suma a ella, así que hay que evitar regalar material; en
+multijugador lo necesita el servidor. No se ha añadido nada de esto al puente.

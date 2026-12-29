@@ -1,5 +1,6 @@
 //! Puente: conecta mods nativos sin que ninguno enlace el código de otro.
 //! Aquí solo se une el juego con el núcleo (ver CONTRATO.md).
+mod jei;
 mod material;
 mod nucleo;
 
@@ -39,6 +40,7 @@ impl Hooks for Puente {
         log::info!("puente: registrado");
         r.declare_registry(PUERTA, RegistryOptions::new());
         r.register_entry(PUERTA, "puente:puerta", Arc::new(nucleo::puerta));
+        jei::publicar(r);
     }
 
     fn server_started(&self, host: &mut dyn ServerHost, _: &mut ServerStartedEvent) {

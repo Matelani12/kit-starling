@@ -1,0 +1,11 @@
+[package]
+name = "mod-prueba_mezcla"
+version = "1.0.0"
+edition = "2024"
+
+[dependencies]
+sunrise-mod-api = { path = ".sunrise/sdk/api/crates/sunrise-mod-api" }
+log = "0.4"
+
+[lib]
+crate-type = ["dylib"]

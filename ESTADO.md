@@ -164,3 +164,23 @@ Sustituye al «A MEDIAS» de arriba: el usuario dio permiso y se terminó.
   `/home/user/tconstruct` al código), puente 7/7. Android: ANDROID OK, ACEPTADO, 0 símbolos faltan (los dos).
 - `entrega/`: `puente-0.2.2.smod` y `tconstruct-1.1.2.smod`. Capturas `pruebas/fase2c-*.png`.
 - Sin probar: fundición grande en supervivencia, moldes de oro, teléfono, servidor dedicado.
+
+## Fase 2J: JEI entiende mods nuevos (29-12-2026)
+- Sin el puente, «JEI para Starling» 26.3.4 (sin modificar) enseña las recetas vanilla y las
+  de un tipo nuevo (etiquetas, cantidades, fluidos, tiempo, estación por el nombre; recetas y
+  usos). Le falta: una receta cuyos campos no reconoce (`consumes`/`gives`), un `fuel` de
+  entrada, una salida metida en `secondary`, las notas a partir de la tercera; y enseña
+  `Chance: 0.5` en bruto y el título «Crafting» para un tipo ajeno llamado `…:crafting`.
+- En Linux JEI choca con los otros mods por `serde`: los **otros** (también el puente) se
+  compilaron en copias de laboratorio con su misma línea (`herramientas/jei/compilar.sh`). JEI no
+  se tocó. En Android cada mod va aparte y el paquete entregado no lleva ese cambio.
+- Puente 0.3.0: `<mod>:recetas_v1` y `puente:jei_plugin_v1` en `puente/src/jei/` (fuera del
+  núcleo). Los tipos de `jei/tipos.rs` repiten la forma que pide JEI (MIT), sin su código.
+- En el juego (Linux): dos recetas de código salen (recetas y usos, 25 %), la mal escrita y las
+  dos repetidas se saltan con su motivo; dos órdenes de carga; sin JEI y sin puente, sin errores;
+  excepción de una entrada; 17 OK con y sin JEI. Capturas `pruebas/fase2j-*.png`.
+- Pruebas de unidad 10/10, núcleo limpio; puente y cuatro mods de prueba: ANDROID OK,
+  ACEPTADO, 0 símbolos faltan. `entrega/puente-0.3.0.smod` sustituye al 0.2.2.
+- Paso C: se pueden añadir recetas y etiquetas al cargar (`AUTOMATICO.md`); no está en el puente.
+- Sin probar: teléfono, servidor dedicado, varios jugadores, puente 0.3.0 con Tinkers' 1.1.2.
+- Los guiones de las partidas están en `herramientas/jei/` (usan `lab/jj`).
