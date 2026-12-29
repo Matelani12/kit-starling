@@ -154,7 +154,7 @@ fn valores_por_recetas() {
         r(&[(&["m:palo"], 1)], "m:astilla", 10),
         r(&[(&["m:lingote"], 1)], "m:caro", 1),
         r(&[(&["m:tabla"], 1)], "m:caro", 1),
-    ]);
+    ], &BTreeSet::new());
     let de = |k: &str| v.get(k).copied();
     assert_eq!(de("m:lingote"), Some(90)); // lo del mod no se toca
     assert_eq!(de("m:pepita"), Some(10));
@@ -212,4 +212,33 @@ fn lo_que_se_ve_en_la_pantalla() {
     let r = regla(json!({"al_ocurrir": "puente:consumir", "si": {"objeto": ["minecraft:apple", "minecraft:*"]},
         "paga": {"objeto:minecraft:dirt": 2}, "suma": {"magia:mana": 1, "objeto:minecraft:stick": 4}}));
     assert_eq!(r.cosas(), [vec![("item", "minecraft:apple", 1), ("item", "minecraft:dirt", 2)], vec![("item", "minecraft:stick", 4)]]);
+}
+
+#[test]
+fn menas_y_brutos_valen_lo_que_dan() {
+    let r = |entradas: &[(&[&str], i64)], salida: &str, cantidad: i64| Receta {
+        entradas: entradas.iter().map(|(o, n)| (o.iter().map(|x| x.to_string()).collect(), *n)).collect(),
+        salida: salida.into(),
+        cantidad,
+    };
+    let tabla: BTreeMap<String, i64> = [("m:lingote", 50), ("m:rara", 7)].map(|(k, v)| (k.to_owned(), v)).into();
+    let crudos: BTreeSet<String> = ["m:mena", "m:bruto", "m:rara", "m:sola"].map(str::to_owned).into();
+    let recetas = [
+        r(&[(&["m:mena", "m:bruto", "m:pico"], 1)], "m:lingote", 1),
+        r(&[(&["m:mena"], 1)], "m:pepita", 1),
+        r(&[(&["m:rara"], 1)], "m:lingote", 1),
+        r(&[(&["m:sola"], 1)], "m:nada", 1),
+        r(&[(&["m:lingote"], 1)], "m:pepita", 10),
+        r(&[(&["m:bruto"], 9)], "m:bloque_bruto", 1),
+        r(&[(&["m:bloque_bruto"], 1)], "m:bruto", 9),
+    ];
+    let v = completar_valores(&tabla, &recetas, &crudos);
+    let de = |k: &str| v.get(k).copied();
+    assert_eq!(de("m:mena"), Some(50)); // lo que más vale, no la pepita
+    assert_eq!(de("m:bruto"), Some(50));
+    assert_eq!(de("m:bloque_bruto"), Some(450));
+    assert_eq!(de("m:pepita"), Some(5)); // no se encarece ni abarata
+    assert_eq!(de("m:rara"), Some(7)); // lo que puso el mod, se respeta
+    assert_eq!(de("m:pico"), None); // no es crudo: no se adivina
+    assert_eq!(de("m:sola"), None);
 }

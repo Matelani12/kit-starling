@@ -374,6 +374,15 @@ pub fn recetas_que_se_entienden() -> Vec<crate::formas::puro::Receta> {
         .collect()
 }
 
+/// Las menas y los materiales en bruto: por su etiqueta común o por la familia que les tocó.
+pub fn crudos() -> BTreeSet<String> {
+    let guard = visto();
+    let Some(v) = guard.as_ref() else { return BTreeSet::new() };
+    let etiquetados = ["c:ores", "c:raw_materials"].into_iter().filter_map(|t| v.etiquetas.get(t)).flatten();
+    let de_familia = v.resultado.familias.values().flat_map(|f| [puro::Forma::Mena, puro::Forma::Bruto].into_iter().filter_map(|x| f.get(&x)));
+    etiquetados.chain(de_familia.flat_map(|o| o.keys())).cloned().collect()
+}
+
 /// Lo que se anuncia como datos del puente, además de lo de otros módulos.
 pub const TIPOS: [&str; 3] = [FAMILIA, RECETA, MAQUINA];
 

@@ -308,6 +308,10 @@ En `data/<mod>/puente/reglas/*.json` (de un mod o datapack) o en `sunrise-mods/p
 - Si falta un mod, la regla espera. Si está mal escrita, `/puente reglas` dice por qué.
 - Se rechazan las conversiones que al dar la vuelta regalan recursos. Una regla no se dispara a sí misma.
 
+**Menas y brutos (0.8.1).** Con `calcular`, las menas (`c:ores`) y los materiales en bruto (`c:raw_materials`), o los
+que el puente reconoce, valen lo que sale de ellos en el horno; si salen cosas distintas, la que más vale. Lo que puso el mod
+no se toca.
+
 **En JEI (0.8.0).** «Usos» del conversor enseña cada regla en marcha con el nombre que puso su mod; el objeto o
 líquido que gasta o da una regla también lleva a ella, y cada `puente:valor_objeto` tiene su página «Valor: …». No hay
 que declarar nada: sale de los `nombre` de las formas. Se pone al día al entrar al mundo y con `/reload`. Se apaga con

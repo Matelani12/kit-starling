@@ -134,7 +134,7 @@ impl Todo {
             puro::VALOR_OBJETO => {
                 let (titulo, mut tabla, calcular) = puro::leer_tabla(v)?;
                 if calcular {
-                    tabla = puro::completar_valores(&tabla, &auto::recetas_que_se_entienden());
+                    tabla = puro::completar_valores(&tabla, &auto::recetas_que_se_entienden(), &auto::crudos());
                 }
                 self.valores.insert(nombre.to_owned(), (titulo, tabla));
             }

@@ -338,4 +338,12 @@ de objeto tiene su página. Código: `jei/conexiones.rs`, `jei/textos.rs`, `form
   reglas); apagado, desaparecen y las reglas siguen; `/reload` no las duplica. Capturas `pruebas/linux-080-jei-*`.
 - Mods reales (Tinkers', Thaumcraft, Bosque): 17 OK, 0 FALLO y las mismas cuentas que la 0.7.1 con los mismos mods. ANDROID OK, ACEPTADO, 0 símbolos faltan.
 - Desde un objeto que gasta una regla (carbón) se llega a ella.
-- Sin probar: teléfono; un invitado sin el puente; mundo con más de 5000 valores.
+- El usuario lo probó en su teléfono: «funciona bien».
+- Sin probar: un invitado sin el puente; mundo con más de 5000 valores.
+
+## Puente 0.8.1: valor para menas y metales en bruto (29-12-2026)
+`completar_valores` hace una vuelta más, hacia atrás, solo para menas y brutos (`auto::crudos`). Así fundir ni gana ni pierde.
+- Linux: 45/45 de unidad; de 25 a 34 objetos con valor en `prueba_magia`; hierro en bruto y mena 50, bloque de oro en bruto 720.
+- Mods reales: 17 OK, 0 FALLO, mismas cuentas que la 0.8.0. ANDROID OK, ACEPTADO, 0 símbolos faltan.
+- Límite: una mena que al picarla da varias unidades (lapislázuli) vale como una, que es lo que da el horno.
+- Los aspectos de Thaumcraft no cambian: los calcula él, no el puente. Falta el teléfono.

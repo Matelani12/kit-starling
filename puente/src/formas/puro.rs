@@ -513,7 +513,30 @@ fn resto(id: &str) -> Option<&'static str> {
 
 /// Completa la tabla con las recetas: lo fabricado vale lo que cuestan sus ingredientes por
 /// el camino más barato, así fabricar nunca gana. Lo que puso el mod no se toca.
-pub fn completar_valores(tabla: &BTreeMap<String, i64>, recetas: &[Receta]) -> BTreeMap<String, i64> {
+///
+/// Los `crudos` (menas, metales en bruto) no se fabrican: valen lo que sale de ellos, y si salen
+/// cosas distintas, la que más vale. Así transformarlos tampoco gana.
+pub fn completar_valores(tabla: &BTreeMap<String, i64>, recetas: &[Receta], crudos: &BTreeSet<String>) -> BTreeMap<String, i64> {
+    let valores = por_ingredientes(tabla, recetas);
+    let mut de_crudos: BTreeMap<String, i64> = BTreeMap::new();
+    for r in recetas {
+        let ([(opciones, n)], Some(sale)) = (r.entradas.as_slice(), valores.get(&r.salida)) else { continue };
+        // Solo uno por uno: nueve brutos hacen un bloque, pero eso no dice qué vale el bruto.
+        let Some(vale) = sale.checked_mul(r.cantidad).filter(|v| *n == 1 && (1..=TOPE).contains(v)) else { continue };
+        for o in opciones.iter().filter(|o| crudos.contains(*o) && !valores.contains_key(*o)) {
+            let v = de_crudos.entry(o.clone()).or_insert(vale);
+            *v = vale.max(*v);
+        }
+    }
+    if de_crudos.is_empty() {
+        return valores;
+    }
+    // Otra vuelta para lo que se fabrica con ellos, como el bloque de metal en bruto.
+    de_crudos.extend(tabla.clone());
+    por_ingredientes(&de_crudos, recetas)
+}
+
+fn por_ingredientes(tabla: &BTreeMap<String, i64>, recetas: &[Receta]) -> BTreeMap<String, i64> {
     let mut valores = tabla.clone();
     // Cada vuelta solo pone o abarata; con enteros positivos se acaba.
     for _ in 0..200 {
