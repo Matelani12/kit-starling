@@ -163,7 +163,12 @@ que nadie lo modifique. El puente traduce.
   desconocidos; 3) nombre con comprobación; 4) multijugador.
 - **Listo cuando:** un mod inventado, que JEI y el puente no conocen, muestra sus
   recetas en JEI sin cambiar ninguno de los dos.
-- **Necesita:** "JEI para Starling" (`.smod` y, si existe, su código).
+- **Hallazgo (29-12, leyendo el código de "JEI para Starling" 26.3.4 que envió el usuario,
+  sin probar):** ese JEI ya descubre solo los tipos de receta desconocidos y les crea una
+  categoría (`src/generic.rs`). El puente NO debe repetirlo: solo lleva lo que JEI no puede
+  ver, las recetas hechas en código (como los metales anunciados de Tinkers'). Primero
+  se prueba en el juego qué enseña ya y qué deja fuera.
+- JEI 26.3.4 también usa `serde` con `derive`: en Linux puede chocar con otros mods (ver ESTADO.md).
 
 ### Fase 3. Thaumcraft calcula aspectos solo
 - Sumar los aspectos de los ingredientes de cada receta, con límite y excepciones.
