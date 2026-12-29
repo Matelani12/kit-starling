@@ -68,7 +68,10 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
 - Puente 0.5.0 (hecho, Linux y Android OK; detalles en `ESTADO.md` y `CONTRATO.md`): polvos con material
   conocido, etiquetas madre, recetas de máquina calculadas por plantilla y ayuda en `/puente porque`.
   Con él, Create tritura, funde y lava el estaño ajeno igual que su zinc; se funden los polvos de Mekanism.
-  Falta el teléfono. Antes: probar juntos puente 0.5.0, Tinkers' 1.1.3 y Thaumcraft 0.110.1.
+  Falta el teléfono.
+- Prueba conjunta (Linux): puente 0.5.0, Tinkers' 1.1.3, Thaumcraft 0.110.1 y los de prueba; y lo mismo con
+  Create y Mekanism. 17 OK, dos órdenes, mundo de las versiones anteriores intacto, sin aspectos de más.
+  Aviso sin aclarar al cargar: recetas con `c:nuggets|plates|storage_blocks/tin` «cannot be placed».
 
 ## Fase 3: Thaumcraft 0.110.1 (Linux, 29-12-2026)
 - `parches/thaumcraft-0.110.1-aspectos.patch`: se aplica con `git apply` sobre el paquete 0.110.0

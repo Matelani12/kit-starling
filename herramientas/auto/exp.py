@@ -50,4 +50,9 @@ def cast(molde, donde='tconstruct:seared_table'):
         if m:
             sale = m.group(1) or m.group(2)
             break
+        # Al hacer un molde, la mesa gasta la pieza y deja el molde en la ranura de entrada.
+        m = re.search(r'Slot: 0b, id: "([^"]+_cast)"', d)
+        if m and m.group(1) != molde:
+            sale = m.group(1)
+            break
     return (sale, antes - sum(n for n, _ in tank()))
