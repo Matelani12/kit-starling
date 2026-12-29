@@ -277,4 +277,14 @@ Guiones en `herramientas/formas/`. En Linux, con mods compilados por separado qu
 - Unidad: 36 pasan. Una revisión del código halló 7 posibles fallos (cobrar entero dando una parte, cobrar por un efecto mal
   escrito, un límite con texto que se callaba…): corregidos.
 
-Sin probar: multijugador, servidor dedicado y el teléfono.
+Teléfono: probado por el usuario (29-12-2026), sin capturas. 
+
+Multijugador en red local (`herramientas/formas/red.sh`, dos juegos en Linux): el invitado entra; aura, sed y niveles van
+por separado; solo gana quien rompe; el conversor funciona y le habla al invitado; sin permisos no puede crear reglas. También
+con Tinkers', Thaumcraft y Twilight Forest: 0 fallos. Todos deben llevar los mismos mods: lo exige Starling.
+
+Servidor dedicado: sin probar. El juego arranca con `--dedicated`, pero no carga el código de los mods; hace falta exportarlo
+con `sunrise-launcher native-build --server-output`, que no está en el laboratorio.
+
+Plantilla de la guía: añade una cantidad (`calma`), un suceso (`susto`) y una regla. Con el puente salen en `/puente mecanicas` y
+`/puente reglas`. Compila para Android.

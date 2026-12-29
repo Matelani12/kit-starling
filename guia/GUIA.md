@@ -41,6 +41,8 @@ Un metal con líquido propio se anuncia en `puente:material`: ver «Metal que na
 2. Avisa de lo que pasa en tu mod (un hechizo, una explosión) con `puente:suceso`.
 3. Si quieres, añade reglas en `data/<tu_mod>/puente/reglas/`. El jugador también puede escribir las suyas.
 
+La `plantilla/` ya trae las tres cosas: una cantidad (`calma`), un suceso (`susto`) y una regla.
+
 No hace falta conocer a los otros mods. Formatos en `CONTRATO.md`, «Formas comunes»; ejemplos en `pruebas/formas/`.
 
 ## 5. Reglas
