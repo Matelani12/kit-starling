@@ -315,3 +315,15 @@ Sin probar: el teléfono y máquinas de mods reales con varios ingredientes (Cre
 - Mods reales: 17 OK y mismas conexiones. Unidad 41/41, núcleo limpio, ANDROID OK, 0 símbolos faltan.
 - El usuario probó la 0.7.0 en su teléfono: «funciona bien». Sin probar: 0.7.1 con JEI en el teléfono; recetas calculadas de horno
   normal (`minecraft:smelting`) en JEI.
+
+## JEI táctil 26.3.5 (29-12-2026)
+Encargo del usuario sobre su «JEI para Starling» 26.3.4 (MIT). En el repositorio solo van los cambios: `jei/tactil-26.3.5.patch`
+(se aplica con `patch -p1` sobre el 26.3.4 descomprimido). El JEI entero no se guarda aquí.
+
+- `src/touch.rs`: ficha con botones al tocar, fila de botones (mods, catalejo, borrar; «atrás» en las recetas), arrastrar pasa una
+  página cada vez, botones pequeños con margen. `src/mods.rs`: lista de mods en marcha. Opción «Modo táctil»: activa en Android.
+- Por qué: el toque directo de Starling solo manda clic izquierdo, no avisa a los mods de los huecos tocados y parte el arrastre en
+  trocitos de rueda. Por eso la ficha nunca tapa el inventario y la llave abre los ajustes completos.
+- Linux: ficha, recetas, atrás, catalejo, mods, filtro y ajustes, con ratón simulado (`pruebas/linux-jei-*.png`). 52 pruebas de unidad.
+  ANDROID OK, ACEPTADO, 0 símbolos faltan.
+- Sin probar: dedos de verdad en el teléfono. El catalejo no puede leer lo tomado en creativo (avisa).

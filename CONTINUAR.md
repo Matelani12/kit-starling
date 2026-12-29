@@ -21,6 +21,7 @@ quedó en el puente 0.4.0.
    **Puente 0.6.0.** El usuario quiere que mods con mecánicas distintas (maná, temperatura, presión…) se
    conecten entre sí, no «sus» mods en concreto. Hecho con formas comunes y reglas en datos: `CONTRATO.md`, «Formas
    comunes»; estudio en `MECANICAS.md`; pruebas en `ESTADO.md`. Probado por el usuario en su teléfono.
+   **JEI táctil 26.3.5**: `ESTADO.md`, al final; cambios en `jei/`. Falta que el usuario lo pruebe con los dedos.
 1. Fase 4, Twilight Forest: probado en Linux (abajo). El enlace Thaumcraft-Bosque «que ya existe» de `PLAN.md` **no está**
    en el código recibido (Bosque 4.17.2 y Thaumcraft 0.110.1): preguntado al usuario qué era. Probado por el usuario en su teléfono.
 2. Sin ver aún en el teléfono: Create triturando el estaño y una bomba en un tanque de Tinkers'.

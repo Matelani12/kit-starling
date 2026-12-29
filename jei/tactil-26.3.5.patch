@@ -1,0 +1,1709 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 0f201e0..6916820 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -136,7 +136,7 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
+ 
+ [[package]]
+ name = "jei_starling"
+-version = "26.3.4"
++version = "26.3.5"
+ dependencies = [
+  "log",
+  "serde",
+diff --git a/Cargo.toml b/Cargo.toml
+index 2ba0e4a..14c8143 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "jei_starling"
+-version = "26.3.4"
++version = "26.3.5"
+ edition = "2024"
+ license = "MIT"
+ description = "Just Enough Items (JEI) for Starling: the bundled Rust port, completed."
+diff --git a/README.md b/README.md
+index e009161..1adf184 100644
+--- a/README.md
++++ b/README.md
+@@ -23,6 +23,12 @@ that ships inside Starling (`extras/mods/jei`) and completes it.
+   textures then. With a pack that changes the game's screens and not JEI's, JEI takes its look from
+   those. Text turns light on dark packs.
+ 
++- Touch mode (on by itself on Android, an option elsewhere): larger cells, a card with the name and the
++  buttons Recipes, Uses, Bookmark and More of this mod when an ingredient is tapped, dragging a finger to
++  turn one page at a time, and a row of buttons: the mods, a spyglass for an item of your own inventory
++  (tap the item, then the spyglass), back, and clearing the search.
++- The list of running mods, with their version, items and recipes. A tap on one lists its items.
++
+ ## Other mods
+ 
+ Any Starling mod works without knowing about JEI:
+diff --git a/assets/jei/lang/en_us.json b/assets/jei/lang/en_us.json
+index c79dd1f..fdee924 100644
+--- a/assets/jei/lang/en_us.json
++++ b/assets/jei/lang/en_us.json
+@@ -1,5 +1,5 @@
+ {
+-  "_comment": "Debug (for a debug mode, do not need translation)",
++  "_comment": "Config",
+   "jei.tooltip.config": "JEI Config",
+   "jei.tooltip.config.open.quick": "Click for the JEI Quick Config Menu.",
+   "jei.tooltip.config.open.full": "Click again to open the config screen.",
+@@ -186,8 +186,6 @@
+   "key.jei.copy.recipe.id": "Copy Recipe ID to Clipboard",
+   "key.jei.copy.recipe.id.description": "Copy the current recipe ID to the clipboard.",
+   "key.jei.copy.recipe.id.context": "a GUI is open",
+-
+-  "_comment": "Config",
+   "jei.config": "JEI Config",
+   "jei.config.client.ingredientList.overlaysEnabled": "Show JEI Overlays",
+   "jei.config.client.ingredientList.overlaysEnabled.description": "Show or hide the ingredient and bookmark overlays. This preference is saved across game launches.",
+@@ -643,5 +641,23 @@
+   "jei.key.modifier.shift": "SHIFT",
+   "jei.key.modifier.control": "CTRL",
+   "jei.key.modifier.command": "CMD",
+-  "jei.key.modifier.alt": "ALT"
++  "jei.key.modifier.alt": "ALT",
++  "jei.config.client.input.touchModeEnabled": "Touch mode",
++  "jei.config.client.input.touchModeEnabled.description": "For fingers: larger lists, a card with buttons when an ingredient is tapped, and a row of buttons.",
++  "jei.touch.recipes": "Recipes",
++  "jei.touch.uses": "Uses",
++  "jei.touch.bookmark": "Bookmark on/off",
++  "jei.touch.mod": "More of this mod",
++  "jei.touch.one": "Give one",
++  "jei.touch.stack": "Give a stack",
++  "jei.touch.hide": "Hide / show",
++  "jei.touch.mods": "Installed mods",
++  "jei.touch.lens": "What is this item?",
++  "jei.touch.back": "Back",
++  "jei.touch.clear": "Clear the search",
++  "jei.touch.hint": "Tap an item of your inventory first, then the spyglass.",
++  "jei.touch.hint.creative": "In creative mode, look the item up by its name in the search box.",
++  "jei.touch.mods.title": "Installed mods: %s",
++  "jei.touch.mod.count": "%s items, %s recipes",
++  "jei.touch.mod.nothing": "No items"
+ }
+diff --git a/assets/jei/lang/es_ar.json b/assets/jei/lang/es_ar.json
+index 042249e..36c8abd 100644
+--- a/assets/jei/lang/es_ar.json
++++ b/assets/jei/lang/es_ar.json
+@@ -1,5 +1,5 @@
+ {
+-  "_comment": "Tooltips",
++  "_comment": "Debug (modo de depuración, no requiere traducción)",
+   "jei.tooltip.config": "Configuración de JEI",
+   "jei.tooltip.show.recipes": "Mostrar recetas",
+   "jei.tooltip.show.all.recipes.hotkey": "Presioná \"%s\" para mostrar todas las recetas.",
+@@ -38,31 +38,24 @@
+   "jei.tooltip.recipe.sort.bookmarks.first.disabled": "Mostrar recetas favoritas primero (desactivado).",
+   "jei.tooltip.recipe.sort.craftable.first.enabled": "Mostrar recetas fabricables primero (activado).",
+   "jei.tooltip.recipe.sort.craftable.first.disabled": "Mostrar recetas fabricables primero (desactivado).",
+-
+-  "_comment": "Error Tooltips",
+   "jei.tooltip.error.recipe.transfer.missing": "Faltan ítems",
+   "jei.tooltip.error.recipe.transfer.inventory.full": "El inventario está lleno.",
+   "jei.tooltip.error.recipe.transfer.no.server": "El servidor debe tener JEI instalado.",
+   "jei.tooltip.error.recipe.transfer.too.large.player.inventory": "La receta es demasiado grande para fabricarse en la cuadrícula 2x2 del jugador.",
+   "jei.tooltip.error.crash": "Este ingrediente generó un error al mostrar su información. Revisá los registros del cliente para más detalles.",
+   "jei.tooltip.error.render.crash": "Este ingrediente generó un error al renderizarse. Revisá los registros del cliente para más detalles.",
+-
+-  "_comment": "Error Messages",
+   "jei.chat.error.no.cheat.permission.1": "No tenés permiso para usar el modo trampa de JEI.",
+   "jei.chat.error.no.cheat.permission.disabled": "En este servidor, está desactivado para todos los jugadores.",
+   "jei.chat.error.no.cheat.permission.enabled": "En este servidor, solo pueden usarlo los siguientes tipos de jugadores:",
+   "jei.chat.error.no.cheat.permission.creative": "jugadores en modo creativo",
+   "jei.chat.error.no.cheat.permission.op": "jugadores con estado de operador (/op)",
+   "jei.chat.error.no.cheat.permission.give": "jugadores que pueden usar el comando \"/give\"",
+-
+-  "_comment": "Key Bindings",
+   "key.category.jei.overlays": "JEI (Overlays)",
+   "key.jei.toggleOverlay": "Mostrar/Ocultar Overlays de JEI",
+   "key.jei.focusSearch": "Seleccionar barra de búsqueda",
+   "key.jei.previousPage": "Página anterior",
+   "key.jei.nextPage": "Página siguiente",
+   "key.jei.toggleBookmarkOverlay": "Mostrar/Ocultar ingredientes favoritos",
+-
+   "key.category.jei.recipe.gui": "JEI (Recetas)",
+   "key.jei.recipeBack": "Receta anterior",
+   "key.jei.previousCategory": "Categoría anterior",
+@@ -71,22 +64,18 @@
+   "key.jei.nextRecipePage": "Página de receta siguiente",
+   "key.jei.pauseRecipeCycling": "Pausar rotación de ingredientes en la receta",
+   "key.jei.closeRecipeGui": "Cerrar interfaz de recetas",
+-
+   "key.category.jei.cheat.mode": "JEI (Modo Trampa)",
+   "key.jei.toggleCheatMode": "Alternar modo trampa",
+   "key.jei.cheatOneItem": "Obtener 1 ítem",
+   "key.jei.cheatOneItem2": "Obtener 1 ítem",
+   "key.jei.cheatItemStack": "Obtener 1 stack",
+   "key.jei.cheatItemStack2": "Obtener 1 stack",
+-
+   "key.category.jei.hover.config.button": "JEI (Cursor sobre botón de configuración)",
+   "key.jei.toggleCheatModeConfigButton": "Alternar modo trampa",
+-
+   "key.category.jei.edit.mode": "JEI (Modo Edición)",
+   "key.jei.toggleEditMode": "Alternar modo ocultar ingredientes",
+   "key.jei.toggleHideIngredient": "Ocultar ingrediente",
+   "key.jei.toggleWildcardHideIngredient": "Ocultar ingrediente (comodín)",
+-
+   "key.category.jei.mouse.hover": "JEI (Cursor del mouse)",
+   "key.jei.bookmark": "Agregar/Quitar favorito",
+   "key.jei.showRecipe": "Mostrar receta",
+@@ -97,18 +86,13 @@
+   "key.jei.maxTransferRecipeBookmark": "Fabricar receta favorita (muchas veces)",
+   "key.jei.quickMove": "Mover rápido ítem fantasma",
+   "key.jei.shareToChat": "Compartir ítem en el chat",
+-
+   "key.category.jei.search": "JEI (Filtro de búsqueda)",
+   "key.jei.clearSearchBar": "Limpiar búsqueda",
+   "key.jei.previousSearch": "Búsqueda anterior",
+   "key.jei.nextSearch": "Búsqueda siguiente",
+-
+   "key.category.jei.dev.tools": "JEI (Herramientas de desarrollo)",
+   "key.jei.copy.recipe.id": "Copiar ID de receta al portapapeles",
+-
+-  "_comment": "Configuración",
+   "jei.config": "Configuración de JEI",
+-
+   "jei.config.title": "Configuración de %MODNAME",
+   "jei.config.valid": "Válido",
+   "jei.config.mode": "Modo",
+@@ -123,10 +107,8 @@
+   "jei.config.interface.overlayEnabled.description": "Muestra la lista de ingredientes junto a las interfaces abiertas.",
+   "jei.config.interface.bookmarkOverlayEnabled": "Mostrar Lista de Favoritos",
+   "jei.config.interface.bookmarkOverlayEnabled.description": "Muestra la lista de favoritos junto a las interfaces abiertas.",
+-
+   "jei.config.client.appearance": "Apariencia",
+   "jei.config.client.appearance.description": "Opciones para cambiar la apariencia de JEI.",
+-
+   "jei.config.client.cheating": "Trampas",
+   "jei.config.client.cheating.description": "Opciones relacionadas con el uso de trampas.",
+   "jei.config.client.cheating.giveMode": "Modo de Entrega",
+@@ -135,10 +117,8 @@
+   "jei.config.client.cheating.cheatToHotbarUsingHotkeysEnabled.description": "Habilita que se puedan poner ítems en la hotbar usando Shift + números.",
+   "jei.config.client.cheating.showHiddenIngredients": "Mostrar Ingredientes Ocultos",
+   "jei.config.client.cheating.showHiddenIngredients.description": "Muestra ingredientes que no están en el menú creativo.",
+-
+   "jei.config.client.bookmarks": "Favoritos",
+   "jei.config.client.bookmarks.description": "Opciones relacionadas con el guardado de ingredientes y recetas como favoritos.",
+-
+   "jei.config.client.tooltips": "Tooltips",
+   "jei.config.client.tooltips.description": "Opciones relacionadas con los tooltips en JEI.",
+   "jei.config.client.tooltips.showCreativeTabNamesEnabled": "Mostrar Nombre de la Pestaña Creativa",
+@@ -147,35 +127,28 @@
+   "jei.config.client.tooltips.tagContentTooltipEnabled.description": "Muestra el contenido de etiquetas en los tooltips al ver ingredientes de recetas.",
+   "jei.config.client.tooltips.hideSingleTagContentTooltipEnabled": "Ocultar Etiquetas de un Solo Ingrediente",
+   "jei.config.client.tooltips.hideSingleTagContentTooltipEnabled.description": "Oculta el contenido de etiquetas cuando solo tienen un ingrediente.",
+-
+   "jei.config.client.lookups": "Búsquedas",
+   "jei.config.client.lookups.description": "Opciones relacionadas con la búsqueda de usos y recetas de ingredientes en JEI.",
+   "jei.config.client.lookups.lookupFluidContentsEnabled": "Buscar Contenido de Fluidos",
+   "jei.config.client.lookups.lookupFluidContentsEnabled.description": "Cuando buscás recetas con ítems que contienen fluidos, también buscá recetas para los fluidos.",
+   "jei.config.client.lookups.lookupBlockTagsEnabled": "Buscar Etiquetas de Ítems/Bloques",
+   "jei.config.client.lookups.lookupBlockTagsEnabled.description": "Al buscar etiquetas de ítems, también se incluyen las etiquetas de bloques por defecto contenidas en ellos.",
+-
+   "jei.config.client.lookupHistory": "Historial de búsqueda",
+   "jei.config.client.lookupHistory.description": "Opciones de configuración para mostrar un historial de búsquedas de ingredientes en JEI.",
+-
+   "jei.config.client.input": "Entrada",
+   "jei.config.client.input.description": "Opciones relacionadas con las entradas de usuario en JEI.",
+   "jei.config.client.input.dragDelayInMilliseconds": "Retardo de Arrastre",
+   "jei.config.client.input.dragDelayInMilliseconds.description": "Cantidad de milisegundos antes de que un clic largo se considere como arrastre.",
+   "jei.config.client.input.smoothScrollRate": "Velocidad de Desplazamiento Suave",
+   "jei.config.client.input.smoothScrollRate.description": "Velocidad de desplazamiento del mouse en cajas con desplazamiento suave. Medido en píxeles.",
+-
+   "jei.config.client.performance": "Rendimiento",
+   "jei.config.client.performance.description": "Opciones relacionadas con la optimización del rendimiento en JEI.",
+-
+   "jei.config.client.advanced": "Avanzado",
+   "jei.config.client.advanced.description": "Opciones avanzadas para modificar el funcionamiento de JEI.",
+   "jei.config.client.advanced.catchRenderErrorsEnabled": "Capturar Errores de Renderizado",
+   "jei.config.client.advanced.catchRenderErrorsEnabled.description": "Captura errores de renderizado de ingredientes con mods y trata de recuperarse en lugar de crashear.",
+-
+   "jei.config.client.sorting": "Ordenamiento",
+   "jei.config.client.sorting.description": "Opciones relacionadas con cómo JEI ordena recetas e ingredientes.",
+-
+   "jei.config.client.search": "Búsqueda",
+   "jei.config.client.search.description": "Opciones relacionadas con cómo JEI busca recetas.",
+   "jei.config.client.search.modNameSearchMode": "Modo de Búsqueda por @Mod",
+@@ -200,7 +173,6 @@
+   "jei.config.client.search.searchShortModNames.description": "Buscar por siglas o letras iniciales del nombre de un mod.",
+   "jei.config.client.search.searchIngredientAliases": "Buscar Alias de Ingredientes",
+   "jei.config.client.search.searchIngredientAliases.description": "Buscar alias (nombres alternativos) de ingredientes agregados por plugins, además de los nombres de ingredientes.",
+-
+   "jei.config.client.ingredientList": "Lista de Ingredientes",
+   "jei.config.client.ingredientList.description": "Opciones relacionadas con la Lista de Ingredientes (la lista que aparece a la derecha de la pantalla).",
+   "jei.config.client.ingredientList.maxRows": "Filas Máximas",
+@@ -217,7 +189,6 @@
+   "jei.config.client.ingredientList.drawBackground.description": "Activá esto para mostrar una textura de fondo detrás de la lista de ingredientes.",
+   "jei.config.client.ingredientList.navigationMode": "Modo de Navegación",
+   "jei.config.client.ingredientList.navigationMode.description": "Elegí PAGED para botones de página, SCROLLING para barra por filas o SMOOTH_SCROLLING para desplazamiento suave.",
+-
+   "jei.config.client.bookmarkList": "Lista de Favoritos",
+   "jei.config.client.bookmarkList.description": "Opciones relacionadas con la Lista de Favoritos (la lista de ingredientes favoritos a la izquierda de la pantalla).",
+   "jei.config.client.bookmarkList.maxRows": "Filas Máximas",
+@@ -234,17 +205,14 @@
+   "jei.config.client.bookmarkList.drawBackground.description": "Activá esto para mostrar una textura de fondo detrás de la lista de favoritos.",
+   "jei.config.client.bookmarkList.navigationMode": "Modo de Navegación",
+   "jei.config.client.bookmarkList.navigationMode.description": "Elegí PAGED para botones de página, SCROLLING para barra por filas o SMOOTH_SCROLLING para desplazamiento suave.",
+-
+   "jei.config.client.advanced.itemBlacklist": "Lista Negra de Ingredientes",
+   "jei.config.client.advanced.itemBlacklist.description": "Lista de ingredientes que no deberían mostrarse en la superposición de la lista de ingredientes. Formato: modId[:name[:meta]]. El modo ocultar ingredientes va a agregar o quitar entradas automáticamente.",
+   "jei.config.client.advanced.maxColumns": "Ancho Máximo de Superposición",
+   "jei.config.client.advanced.maxColumns.description": "El ancho máximo para las superposiciones de listas de ingredientes y favoritos.",
+-
+   "jei.config.modIdFormat.modName": "Nombre del Mod",
+   "jei.config.modIdFormat.modName.description": "Opciones de configuración para mostrar los nombres de los mods.",
+   "jei.config.modIdFormat.modName.modNameFormat": "Formato del Nombre del Mod",
+   "jei.config.modIdFormat.modName.modNameFormat.description": "Formato del nombre del mod en los tooltips de las GUIs de JEI. Dejalo vacío para desactivarlo.",
+-
+   "jei.config.debug.debug": "Depuración",
+   "jei.config.debug.debug.description": "Opciones para ayudar a desarrolladores a depurar errores en JEI.",
+   "jei.config.debug.debug.debugIngredientsEnabled": "Depuración de Ingredientes",
+@@ -257,21 +225,14 @@
+   "jei.config.debug.debug.debugInfoTooltipsEnabled.description": "Agregar información de depuración a los tooltips de ingredientes cuando están activados los tooltips avanzados.",
+   "jei.config.debug.debug.logSuffixTreeStats": "Registrar Estadísticas de Árboles de Sufijos",
+   "jei.config.debug.debug.logSuffixTreeStats.description": "Registrar información sobre los árboles de sufijos usados para las búsquedas, para ayudar en la depuración.",
+-
+   "jei.config.colors.colors": "Colores",
+   "jei.config.colors.colors.description": "Opciones relacionadas con la búsqueda por color de ítems en JEI.",
+   "jei.config.colors.colors.searchColors": "Buscar por Color",
+   "jei.config.colors.colors.searchColors.description": "Valores de color a buscar.",
+-  
+-  "_comment": "GUI",
+   "gui.jei.search": "Filtro de Ingredientes",
+-
+-  "_comment": "Modo Ocultar Ingredientes",
+   "gui.jei.editMode.description": "Modo de Ocultar Ingredientes de JEI:",
+   "gui.jei.editMode.description.hide": "Presioná \"%s\" para ocultar.",
+   "gui.jei.editMode.description.hide.wild": "Presioná \"%s\" para ocultar con comodín.",
+-
+-  "_comment": "Categorías de Recetas",
+   "gui.jei.category.craftingTable": "Crafteo",
+   "gui.jei.category.stoneCutter": "Corte de Piedra",
+   "gui.jei.category.smelting": "Horno",
+@@ -297,8 +258,6 @@
+   "gui.jei.category.tagInformation.fluid": "Etiquetas de Fluidos",
+   "gui.jei.category.tagInformation.item": "Etiquetas de Ítems",
+   "gui.jei.category.recipe.crashed": "Esta receta falló. Consultá los registros del cliente para más detalles.",
+-
+-  "_comment": "Mensajes",
+   "jei.message.configured": "Instalá el mod \"Configured\" para acceder a la configuración en el juego",
+   "jei.message.config.folder": "O hacé clic acá para abrir la carpeta de configuración de JEI",
+   "jei.message.copy.recipe.id.success": "El siguiente ID de receta se copió al portapapeles: %s",
+@@ -308,8 +267,6 @@
+   "jei.message.server.recipe.sync.vanilla": "Este es un servidor vanilla. JEI está mostrando las recetas predeterminadas de tu cliente, que podrían ser distintas si el servidor usa datapacks. Instalá NeoForge o Fabric en el servidor junto con JEI para mostrar las recetas correctamente.",
+   "jei.message.server.recipe.sync.unavailable": "Este servidor de %s no envía recetas a JEI. JEI está mostrando las recetas predeterminadas de tu cliente, que podrían ser distintas en el servidor.",
+   "jei.message.server.recipe.sync.jei.missing": "Este servidor de %s no tiene JEI instalado. JEI está mostrando las recetas predeterminadas de tu cliente, que podrían ser distintas en el servidor. Instalá JEI en el servidor para mostrar las recetas correctamente.",
+-
+-  "_comment": "Nombres de Teclas",
+   "jei.key.combo.shift": "SHIFT + %s",
+   "jei.key.combo.control": "CTRL + %s",
+   "jei.key.combo.command": "CMD + %s",
+@@ -317,8 +274,6 @@
+   "jei.key.shift": "SHIFT",
+   "jei.key.mouse.left": "CLIC IZQUIERDO",
+   "jei.key.mouse.right": "CLIC DERECHO",
+-
+-  "_comment": "Debug (modo de depuración, no requiere traducción)",
+   "description.jei.wooden.door.1": "Las puertas de madera sirven para que los monstruos no entren a tu construcción.\\nFrases de prueba.",
+   "description.jei.wooden.door.2": "Hacer clic sobre una puerta cambia su estado entre abierta y cerrada.",
+   "description.jei.wooden.door.3": "Las puertas de madera se pueden abrir/cerrar con circuitos de redstone.",
+@@ -326,5 +281,23 @@
+   "description.jei.debug.formatting.2": "Prueba de reemplazo de formato %s %s.",
+   "description.jei.debug.formatting.3": "%s anidado",
+   "jei.alias.panda.spawn.egg": "en peligro",
+-  "jei.alias.villager.spawn.egg": "HMMM"
++  "jei.alias.villager.spawn.egg": "HMMM",
++  "jei.config.client.input.touchModeEnabled": "Modo táctil",
++  "jei.config.client.input.touchModeEnabled.description": "Para usar con los dedos: listas más grandes, una ficha con botones al tocar un objeto y una fila de botones.",
++  "jei.touch.recipes": "Recetas",
++  "jei.touch.uses": "Usos",
++  "jei.touch.bookmark": "Favorito: sí/no",
++  "jei.touch.mod": "Más de este mod",
++  "jei.touch.one": "Dar uno",
++  "jei.touch.stack": "Dar un montón",
++  "jei.touch.hide": "Ocultar / mostrar",
++  "jei.touch.mods": "Mods instalados",
++  "jei.touch.lens": "¿Qué es este objeto?",
++  "jei.touch.back": "Atrás",
++  "jei.touch.clear": "Borrar la búsqueda",
++  "jei.touch.hint": "Toca primero un objeto de tu inventario y después el catalejo.",
++  "jei.touch.hint.creative": "En creativo, busca el objeto por su nombre en el buscador.",
++  "jei.touch.mods.title": "Mods instalados: %s",
++  "jei.touch.mod.count": "%s objetos, %s recetas",
++  "jei.touch.mod.nothing": "Sin objetos"
+ }
+diff --git a/assets/jei/lang/es_es.json b/assets/jei/lang/es_es.json
+index d16f1ec..aea904f 100644
+--- a/assets/jei/lang/es_es.json
++++ b/assets/jei/lang/es_es.json
+@@ -1,5 +1,5 @@
+ {
+-  "_comment": "Tooltips",
++  "_comment": "Completed by machine, not reviewed yet",
+   "jei.tooltip.config": "Configuración de JEI",
+   "jei.tooltip.show.recipes": "Mostrar recetas",
+   "jei.tooltip.delete.item": "Click para borrar",
+@@ -21,64 +21,49 @@
+   "jei.tooltip.bookmarks.usage.nokey": "Añade un atajo para los marcadores de JEI en la configuración de controles.",
+   "jei.tooltip.bookmarks.usage.key": "Coloca el cursor sobre un ingrediente y pulsa \"%s\" para marcarlo.",
+   "jei.tooltip.bookmarks.not.enough.space": "No hay suficiente espacio para mostrar la lista de marcadores de JEI superpuesta aquí.",
+-
+-  "_comment": "Error Tooltips",
+   "jei.tooltip.error.recipe.transfer.missing": "Faltan objetos",
+   "jei.tooltip.error.recipe.transfer.inventory.full": "El inventario está lleno",
+   "jei.tooltip.error.recipe.transfer.no.server": "El servidor debe tener instalado JEI",
+   "jei.tooltip.error.recipe.transfer.too.large.player.inventory": "La receta es muy grande para fabricarla desde el inventario",
+   "jei.tooltip.error.crash": "Error de tooltip, comprueba el log",
+-
+-  "_comment": "Error Messages",
+   "jei.chat.error.no.cheat.permission.1": "No tienes permiso para usar el modo trampa de JEI.",
+   "jei.chat.error.no.cheat.permission.disabled": "En este servidor, el modo trampa de JEI está desactivado para todos los jugadores.",
+   "jei.chat.error.no.cheat.permission.enabled": "En este servidor, los siguientes tipos de jugadores pueden utilizar el modo trampa de JEI:",
+   "jei.chat.error.no.cheat.permission.creative": "jugadores que están en modo creativo",
+   "jei.chat.error.no.cheat.permission.op": "jugadores que tienen el estado de operador (/op)",
+   "jei.chat.error.no.cheat.permission.give": "jugadoras que pueden usar /give",
+-
+-  "_comment": "Key Bindings",
+   "key.category.jei.overlays": "JEI (Overlays)",
+   "key.jei.toggleOverlay": "Alternar superposiciones de JEI",
+   "key.jei.focusSearch": "Selecionar barra de búsqueda",
+   "key.jei.previousPage": "Página anterior",
+   "key.jei.nextPage": "Página siguiente",
+   "key.jei.toggleBookmarkOverlay": "Alternar ingredientes marcados",
+-
+   "key.category.jei.recipe.gui": "JEI (Recetas)",
+   "key.jei.recipeBack": "Receta anterior",
+   "key.jei.previousCategory": "Categoría de recetas anterior",
+   "key.jei.nextCategory": "Categoría de recetas siguiente",
+   "key.jei.previousRecipePage": "Página de recetas anterior",
+   "key.jei.nextRecipePage": "Página de recetas siguiente",
+-
+   "key.category.jei.cheat.mode": "JEI (Modo trampa)",
+   "key.jei.toggleCheatMode": "Alternar modo trampa",
+-
+   "key.category.jei.hover.config.button": "JEI (Colocar cursor sobre el botón de configuración)",
+   "key.jei.toggleCheatModeConfigButton": "Alternar modo trampa",
+-
+   "key.category.jei.edit.mode": "JEI (Modo edición)",
+   "key.jei.toggleEditMode": "Alternar el modo de ocultar ingredientes",
+   "key.jei.toggleHideIngredient": "Ocultar ingrediente",
+   "key.jei.toggleWildcardHideIngredient": "Ocultar ingrediente (comodín)",
+-
+   "key.category.jei.mouse.hover": "JEI (Colocar cursor encima)",
+   "key.jei.bookmark": "Alternar marcador",
+   "key.jei.showRecipe": "Mostrar receta",
+   "key.jei.showRecipe2": "Mostrar receta",
+   "key.jei.showUses": "Mostrar usos",
+   "key.jei.showUses2": "Mostrar usos",
+-
+   "key.category.jei.search": "JEI (Filtro de búsqueda)",
+   "key.jei.clearSearchBar": "Limpiar filtro de búsqueda",
+   "key.jei.previousSearch": "Búsqueda anterior",
+   "key.jei.nextSearch": "Búsqueda siguiente",
+-
+   "key.category.jei.dev.tools": "JEI (Herramientas de desarrollo)",
+   "key.jei.copy.recipe.id": "Copiar ID de la receta en portapapeles",
+-
+-  "_comment": "Config",
+   "jei.config": "Configuración de JEI",
+   "jei.config.valid": "Validar",
+   "jei.config.title": "Configuración de %MODNAME",
+@@ -119,12 +104,8 @@
+   "jei.config.client.advanced.maxColumns.description": "El ancho máximo de la lista de ingredientes.",
+   "jei.config.client.cheating.giveMode": "Modo de obtener",
+   "jei.config.client.cheating.giveMode.description": "Elija si JEI debe dar elementos directamente al inventario o recogerlos con el mouse.",
+-
+-  "_comment": "Hide Ingredients Mode",
+   "gui.jei.editMode.description": "JEI Modo de ocultar ingredientes:",
+   "gui.jei.editMode.description.hide": "%s para ocultar",
+-
+-  "_comment": "Recipe Categories",
+   "gui.jei.category.craftingTable": "Fabricando",
+   "gui.jei.category.stoneCutter": "Cortando piedras",
+   "gui.jei.category.smelting": "Fundiendo",
+@@ -141,19 +122,13 @@
+   "gui.jei.category.compostable": "Compostable",
+   "gui.jei.category.compostable.chance": "Probabilidad: %s%%",
+   "gui.jei.category.itemInformation": "Información",
+-
+-  "_comment": "Messages",
+   "jei.message.configured": "Instala el mod \"Configured\" para acceder a la configuración del juego",
+   "jei.message.copy.recipe.id.success": "Copiar ID de la receta en portapapeles: %s",
+   "jei.message.copy.recipe.id.failure": "Fallo al copiar el ID de la receta en portapapeles, el ID de la receta es desconocido",
+-
+-  "_comment": "Key Names",
+   "jei.key.combo.shift": "SHIFT + %s",
+   "jei.key.combo.control": "CTRL + %s",
+   "jei.key.combo.command": "CMD + %s",
+   "jei.key.combo.alt": "ALT + %s",
+-
+-  "_comment": "Debug (for a debug mode, do not need translation)",
+   "description.jei.wooden.door.1": "Las puertas de madera te permiten bloquear la entrada de monstruos a tu edificio.\\nFrases de prueba.",
+   "description.jei.wooden.door.2": "Al hacer clic en una puerta, su estado cambia de abierto a cerrado y viceversa.",
+   "description.jei.wooden.door.3": "Las puertas de madera pueden abrirse/cerrarse mediante circuitos de piedra roja.",
+@@ -162,8 +137,6 @@
+   "description.jei.debug.formatting.3": "%s anidados",
+   "jei.alias.panda.spawn.egg": "endangered",
+   "jei.alias.villager.spawn.egg": "HMMM",
+-
+-  "_comment": "Completed by machine, not reviewed yet",
+   "jei.tooltip.config.open.quick": "Haz clic para abrir el menú rápido de JEI.",
+   "jei.tooltip.config.open.full": "Haz clic otra vez para abrir la pantalla de configuración.",
+   "jei.tooltip.config.open.full.direct": "Haz clic para abrir la pantalla de configuración.",
+@@ -671,5 +644,23 @@
+   "jei.key.modifier.shift": "SHIFT",
+   "jei.key.modifier.control": "CTRL",
+   "jei.key.modifier.command": "CMD",
+-  "jei.key.modifier.alt": "ALT"
++  "jei.key.modifier.alt": "ALT",
++  "jei.config.client.input.touchModeEnabled": "Modo táctil",
++  "jei.config.client.input.touchModeEnabled.description": "Para usar con los dedos: listas más grandes, una ficha con botones al tocar un objeto y una fila de botones.",
++  "jei.touch.recipes": "Recetas",
++  "jei.touch.uses": "Usos",
++  "jei.touch.bookmark": "Favorito: sí/no",
++  "jei.touch.mod": "Más de este mod",
++  "jei.touch.one": "Dar uno",
++  "jei.touch.stack": "Dar un montón",
++  "jei.touch.hide": "Ocultar / mostrar",
++  "jei.touch.mods": "Mods instalados",
++  "jei.touch.lens": "¿Qué es este objeto?",
++  "jei.touch.back": "Atrás",
++  "jei.touch.clear": "Borrar la búsqueda",
++  "jei.touch.hint": "Toca primero un objeto de tu inventario y después el catalejo.",
++  "jei.touch.hint.creative": "En creativo, busca el objeto por su nombre en el buscador.",
++  "jei.touch.mods.title": "Mods instalados: %s",
++  "jei.touch.mod.count": "%s objetos, %s recetas",
++  "jei.touch.mod.nothing": "Sin objetos"
+ }
+diff --git a/src/config.rs b/src/config.rs
+index f56471b..b5382ba 100644
+--- a/src/config.rs
++++ b/src/config.rs
+@@ -37,6 +37,7 @@ pub enum Opt {
+     CheatToHotbar,
+     ShowHidden,
+     EditMode,
++    TouchMode,
+ }
+ 
+ enum Kind {
+@@ -97,6 +98,7 @@ const OPTIONS: &[Row] = rows! {
+     CheatToHotbar "cheat_to_hotbar" "cheating" "cheating.cheatToHotbarUsingHotkeysEnabled" Kind::Toggle(false);
+     ShowHidden "show_hidden" "cheating" "cheating.showHiddenIngredients" Kind::Toggle(false);
+     EditMode "edit_mode" "advanced" "advanced.editModeEnabled" Kind::Toggle(false);
++    TouchMode "touch_mode" "input" "input.touchModeEnabled" Kind::Toggle(cfg!(target_os = "android"));
+ };
+ 
+ static SETTING_KEYS: OnceLock<Vec<Option<SettingKey>>> = OnceLock::new();
+diff --git a/src/gui.rs b/src/gui.rs
+index f0685b4..d247d81 100644
+--- a/src/gui.rs
++++ b/src/gui.rs
+@@ -18,6 +18,7 @@ use crate::registry::{JeiRegistry, call_plugin, grouping_uid};
+ use crate::scroll::{self, ScrollTarget, Scrollbar};
+ use crate::search::{SearchQuery, TextHistory};
+ use crate::settings::{self, SettingsScreen};
++use crate::touch;
+ use crate::vanilla::{VanillaPlugin, collect_base_ingredients, register_vanilla_catalysts};
+ use crate::view::{self, RecipeViewPage, RecipeViewState, wrap};
+ use crate::{MOD_ID, RegisterJeiPluginsEvent};
+@@ -30,6 +31,7 @@ use std::collections::{HashMap, HashSet};
+ use std::path::{Path, PathBuf};
+ use std::sync::atomic::{AtomicBool, Ordering};
+ use std::sync::{Arc, Mutex, OnceLock};
++use std::time::Instant;
+ 
+ const COLOR_HOVER: u32 = 0x80FF_FFFF;
+ const COLOR_HIDDEN: u32 = 0xDDFF_0000;
+@@ -42,13 +44,14 @@ const WHITE: u32 = 0xFFFF_FFFF;
+ const BOTTOM_BUTTONS: i32 = 22;
+ /// How far a pressed ingredient moves before it is dragged rather than clicked.
+ const DRAG_START: f32 = 4.0;
+-const QUICK_MENU: [Opt; 6] = [
++const QUICK_MENU: [Opt; 7] = [
+     Opt::BookmarkOverlay,
+     Opt::History,
+     Opt::HideWhenNotSearching,
+     Opt::BookmarkOutputAsRecipe,
+     Opt::EditMode,
+     Opt::CheatMode,
++    Opt::TouchMode,
+ ];
+ const QUICK_ROW: i32 = 18;
+ 
+@@ -93,6 +96,16 @@ pub enum Button {
+     BookmarkRecipe(usize),
+     Scroll(ScrollTarget),
+     CloseSettings,
++    /// The list of mods, and one of them.
++    Mods,
++    ModRow(usize),
++    /// The card of what the finger holds.
++    Lens,
++    ClearSearch,
++    RecipeBack,
++    /// Do this with the card's ingredient, or list its mod.
++    Card(Action),
++    CardMod,
+     NextChoice(Opt),
+     /// An option's slider, and where it is.
+     Slider(Opt, Rect2i),
+@@ -168,13 +181,13 @@ pub struct JeiClientState {
+     search_widget: Option<ScreenWidgetId>,
+     pub recipe_view: Option<RecipeViewState>,
+     pub recipes_per_page: usize,
+-    ingredient_layout: OverlayLayout,
++    pub ingredient_layout: OverlayLayout,
+     bookmark_layout: OverlayLayout,
+     history_slots: Vec<Rect2i>,
+     layout_key: Option<(Rect2i, [i32; 2], Vec<Rect2i>, Options, bool)>,
+     screen_size: Option<[f32; 2]>,
+     slot_hits: Vec<SlotHit>,
+-    hovered_slot: Option<SlotHit>,
++    pub hovered_slot: Option<SlotHit>,
+     buttons: Vec<(Rect2i, Button)>,
+     pub tooltip: Vec<Text>,
+     quick_menu: bool,
+@@ -182,6 +195,9 @@ pub struct JeiClientState {
+     hold: Option<Hold>,
+     scrollbars: Vec<ScrollArea>,
+     pub settings: Option<SettingsScreen>,
++    pub mods: Vec<crate::mods::ModRow>,
++    pub card: Option<touch::Card>,
++    wheel: touch::Wheel,
+     /// Milliseconds of ingredient cycling, and the clock they were last counted at.
+     cycle: (u64, u64),
+     plugins: Vec<Arc<dyn JeiPlugin>>,
+@@ -585,6 +601,15 @@ impl JeiClientState {
+         }
+     }
+ 
++    pub fn searching(&self) -> bool {
++        !self.search_text.is_empty()
++    }
++
++    /// Forget the slots under `panel`.
++    pub fn slot_hits_outside(&mut self, panel: Rect2i) {
++        self.slot_hits.retain(|hit| !hit.rect.intersects(panel));
++    }
++
+     fn cheating(&self) -> bool {
+         self.options.on(Opt::CheatMode) && self.cheat_permitted
+     }
+@@ -729,7 +754,8 @@ impl JeiClientState {
+         let locked = screen
+             .menu
+             .is_some_and(|menu| LOCKED_CURSORS.contains(&menu));
+-        if !over || locked || !self.cheating() || screen.mod_screen == Some(MOD_ID) {
++        // A finger's stack goes back to its slot after the tap: it was not meant to go.
++        if !over || locked || self.options.on(Opt::TouchMode) || !self.cheating() || screen.mod_screen == Some(MOD_ID) {
+             return None;
+         }
+         let held = host.local_player()?.container_menu(host)?.carried(host)??;
+@@ -877,9 +903,17 @@ fn update_layouts(host: &dyn ClientHost, screen: &ScreenView<'_>, screen_size: [
+         &key.2,
+         columns,
+         st.options.on(Opt::CenterSearch),
++        st.options.on(Opt::TouchMode),
+     );
+     let mut left =
+-        OverlayLayout::compute_bookmark_list(window, size, &key.2, columns, BOTTOM_BUTTONS);
++        OverlayLayout::compute_bookmark_list(
++            window,
++            size,
++            &key.2,
++            columns,
++            BOTTOM_BUTTONS,
++            st.options.on(Opt::TouchMode),
++        );
+     st.history_slots = if st.options.on(Opt::History) && has_history {
+         let rows = st.options.number(Opt::HistoryRows) as usize;
+         if st.options.on(Opt::HistorySide) {
+@@ -931,6 +965,7 @@ pub fn on_screen_init_post(
+     st.press = None;
+     st.hold = None;
+     st.quick_menu = false;
++    st.card = None;
+     if !is_jei_overlay_screen(screen) {
+         return;
+     }
+@@ -1177,7 +1212,8 @@ fn draw_list(
+     mouse: [f32; 2],
+ ) {
+     for (rect, ingredient, source) in items {
+-        let at = [rect.x as f32 + 1.0, rect.y as f32 + 1.0];
++        let edge = (rect.width - 16) as f32 / 2.0;
++        let at = [rect.x as f32 + edge, rect.y as f32 + edge];
+         if st.options.on(Opt::EditMode) && source == SlotSource::List {
+             let uid = st
+                 .registry
+@@ -1312,7 +1348,9 @@ fn draw_overlays(host: &dyn ClientHost, draw: &mut dyn DrawContext, screen: &Scr
+         .collect();
+     draw_list(host, draw, st, history, mouse);
+ 
++    touch::draw_toolbar(host, draw, st, mouse);
+     draw_corner_buttons(host, draw, st, size, mouse);
++    touch::draw_card(host, draw, st, screen.mod_screen == Some(MOD_ID), mouse);
+     if st.button_at(mouse).is_none() && st.deletable(host, screen).is_some() {
+         st.hovered_slot = None;
+         st.tooltip = vec![Text::translate("jei.tooltip.delete.item", Vec::new())];
+@@ -1359,6 +1397,13 @@ fn draw_corner_buttons(
+         }
+     }
+ 
++    if st.bookmark_layout.has_room && st.ingredient_layout.toolbar.is_empty() {
++        let rect = Rect2i::new(42, y, 20, 20);
++        let tooltip = vec![Text::translate("jei.touch.mods", Vec::new())];
++        st.icon_button(draw, rect, "icons/info", [0, 0], true, Button::Mods, tooltip, mouse);
++        touch::item_icon(host, draw, rect, "minecraft:bookshelf");
++    }
++
+     let rect = st.ingredient_layout.config_button;
+     if rect.is_empty() {
+         return;
+@@ -1748,15 +1793,19 @@ fn close_recipes(host: &mut dyn ClientHost) {
+     }
+ }
+ 
+-/// Open JEI's config screen over the one that is open.
+-fn open_settings(host: &mut dyn ClientHost) {
++/// Open JEI's config screen, or its list of mods, over the one that is open.
++fn open_settings(host: &mut dyn ClientHost, mods: bool) {
+     let over_recipes = host.mod_screen() == Some(MOD_ID);
+     let widget = {
+         let Ok(mut st) = client_state().lock() else {
+             return;
+         };
+         st.quick_menu = false;
++        if mods {
++            st.mods = crate::mods::list(host, &st.registry);
++        }
+         st.settings = Some(SettingsScreen {
++            mods,
+             over_recipes,
+             from_inventory: over_recipes
+                 && st
+@@ -2009,6 +2058,38 @@ fn hovered_elsewhere(host: &dyn ClientHost, screen: &ScreenView<'_>) -> Option<T
+         .or_else(|| host.screen_hovered_stack().map(TypedIngredient::Item))
+ }
+ 
++/// Show the card of `hit`; without room for one its recipes, or else its uses.
++fn open_card(host: &mut dyn ClientHost, screen: &ScreenView<'_>, hit: SlotHit) {
++    let (name, mod_name) = touch::names(host, &hit);
++    {
++        let Ok(mut st) = client_state().lock() else {
++            return;
++        };
++        let room = st.ingredient_layout.has_room || screen.mod_screen == Some(MOD_ID);
++        if room && st.options.on(Opt::Overlays) {
++            let one = single(&hit.ingredient);
++            let shown = |focus| !st.registry.lookup_shown(host, focus).is_empty();
++            let buttons = touch::card_buttons(
++                shown(Focus::output(one.clone())),
++                shown(Focus::input(one)),
++                st.cheating(),
++                st.options.on(Opt::EditMode) && hit.source == SlotSource::List,
++            );
++            st.card = Some(touch::Card {
++                hit: Some(hit),
++                name,
++                mod_name,
++                buttons,
++                at: screen.mouse,
++            });
++            return;
++        }
++    }
++    if !run_on_slot(host, screen, Action::ShowRecipe, &hit) {
++        run_on_slot(host, screen, Action::ShowUses, &hit);
++    }
++}
++
+ /// Run `action` on an ingredient JEI drew; false when it isn't for this one.
+ fn run_on_slot(
+     host: &mut dyn ClientHost,
+@@ -2280,7 +2361,17 @@ pub fn on_mouse_pressed(
+     };
+     st.press = None;
+     st.hold = None;
+-    if let Some(target) = st.button_at(mouse) {
++    let fingers = st.options.on(Opt::TouchMode) && button == 0;
++    let over_field = st.ingredient_layout.search_box.contains(mouse[0], mouse[1]);
++    let target = st.button_at(mouse).or_else(|| {
++        (fingers && !over_field && st.slot_at(mouse).is_none())
++            .then(|| touch::button_near(&st.buttons, mouse))
++            .flatten()
++    });
++    if let Some(target) = target {
++        if !matches!(target, Button::Card(_) | Button::CardMod | Button::Nothing) {
++            st.card = None;
++        }
+         drop(st);
+         if target == Button::Config {
+             if actions.contains(&Action::ToggleCheatModeButton) {
+@@ -2307,7 +2398,7 @@ pub fn on_mouse_pressed(
+         delete_carried(host, screen, stack);
+         return true;
+     }
+-    let menu_was_open = std::mem::take(&mut st.quick_menu);
++    let menu_was_open = std::mem::take(&mut st.quick_menu) | st.card.take().is_some();
+     let over_search = st.options.on(Opt::Overlays)
+         && st.search_widget.is_some()
+         && st.ingredient_layout.search_box.contains(mouse[0], mouse[1]);
+@@ -2407,8 +2498,24 @@ pub fn on_mouse_released(host: &mut dyn ClientHost, screen: &ScreenView<'_>, but
+         }
+         return true;
+     }
++    let fingers = st.options.on(Opt::TouchMode) && button == 0;
+     drop(st);
++    if fingers && let Some(by) = touch::swipe(press.from, mouse) {
++        let step = match press.hit.source {
++            SlotSource::List => Button::StepItems(by),
++            SlotSource::Bookmark(_) => Button::StepBookmarks(by),
++            SlotSource::Recipe { .. } => Button::StepRecipes(by),
++            SlotSource::History | SlotSource::Station => return true,
++        };
++        press_button(host, screen, step, false);
++        return true;
++    }
+     if press.hit.rect.contains(mouse[0], mouse[1]) {
++        // Keys held with it, as on a tablet with a keyboard, still mean what they do.
++        if fingers && press.actions.contains(&Action::ShowRecipe) {
++            open_card(host, screen, press.hit);
++            return true;
++        }
+         press.actions.sort_by_key(priority);
+         for action in press.actions {
+             if run_on_slot(host, screen, action, &press.hit) {
+@@ -2474,11 +2581,86 @@ fn press_button(
+             return true;
+         }
+         Button::Config => {
+-            if !std::mem::replace(&mut st.quick_menu, true) {
++            // The quick menu reaches over the inventory, which keeps the taps on its slots.
++            let fingers = st.options.on(Opt::TouchMode);
++            if !fingers && !std::mem::replace(&mut st.quick_menu, true) {
+                 return true;
+             }
+             drop(guard);
+-            open_settings(host);
++            open_settings(host, false);
++            return true;
++        }
++        Button::Mods => {
++            drop(guard);
++            open_settings(host, true);
++            return true;
++        }
++        Button::ModRow(index) => {
++            let Some(search) = st.mods.get(index).map(|row| row.search.clone()) else {
++                return true;
++            };
++            st.set_search_text(&search);
++            let over_recipes = st.settings.is_some_and(|settings| settings.over_recipes);
++            drop(guard);
++            close_settings(host);
++            if over_recipes {
++                replace_search(host, &search, false);
++            }
++            return true;
++        }
++        Button::CardMod => {
++            let search = st.card.take().and_then(|card| {
++                let id = card.hit?.ingredient.mod_id(host);
++                Some(crate::mods::search_mod(&st.registry, &id))
++            });
++            drop(guard);
++            if let Some(search) = search {
++                replace_search(host, &search, false);
++            }
++            return true;
++        }
++        Button::Card(action) => {
++            let hit = st.card.take().and_then(|card| card.hit);
++            drop(guard);
++            return hit.is_some_and(|hit| run_on_slot(host, screen, action, &hit));
++        }
++        Button::ClearSearch => {
++            drop(guard);
++            replace_search(host, "", false);
++            return true;
++        }
++        Button::RecipeBack => {
++            drop(guard);
++            return run_key(host, screen, Action::RecipeBack, false);
++        }
++        Button::Lens => {
++            drop(guard);
++            let held = host
++                .local_player()
++                .and_then(|player| player.container_menu(host)?.carried(host)?);
++            match held {
++                Some(stack) => open_card(
++                    host,
++                    screen,
++                    SlotHit {
++                        rect: Rect2i::EMPTY,
++                        ingredient: single(&TypedIngredient::Item(stack)),
++                        // Not of a list: nothing to rearrange or hide.
++                        source: SlotSource::Station,
++                        tooltip: Vec::new(),
++                    },
++                ),
++                None => {
++                    let key = if screen.id == "creative" {
++                        "jei.touch.hint.creative"
++                    } else {
++                        "jei.touch.hint"
++                    };
++                    if let Ok(mut st) = client_state().lock() {
++                        st.card = Some(touch::Card::hint(key, screen.mouse));
++                    }
++                }
++            }
+             return true;
+         }
+         Button::CloseSettings => {
+@@ -2617,9 +2799,13 @@ pub fn on_mouse_scrolled(
+         if let Some((target, _, bar, first)) = scrolled
+             && !ctrl
+         {
+-            let rows = match target {
+-                ScrollTarget::Settings => by * settings::WHEEL,
+-                ScrollTarget::Card(_) => by,
++            let rows = if st.options.on(Opt::TouchMode) && scroll[1].fract() != 0.0 {
++                st.wheel.turn(scroll[1], touch::ROW, Instant::now())
++            } else {
++                match target {
++                    ScrollTarget::Settings => by * settings::WHEEL,
++                    ScrollTarget::Card(_) => by,
++                }
+             };
+             st.scroll_to(target, scroll::step(first, rows, bar.last()));
+             return true;
+@@ -2631,7 +2817,7 @@ pub fn on_mouse_scrolled(
+             .then(|| st.screen_size)
+             .flatten()
+             .and_then(|size| view::layout(&st, [size[0] as i32, size[1] as i32]));
+-        if let Some(gui) = recipes
++        let step = if let Some(gui) = recipes
+             && (gui.panel.contains(x, y) || gui.tabs.iter().any(|(_, tab)| tab.contains(x, y)))
+         {
+             if ctrl || !gui.panel.contains(x, y) {
+@@ -2652,7 +2838,13 @@ pub fn on_mouse_scrolled(
+             Button::StepBookmarks(by)
+         } else {
+             return false;
++        };
++        if st.options.on(Opt::TouchMode)
++            && st.wheel.turn(scroll[1], touch::PAGE, Instant::now()) == 0
++        {
++            return true;
+         }
++        step
+     };
+     press_button(host, screen, button, false)
+ }
+diff --git a/src/layout.rs b/src/layout.rs
+index de523b3..703977d 100644
+--- a/src/layout.rs
++++ b/src/layout.rs
+@@ -47,6 +47,8 @@ pub struct OverlayLayout {
+     pub search_box: Rect2i,
+     /// Config/cheat button rectangle (ingredient list only).
+     pub config_button: Rect2i,
++    /// The row of buttons for fingers, over the search box (ingredient list only).
++    pub toolbar: Rect2i,
+ }
+ 
+ impl OverlayLayout {
+@@ -61,6 +63,7 @@ impl OverlayLayout {
+         exclusions: &[Rect2i],
+         max_columns: i32,
+         center_search_bar: bool,
++        touch: bool,
+     ) -> Self {
+         let screen_w = screen_size[0];
+         let screen_h = screen_size[1];
+@@ -78,14 +81,23 @@ impl OverlayLayout {
+             display_h
+         } else {
+             display_h - (SEARCH_HEIGHT + BORDER_PADDING)
+-        };
++        } - if touch { BUTTON_SIZE + BORDER_PADDING } else { 0 };
+ 
+         let mut layout = compute_grid(
+             Rect2i::new(display_left, display_top, display_w, list_h),
+             exclusions,
+             max_columns.max(MIN_COLUMNS),
+             HorizontalAlign::Right,
++            cell(touch),
+         );
++        if touch && layout.has_room {
++            layout.toolbar = Rect2i::new(
++                layout.overlay_area.x,
++                display_top + list_h + BORDER_PADDING - if centered_search { 0 } else { 2 },
++                layout.overlay_area.width,
++                BUTTON_SIZE,
++            );
++        }
+ 
+         if centered_search {
+             let search_w = (window_rect.width - (BUTTON_SIZE - 1)).max(0);
+@@ -128,6 +140,7 @@ impl OverlayLayout {
+         exclusions: &[Rect2i],
+         max_columns: i32,
+         bottom: i32,
++        touch: bool,
+     ) -> Self {
+         let screen_h = screen_size[1] - bottom;
+         if window_rect.is_empty() || screen_h <= 0 {
+@@ -142,6 +155,7 @@ impl OverlayLayout {
+             exclusions,
+             max_columns.max(MIN_COLUMNS),
+             HorizontalAlign::Left,
++            cell(touch),
+         )
+     }
+ 
+@@ -169,13 +183,19 @@ impl OverlayLayout {
+     }
+ }
+ 
++/// The side of an ingredient's cell.
++fn cell(touch: bool) -> i32 {
++    if touch { crate::touch::CELL } else { SLOT_SIZE }
++}
++
+ fn compute_grid(
+     area: Rect2i,
+     exclusions: &[Rect2i],
+     max_columns: i32,
+     align: HorizontalAlign,
++    cell: i32,
+ ) -> OverlayLayout {
+-    if area.width < MIN_OVERLAY_WIDTH || area.height < NAVIGATION_HEIGHT + SLOT_SIZE {
++    if area.width < MIN_OVERLAY_WIDTH || area.height < NAVIGATION_HEIGHT + cell {
+         return OverlayLayout::default();
+     }
+ 
+@@ -191,21 +211,21 @@ fn compute_grid(
+                 break;
+             }
+         }
+-        if !pushed || nav_y + NAVIGATION_HEIGHT + SLOT_SIZE > area.bottom() {
++        if !pushed || nav_y + NAVIGATION_HEIGHT + cell > area.bottom() {
+             break;
+         }
+     }
+ 
+     let grid_top = nav_y + NAVIGATION_HEIGHT + BORDER_PADDING;
+     let grid_h = area.bottom() - grid_top;
+-    let columns = (area.width / SLOT_SIZE).min(max_columns);
+-    let rows = grid_h / SLOT_SIZE;
++    let columns = (area.width / cell).min(max_columns);
++    let rows = grid_h / cell;
+     if columns < MIN_COLUMNS || rows < 1 {
+         return OverlayLayout::default();
+     }
+ 
+-    let block_w = (columns * SLOT_SIZE).max(MIN_OVERLAY_WIDTH);
+-    let block_h = rows * SLOT_SIZE;
++    let block_w = (columns * cell).max(MIN_OVERLAY_WIDTH);
++    let block_h = rows * cell;
+     let block_x = match align {
+         HorizontalAlign::Right => area.right() - block_w,
+         HorizontalAlign::Left => area.x,
+@@ -217,15 +237,15 @@ fn compute_grid(
+     let prev_button = Rect2i::new(nav_bar.x, nav_bar.y, btn_size, btn_size);
+     let next_button = Rect2i::new(nav_bar.right() - btn_size, nav_bar.y, btn_size, btn_size);
+ 
+-    let slot_start_x = block_x + ((block_w - columns * SLOT_SIZE) / 2).max(0);
++    let slot_start_x = block_x + ((block_w - columns * cell) / 2).max(0);
+     let mut slots = Vec::with_capacity((columns * rows) as usize);
+     for row in 0..rows {
+         for col in 0..columns {
+             let slot = Rect2i::new(
+-                slot_start_x + col * SLOT_SIZE,
+-                block_y + row * SLOT_SIZE,
+-                SLOT_SIZE,
+-                SLOT_SIZE,
++                slot_start_x + col * cell,
++                block_y + row * cell,
++                cell,
++                cell,
+             );
+             if !exclusions.iter().any(|ex| slot.intersects(*ex)) {
+                 slots.push(slot);
+@@ -246,6 +266,7 @@ fn compute_grid(
+         overlay_area: Rect2i::new(block_x, nav_y, block_w, (block_y + block_h) - nav_y),
+         search_box: Rect2i::EMPTY,
+         config_button: Rect2i::EMPTY,
++        toolbar: Rect2i::EMPTY,
+     }
+ }
+ 
+@@ -534,7 +555,7 @@ mod tests {
+         let window = Rect2i::new(232, 97, 176, 166);
+         let screen = [640, 360];
+         let no_excl =
+-            OverlayLayout::compute_ingredient_list(window, screen, &[], DEFAULT_MAX_COLUMNS, false);
++            OverlayLayout::compute_ingredient_list(window, screen, &[], DEFAULT_MAX_COLUMNS, false, false);
+         assert!(no_excl.has_room);
+ 
+         // Two exclusion rectangles in the top-right corner (160x32 each).
+@@ -546,6 +567,7 @@ mod tests {
+             &[area1, area2],
+             DEFAULT_MAX_COLUMNS,
+             false,
++            false,
+         );
+         assert!(with_excl.has_room);
+         assert!(
+@@ -562,7 +584,7 @@ mod tests {
+     fn bookmark_list_hugs_left_edge() {
+         let window = Rect2i::new(232, 97, 176, 166);
+         let layout =
+-            OverlayLayout::compute_bookmark_list(window, [640, 360], &[], DEFAULT_MAX_COLUMNS, 0);
++            OverlayLayout::compute_bookmark_list(window, [640, 360], &[], DEFAULT_MAX_COLUMNS, 0, false);
+         assert!(layout.has_room);
+         assert_eq!(layout.overlay_area.x, BORDER_PADDING);
+ 
+@@ -590,4 +612,18 @@ mod tests {
+             assert!(layout.panel.height > 0);
+         }
+     }
++
++    #[test]
++    fn fingers_get_larger_cells_and_a_row_of_buttons() {
++        let window = Rect2i::new(125, 37, 176, 166);
++        let list = |touch| {
++            let screen = [427, 240];
++            OverlayLayout::compute_ingredient_list(window, screen, &[], 9, false, touch)
++        };
++        let (mouse, touch) = (list(false), list(true));
++        assert!(mouse.toolbar.is_empty() && touch.has_room);
++        assert!(touch.slots.iter().all(|slot| slot.width == 24 && slot.bottom() <= touch.toolbar.y));
++        assert!(touch.toolbar.bottom() <= touch.search_box.y);
++        assert!(!touch.toolbar.intersects(window));
++    }
+ }
+diff --git a/src/lib.rs b/src/lib.rs
+index 7b924b7..826041f 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -19,6 +19,8 @@ pub mod registry;
+ pub mod scroll;
+ pub mod search;
+ pub mod settings;
++pub mod mods;
++pub mod touch;
+ pub mod skin;
+ pub mod tags;
+ pub mod unheard;
+diff --git a/src/mods.rs b/src/mods.rs
+new file mode 100644
+index 0000000..6e3e0ed
+--- /dev/null
++++ b/src/mods.rs
+@@ -0,0 +1,153 @@
++//! The mods that are running: name, version, and how much each adds to JEI. A tap on one lists its
++//! items.
++
++use mod_api::{ClientHost, DrawContext, Text};
++
++use crate::api::{Rect2i, TypedIngredient};
++use crate::draw::{gray, label};
++use crate::gui::{Button, JeiClientState};
++use crate::registry::JeiRegistry;
++
++pub const ROW: i32 = 26;
++
++pub struct ModRow {
++    pub name: String,
++    /// Its id and version.
++    pub about: String,
++    pub description: String,
++    pub icon: Option<TypedIngredient>,
++    pub items: usize,
++    pub recipes: usize,
++    /// What lists its items in the search box.
++    pub search: String,
++}
++
++/// The search for the mod `id`: exact when it is part of the name of another in `all`.
++fn search_for<'a>(id: &str, all: impl IntoIterator<Item = &'a str>) -> String {
++    let shared = all
++        .into_iter()
++        .any(|other| other != id && other.contains(id));
++    format!("@{}{id}", if shared { "=" } else { "" })
++}
++
++pub fn search_mod(registry: &JeiRegistry, id: &str) -> String {
++    let id = id.to_lowercase();
++    let all = registry.ingredients.iter().map(|(_, e)| e.mod_id.as_str());
++    search_for(&id, all)
++}
++
++/// Every mod that is running, the ones with most items first after the game itself.
++pub fn list(host: &dyn ClientHost, registry: &JeiRegistry) -> Vec<ModRow> {
++    let mut items: std::collections::HashMap<&str, (usize, usize)> = Default::default();
++    for (index, (_, entry)) in registry.ingredients.iter().enumerate() {
++        items.entry(&entry.mod_id).or_insert((index, 0)).1 += 1;
++    }
++    let mut recipes: std::collections::HashMap<&str, usize> = Default::default();
++    for recipe in registry.recipes_by_type.values().flatten() {
++        if let Some((space, _)) = recipe.recipe.id.as_deref().and_then(|id| id.split_once(':')) {
++            *recipes.entry(space).or_default() += 1;
++        }
++    }
++    let row = |name: String, about: String, description: String, spaces: &[String]| {
++        let best = spaces
++            .iter()
++            .filter_map(|space| Some((space, *items.get(space.as_str())?)))
++            .max_by_key(|(_, (_, count))| *count);
++        ModRow {
++            name,
++            about,
++            description,
++            icon: best.map(|(_, (index, _))| registry.ingredients[index].0.clone()),
++            items: spaces
++                .iter()
++                .filter_map(|space| Some(items.get(space.as_str())?.1))
++                .sum(),
++            recipes: spaces.iter().filter_map(|s| recipes.get(s.as_str())).sum(),
++            search: best.map_or_else(String::new, |(space, _)| search_mod(registry, space)),
++        }
++    };
++    let mods = host.mods();
++    let mut rows: Vec<ModRow> = mods
++        .iter()
++        .map(|package| {
++            let id = package.id();
++            let mut spaces: Vec<String> = package.namespaces().map(str::to_owned).collect();
++            if !spaces.iter().any(|space| space == id) {
++                spaces.push(id.to_owned());
++            }
++            row(
++                mods.display_name(id).unwrap_or(id).to_owned(),
++                format!("{id} {}", package.version()),
++                package.description().to_owned(),
++                &spaces,
++            )
++        })
++        .collect();
++    rows.sort_by(|a, b| {
++        let key = |row: &ModRow| (std::cmp::Reverse(row.items), row.name.to_lowercase());
++        key(a).cmp(&key(b))
++    });
++    let game = "minecraft".to_owned();
++    rows.insert(0, row("Minecraft".to_owned(), game.clone(), String::new(), &[game]));
++    rows
++}
++
++pub fn draw_row(
++    host: &dyn ClientHost,
++    draw: &mut dyn DrawContext,
++    st: &mut JeiClientState,
++    index: usize,
++    area: Rect2i,
++    mouse: [f32; 2],
++) {
++    let Some(row) = st.mods.get(index) else { return };
++    if area.contains(mouse[0], mouse[1]) && row.items > 0 {
++        draw.fill(area.to_f32(), 0x20FF_FFFF);
++    }
++    let (x, y) = (area.x as f32, area.y as f32);
++    if let Some(icon) = &row.icon {
++        let handlers = &st.registry.ingredient_handlers;
++        crate::gui::draw_ingredient(host, draw, [x + 5.0, y + 5.0], icon, handlers);
++    }
++    let count = if row.items == 0 && row.recipes == 0 {
++        Text::translate("jei.touch.mod.nothing", Vec::new())
++    } else {
++        let numbers = [row.items, row.recipes].map(|n| Text::literal(n.to_string()));
++        Text::translate("jei.touch.mod.count", numbers.to_vec())
++    };
++    let count_width = draw.text_width_styled(&count);
++    let right = area.right() as f32 - 5.0;
++    label(draw, &gray(count), [right - count_width, y + 9.0], 0xFFFF_FFFF, true);
++    let room = right - count_width - x - 32.0;
++    let name = Text::literal(row.name.clone());
++    let about = gray(Text::literal(row.about.clone()));
++    for (text, dy) in [(name, 4.0), (about, 14.0)] {
++        let shown = draw.ellipsize(&text, room).unwrap_or(text);
++        label(draw, &shown, [x + 27.0, y + dy], 0xFFFF_FFFF, true);
++    }
++    // A finger's last place would keep it over the list.
++    let fingers = st.options.on(crate::config::Opt::TouchMode);
++    let tooltip = if fingers || row.description.is_empty() {
++        Vec::new()
++    } else {
++        vec![Text::literal(row.description.clone())]
++    };
++    let button = if row.items > 0 {
++        Button::ModRow(index)
++    } else {
++        Button::Nothing
++    };
++    st.hit(area, button, tooltip, mouse);
++}
++
++#[cfg(test)]
++mod tests {
++    use super::search_for;
++
++    #[test]
++    fn a_mod_named_inside_another_is_searched_exactly() {
++        let all = ["create", "createaddition", "thaumcraft"];
++        assert_eq!(search_for("create", all), "@=create");
++        assert_eq!(search_for("thaumcraft", all), "@thaumcraft");
++    }
++}
+diff --git a/src/search.rs b/src/search.rs
+index d07153f..00f5a6f 100644
+--- a/src/search.rs
++++ b/src/search.rs
+@@ -98,7 +98,12 @@ impl SearchTerm {
+                     || entry.aliases.iter().any(|a| a.contains(&self.needle))
+             }
+             SearchPrefix::ModName => {
+-                entry.mod_id.contains(&self.needle) || entry.mod_name.contains(&self.needle)
++                match self.needle.strip_prefix('=') {
++                    Some(exact) => entry.mod_id == exact,
++                    None => {
++                        entry.mod_id.contains(&self.needle) || entry.mod_name.contains(&self.needle)
++                    }
++                }
+             }
+             SearchPrefix::Tooltip => entry.tooltip.contains(&self.needle),
+             SearchPrefix::Tag => entry.tags.iter().any(|t| t.contains(&self.needle)),
+diff --git a/src/settings.rs b/src/settings.rs
+index 5ab9a76..045006d 100644
+--- a/src/settings.rs
++++ b/src/settings.rs
+@@ -31,6 +31,8 @@ pub struct SettingsScreen {
+     pub over_recipes: bool,
+     /// Opened from the player's own inventory.
+     pub from_inventory: bool,
++    /// The list of mods instead of the options.
++    pub mods: bool,
+ }
+ 
+ enum Row {
+@@ -48,11 +50,11 @@ fn rows() -> Vec<Row> {
+ }
+ 
+ /// Where the list is on a screen of `size`, and the bar it scrolls with.
+-fn layout([width, height]: [i32; 2], rows: usize) -> (Rect2i, Scrollbar) {
+-    let visible = ((height - TOP - BOTTOM) / ROW).max(1);
++fn layout([width, height]: [i32; 2], rows: usize, row: i32) -> (Rect2i, Scrollbar) {
++    let visible = ((height - TOP - BOTTOM) / row).max(1);
+     let panel_width = (width - 16).min(MAX_WIDTH);
+     let left = (width - panel_width) / 2;
+-    let list = Rect2i::new(left, TOP, panel_width - scroll::WIDTH - 2, visible * ROW);
++    let list = Rect2i::new(left, TOP, panel_width - scroll::WIDTH - 2, visible * row);
+     let bar = Scrollbar {
+         area: Rect2i::new(list.right() + 2, TOP, scroll::WIDTH, list.height),
+         visible: visible as usize,
+@@ -92,7 +94,7 @@ fn centered(draw: &mut dyn DrawContext, text: &Text, rect: Rect2i, color: u32) {
+     label(draw, &shown, [x, rect.y as f32 + 6.0], color, true);
+ }
+ 
+-fn text_button(
++pub fn text_button(
+     draw: &mut dyn DrawContext,
+     text: &Text,
+     rect: Rect2i,
+@@ -115,28 +117,45 @@ pub fn draw_screen(
+     mouse: [f32; 2],
+     st: &mut JeiClientState,
+ ) {
+-    let Some(first) = st.settings.map(|settings| settings.first) else {
++    let Some(SettingsScreen { first, mods, .. }) = st.settings else {
+         return;
+     };
+     let [width, height] = draw.size().map(|side| side as i32);
+     let rows = rows();
+-    let (list, bar) = layout([width, height], rows.len());
++    let (count, high) = if mods {
++        (st.mods.len(), crate::mods::ROW)
++    } else {
++        (rows.len(), ROW)
++    };
++    let (list, bar) = layout([width, height], count, high);
+     let first = first.min(bar.last());
+     if let Some(settings) = &mut st.settings {
+         settings.first = first;
+     }
+-    let title = host
+-        .text_string(&Text::translate("jei.config.title", Vec::new()))
+-        .replace("%MODNAME", "Just Enough Items");
++    let title = if mods {
++        let count = Text::literal(count.saturating_sub(1).to_string());
++        Text::translate("jei.touch.mods.title", vec![count])
++    } else {
++        let title = host.text_string(&Text::translate("jei.config.title", Vec::new()));
++        Text::literal(title.replace("%MODNAME", "Just Enough Items"))
++    };
+     centered(
+         draw,
+-        &Text::literal(title),
++        &title,
+         Rect2i::new(0, 2, width, 20),
+         WHITE,
+     );
+     draw.fill(list.to_f32(), COLOR_PANEL);
+ 
+-    for (i, row) in rows.iter().skip(first).take(bar.visible).enumerate() {
++    let options = if mods { &[][..] } else { &rows[..] };
++    for index in first..count.min(first + bar.visible) {
++        if mods {
++            let y = list.y + (index - first) as i32 * high;
++            let area = Rect2i::new(list.x, y, list.width, high);
++            crate::mods::draw_row(host, draw, st, index, area, mouse);
++        }
++    }
++    for (i, row) in options.iter().skip(first).take(bar.visible).enumerate() {
+         let area = Rect2i::new(list.x, list.y + i as i32 * ROW, list.width, ROW);
+         match row {
+             Row::Heading(name) => {
+@@ -252,7 +271,7 @@ mod tests {
+         let listed: usize = config::sections().iter().map(|(_, opts)| opts.len()).sum();
+         assert_eq!(options, listed);
+         for size in [[320, 240], [427, 240], [960, 540]] {
+-            let (list, bar) = layout(size, rows.len());
++            let (list, bar) = layout(size, rows.len(), ROW);
+             assert!(list.x >= 0 && bar.area.right() <= size[0]);
+             assert!(list.bottom() <= size[1] - 24, "{size:?}");
+             assert!(bar.last() + bar.visible >= rows.len());
+diff --git a/src/touch.rs b/src/touch.rs
+new file mode 100644
+index 0000000..6869cae
+--- /dev/null
++++ b/src/touch.rs
+@@ -0,0 +1,308 @@
++//! Fingers instead of a mouse: Starling's direct touch only ever sends left clicks, shows no hover
++//! until something was tapped, and never tells mods which inventory slot was tapped. So a tap on an
++//! ingredient opens a card with its name and what can be done with it, a row of buttons stands in
++//! for the keys, and the wheel events of a dragged finger are added up into whole pages.
++
++use std::time::{Duration, Instant};
++
++use mod_api::{ClientHost, DrawContext, Identifier, Text};
++
++use crate::api::Rect2i;
++use crate::config::Action;
++use crate::draw::{label, mod_name, sprite};
++use crate::gui::{Button, JeiClientState, SlotHit};
++use crate::settings::text_button;
++
++/// Side of an ingredient's cell in the lists.
++pub const CELL: i32 = 24;
++/// Wheel steps (18 pixels of a finger each) for a page, and for a row of a list.
++pub const PAGE: f64 = 2.5;
++pub const ROW: f64 = 1.2;
++/// How far beside a small button a finger still means it.
++const REACH: f32 = 6.0;
++/// How far a finger goes sideways to turn a page.
++const SWIPE: f32 = 24.0;
++/// A finger that rested this long starts over.
++const REST: Duration = Duration::from_millis(400);
++const LINE: i32 = 22;
++const PADDING: i32 = 5;
++
++/// What was tapped and what the card offers for it, or a hint when nothing was.
++pub struct Card {
++    pub hit: Option<SlotHit>,
++    pub name: Text,
++    pub mod_name: Text,
++    pub buttons: Vec<(&'static str, Button, bool)>,
++    pub at: [f32; 2],
++}
++
++impl Card {
++    pub fn hint(key: &'static str, at: [f32; 2]) -> Self {
++        Self {
++            hit: None,
++            name: Text::translate(key, Vec::new()),
++            mod_name: Text::literal(String::new()),
++            buttons: Vec::new(),
++            at,
++        }
++    }
++}
++
++/// The actions of a card: recipes and uses first, then what the modes add.
++pub fn card_buttons(
++    recipes: bool,
++    uses: bool,
++    cheating: bool,
++    editing: bool,
++) -> Vec<(&'static str, Button, bool)> {
++    let mut buttons = vec![
++        ("recipes", Button::Card(Action::ShowRecipe), recipes),
++        ("uses", Button::Card(Action::ShowUses), uses),
++        ("bookmark", Button::Card(Action::Bookmark), true),
++        ("mod", Button::CardMod, true),
++    ];
++    if cheating {
++        buttons.push(("one", Button::Card(Action::CheatOneToInventory), true));
++        buttons.push(("stack", Button::Card(Action::CheatStackToInventory), true));
++    }
++    if editing {
++        buttons.push(("hide", Button::Card(Action::HideIngredient), true));
++    }
++    buttons
++}
++
++/// A finger's wheel events, added up.
++#[derive(Default)]
++pub struct Wheel {
++    sum: f64,
++    last: Option<Instant>,
++}
++
++impl Wheel {
++    /// How many times `need` steps were made with this one, positive towards the end of a list.
++    pub fn turn(&mut self, by: f64, need: f64, now: Instant) -> isize {
++        // A real wheel turns by whole steps.
++        if by.fract() == 0.0 {
++            return if by > 0.0 { -1 } else { 1 };
++        }
++        if self.last.is_none_or(|last| now - last > REST) || self.sum * by < 0.0 {
++            self.sum = 0.0;
++        }
++        self.last = Some(now);
++        self.sum += by;
++        let turns = (self.sum / need).trunc();
++        self.sum -= turns * need;
++        -(turns as isize)
++    }
++}
++
++/// The page a finger that went from `from` to `to` turns by.
++pub fn swipe(from: [f32; 2], to: [f32; 2]) -> Option<isize> {
++    let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
++    (dx.abs() >= SWIPE && dx.abs() > dy.abs()).then_some(if dx < 0.0 { 1 } else { -1 })
++}
++
++/// The button nearest to `at`, a finger's width around it.
++pub fn button_near(buttons: &[(Rect2i, Button)], at: [f32; 2]) -> Option<Button> {
++    let away = |rect: &Rect2i| {
++        let [x, y, w, h] = rect.to_f32();
++        let dx = (x - at[0]).max(at[0] - x - w).max(0.0);
++        let dy = (y - at[1]).max(at[1] - y - h).max(0.0);
++        dx.max(dy)
++    };
++    buttons
++        .iter()
++        .filter(|(rect, button)| {
++            !rect.is_empty()
++                && !matches!(button, Button::Nothing | Button::Scroll(_))
++                && away(rect) <= REACH
++        })
++        .min_by(|a, b| away(&a.0).total_cmp(&away(&b.0)))
++        .map(|(_, button)| *button)
++}
++
++/// Draw the game's item `id` in the middle of `rect`.
++pub fn item_icon(host: &dyn ClientHost, draw: &mut dyn DrawContext, rect: Rect2i, id: &str) {
++    if let Some(item) = Identifier::parse(id).ok().and_then(|id| host.item_key(&id)) {
++        let x = rect.x + (rect.width - 16) / 2;
++        let y = rect.y + (rect.height - 16) / 2;
++        draw.item(item, [x as f32, y as f32], 16.0);
++    }
++}
++
++/// The row of buttons over the search box: the mods, an item of one's own (or back, over the
++/// recipes), and emptying the search.
++pub fn draw_toolbar(
++    host: &dyn ClientHost,
++    draw: &mut dyn DrawContext,
++    st: &mut JeiClientState,
++    mouse: [f32; 2],
++) {
++    let bar = st.ingredient_layout.toolbar;
++    if bar.is_empty() {
++        return;
++    }
++    let width = bar.width / 3;
++    let line = |key: &str| vec![Text::translate(format!("jei.touch.{key}"), Vec::new())];
++    let [mods, middle, clear] =
++        [0, 1, 2].map(|i| Rect2i::new(bar.x + i * width, bar.y, width - 1, bar.height));
++    let none = [0, 0];
++    st.icon_button(draw, mods, "icons/info", none, true, Button::Mods, line("mods"), mouse);
++    item_icon(host, draw, mods, "minecraft:bookshelf");
++    if st.recipe_view.is_some() {
++        let (button, icon) = (Button::RecipeBack, "icons/arrow_previous_v2");
++        st.icon_button(draw, middle, icon, [9, 7], true, button, line("back"), mouse);
++    } else {
++        st.icon_button(draw, middle, "icons/info", none, true, Button::Lens, line("lens"), mouse);
++        item_icon(host, draw, middle, "minecraft:spyglass");
++    }
++    let searching = st.searching();
++    st.icon_button(
++        draw,
++        clear,
++        "icons/info",
++        none,
++        searching,
++        Button::ClearSearch,
++        line("clear"),
++        mouse,
++    );
++    let cross = Rect2i::new(clear.x + (clear.width - 14) / 2, clear.y + 3, 14, 14);
++    draw.sprite_whole("minecraft:widget/cross_button", cross.to_f32(), None);
++}
++
++/// Where a card of this size goes: around the tap over the recipes, else in the list's column, as
++/// the game keeps the taps on its own slots to itself.
++pub fn place(size: [i32; 2], screen: [i32; 2], at: [f32; 2], column: Option<Rect2i>) -> Rect2i {
++    let [width, height] = size;
++    let x = match column {
++        Some(column) => column.x + (column.width - width) / 2,
++        None => at[0] as i32 - width / 2,
++    };
++    let x = x.min(screen[0] - width - 2).max(2);
++    // The name under the finger, not a button a second tap would press.
++    let y = (at[1] as i32 - PADDING - 8).min(screen[1] - height - 2).max(2);
++    Rect2i::new(x, y, width, height)
++}
++
++pub fn draw_card(
++    host: &dyn ClientHost,
++    draw: &mut dyn DrawContext,
++    st: &mut JeiClientState,
++    over_recipes: bool,
++    mouse: [f32; 2],
++) {
++    let Some(card) = st.card.take() else { return };
++    let column = (!over_recipes).then_some(st.ingredient_layout.overlay_area);
++    let width = column.map_or(140, |column| column.width.min(140));
++    let text_x = if card.hit.is_some() { 20 } else { 0 };
++    let room = (width - 2 * PADDING - text_x) as f32;
++    let mut lines = draw.wrap_text(&card.name, room).unwrap_or_default();
++    lines.truncate(if card.hit.is_some() { 3 } else { 9 });
++    let head = (lines.len() as i32 * 10 + if card.hit.is_some() { 12 } else { 0 }).max(18);
++    let height = 2 * PADDING + head + 2 + card.buttons.len() as i32 * LINE;
++    let screen = draw.size().map(|side| side as i32);
++    let panel = place([width, height], screen, card.at, column);
++
++    sprite(draw, "gui_background_v2", panel.to_f32());
++    st.slot_hits_outside(panel);
++    // The finger's last place still counts as hovering.
++    st.hovered_slot = None;
++    st.tooltip.clear();
++    st.hit(panel, Button::Nothing, Vec::new(), mouse);
++    let (x, mut y) = (panel.x + PADDING, panel.y + PADDING);
++    if let Some(hit) = &card.hit {
++        let at = [x as f32, y as f32];
++        let handlers = &st.registry.ingredient_handlers;
++        crate::gui::draw_ingredient(host, draw, at, &hit.ingredient, handlers);
++    }
++    let color = crate::skin::ink(0xFF40_4040, 0xFFDD_DDDD);
++    for (i, line) in lines.iter().enumerate() {
++        let at = [(x + text_x) as f32, (y + i as i32 * 10) as f32];
++        label(draw, line, at, color, false);
++    }
++    if card.hit.is_some() {
++        let name = draw
++            .ellipsize(&card.mod_name, room)
++            .unwrap_or_else(|_| card.mod_name.clone());
++        let at = [(x + text_x) as f32, (y + lines.len() as i32 * 10) as f32];
++        label(draw, &name, at, color, false);
++    }
++    y += head + 2;
++    for (key, button, enabled) in &card.buttons {
++        let rect = Rect2i::new(x, y, width - 2 * PADDING, 20);
++        let text = Text::translate(format!("jei.touch.{key}"), Vec::new());
++        text_button(draw, &text, rect, *enabled, mouse);
++        let button = if *enabled { *button } else { Button::Nothing };
++        st.hit(rect, button, Vec::new(), mouse);
++        y += LINE;
++    }
++    st.card = Some(card);
++}
++
++/// The name an ingredient's card shows, and its mod's.
++pub fn names(host: &dyn ClientHost, hit: &SlotHit) -> (Text, Text) {
++    use crate::api::TypedIngredient;
++    let name = match &hit.ingredient {
++        TypedIngredient::Item(stack) => host
++            .hover_name(stack)
++            .unwrap_or_else(|_| Text::literal(hit.ingredient.resource_id(host))),
++        TypedIngredient::Fluid(fluid) => {
++            let id = crate::api::ingredient::fluid_identity_id(host, &fluid.fluid);
++            Text::literal(host.fluid_name(&id))
++        }
++        TypedIngredient::Custom(custom) => custom.display_name.clone(),
++    };
++    let id = hit.ingredient.mod_id(host);
++    let mods = host.mods();
++    (name, mod_name(mods.display_name(&id).unwrap_or(&id)))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_dragged_finger_turns_one_page_at_a_time() {
++        let now = Instant::now();
++        let mut wheel = Wheel::default();
++        let turns: Vec<isize> = (0..20).map(|_| wheel.turn(-0.3, PAGE, now)).collect();
++        assert_eq!(turns.iter().sum::<isize>(), 2);
++        assert!(turns.iter().all(|turn| (0..=1).contains(turn)));
++        // The other way starts over, and so does a finger that rested.
++        assert_eq!(wheel.turn(0.3, PAGE, now), 0);
++        assert_eq!(wheel.turn(2.4, PAGE, now + REST * 2), 0);
++        assert_eq!(wheel.turn(0.3, PAGE, now + REST * 2), -1);
++        // A mouse wheel turns at once.
++        assert_eq!(wheel.turn(-1.0, PAGE, now), 1);
++    }
++
++    #[test]
++    fn swipes_are_sideways() {
++        assert_eq!(swipe([100.0, 50.0], [60.0, 55.0]), Some(1));
++        assert_eq!(swipe([60.0, 50.0], [100.0, 55.0]), Some(-1));
++        assert_eq!(swipe([60.0, 50.0], [70.0, 50.0]), None);
++        assert_eq!(swipe([60.0, 50.0], [90.0, 99.0]), None);
++    }
++
++    #[test]
++    fn a_finger_beside_a_button_means_the_nearest() {
++        let buttons = [
++            (Rect2i::new(10, 10, 13, 13), Button::StepTab(-1)),
++            (Rect2i::new(30, 10, 13, 13), Button::StepTab(1)),
++            (Rect2i::new(0, 0, 60, 60), Button::Nothing),
++        ];
++        assert_eq!(button_near(&buttons, [28.0, 12.0]), Some(Button::StepTab(1)));
++        assert_eq!(button_near(&buttons, [24.0, 12.0]), Some(Button::StepTab(-1)));
++        assert_eq!(button_near(&buttons, [28.0, 50.0]), None);
++    }
++
++    #[test]
++    fn a_card_stays_on_the_screen_and_in_its_column() {
++        let column = Rect2i::new(320, 2, 100, 200);
++        let card = place([100, 120], [427, 240], [330.0, 230.0], Some(column));
++        assert_eq!((card.x, card.bottom()), (320, 238));
++        let card = place([140, 120], [427, 240], [3.0, 3.0], None);
++        assert_eq!((card.x, card.y), (2, 2));
++    }
++}
+diff --git a/sunrise-mod.toml b/sunrise-mod.toml
+index 6663f58..eb4f85f 100644
+--- a/sunrise-mod.toml
++++ b/sunrise-mod.toml
+@@ -1,6 +1,6 @@
+ id = "jei_starling"
+ name = "Just Enough Items (Starling)"
+-version = "26.3.4"
++version = "26.3.5"
+ description = "View items and recipes: the bundled JEI port, completed with JEI's missing categories, keys, settings and history."
+ authors = ["mezz", "The Sunrise contributors"]
+ license = "MIT"
