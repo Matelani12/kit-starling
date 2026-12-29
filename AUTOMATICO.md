@@ -136,3 +136,19 @@ etiquetas normales del juego. Experimento: `pruebas/mods_jei/exp_generador` (no 
 Límites: solo ve archivos (no las recetas hechas en código de otro mod); escribir una
 etiqueta que ya existe se suma a ella, así que hay que evitar regalar material; en
 multijugador lo necesita el servidor. No se ha añadido nada de esto al puente.
+
+## ¿Tanque, tubería o tolva de un mod con bloques de otro? (medido sin compilar nada, 29-12-2026)
+
+Leído en el código de Starling 0.9.3 y de Tinkers' 1.1.2; **nada se ejecutó**.
+
+| Afirmación | Estado |
+|---|---|
+| La API tiene capacidades de bloque por nombre y tipo: `ITEMS` (`sunrise:items`), `FLUIDS` (`sunrise:fluids`), `ENERGY` (`sunrise:energy`); un mod las ofrece con `Registrar::block_capability` y otro las pide en una posición | Verificado en el código |
+| El nombre se liga al tipo de Rust (`TypeId`): otro tipo con el mismo nombre no responde | Verificado en el código |
+| Dos mods compilados por separado ven el mismo tipo de las capacidades estándar, así que se entienden | Deducido: el tipo viene de `mod_api`, igual que la puerta del puente, que sí se vio funcionar entre mods. En Android cada mod se compila contra la misma base |
+| Objetos: una tolva llega a cualquier bloque con ranuras (`block_container`) o que ofrezca `ITEMS`, sea del mod que sea | Verificado en la documentación de `ITEMS`; no probado entre dos mods |
+| Fluidos: solo si el dueño del bloque ofrece `FLUIDS`. Tinkers' 1.1.2 **no ofrece ninguna capacidad** (usa `block_container` y su propio NBT), así que la tubería de otro mod no puede sacar ni meter fluido en sus tanques; sí objetos en los que tengan ranuras | Verificado en sus fuentes |
+
+El puente no puede arreglarlo desde fuera: el fluido está en datos propios de cada mod. La
+solución es que el mod dueño registre `FLUIDS` en sus bloques (no hace falta el puente).
+Probarlo en el juego entre dos mods queda pendiente.

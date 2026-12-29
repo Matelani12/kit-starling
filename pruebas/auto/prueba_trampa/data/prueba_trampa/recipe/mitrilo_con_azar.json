@@ -1,0 +1,1 @@
+{"type": "minecraft:smelting", "ingredient": "prueba_trampa:raw_mythril", "result": {"id": "prueba_trampa:mythril_ingot", "chance": 0.5}, "experience": 0.5, "cookingtime": 200}

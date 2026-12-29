@@ -139,3 +139,73 @@ cada par de estación y título. Reglas:
 La forma de `puente:jei_plugin_v1` es la que pide «JEI para Starling» 26.3.4 (su `jei_plugin_v1`).
 Si JEI la cambia y le cambia el nombre, o los tipos dejan de coincidir, JEI simplemente
 no verá el complemento; no puede romper el juego.
+
+## Conexión automática (desde la 0.4.0)
+
+Sirve también a mods que no conocen el puente. Al abrir el mundo y en cada `/reload`, el
+puente lee los objetos y bloques registrados, las etiquetas y las recetas de todos, y
+**suma** las etiquetas comunes que faltan. Nunca quita ni cambia una etiqueta, nunca toca
+un objeto de `minecraft` y nunca crea recetas.
+
+### Qué hace falta para etiquetar
+
+El nombre solo **propone** y otra señal tiene que **confirmar**.
+
+| Nombre | Etiqueta |
+|---|---|
+| `x_ingot`, `x_nugget`, `x_dust`, `x_plate`, `x_rod`, `x_gem` (o al revés: `ingot_x`) | `c:ingots/x`, `c:nuggets/x`, `c:dusts/x`, `c:plates/x`, `c:rods/x`, `c:gems/x` |
+| `x_block`, `block_of_x`, `raw_x_block` | `c:storage_blocks/x`, `c:storage_blocks/raw_x` (objeto y bloque) |
+| `raw_x` · `x_ore`, `deepslate_x_ore`, `nether_x_ore` | `c:raw_materials/x` · `c:ores/x` |
+| `x_planks` | `minecraft:planks` |
+| `x_log`, `x_wood`, `stripped_x_log` | `<mod>:x_logs`, que se suma a `minecraft:logs_that_burn` |
+
+Cada etiqueta `c:` hija se suma también a su madre (`c:ingots`…). Todas las entradas de
+objetos son opcionales (`required: false`).
+
+Señales que confirman: un par de recetas 9 a 1 y 1 a 9; fundir mena, bruto o polvo y que
+salga el lingote o la gema; 1 tronco que da de 2 a 4 tablones; una etiqueta antigua
+`forge:` o ya común; o una receta que lo saca de otro miembro ya confirmado. Solo cuentan
+las recetas de mesa y de horno sin azar ni condiciones.
+
+No se etiqueta si daría material de más: un bloque o una pepita que no van de 9 en 9, una
+mena o un bruto que se fabrican con su propio metal, polvo o placa que salen a más de uno
+por lingote, varas a más de dos, o tablones a más de cuatro por tronco.
+
+Límites conocidos:
+- Si dos mods suman archivos de etiqueta calculados con el mismo nombre, el juego se queda
+  con uno (los archivos normales de cada mod sí se juntan).
+- Las etiquetas de datapacks del mundo que no sean de objetos se ven una recarga tarde.
+- Una receta que pide una etiqueta que **ningún archivo declara** impide que el juego
+  arranque (Starling 0.9.3), con o sin puente. Quien la pida debe declararla vacía
+  (`{"values": []}`), como hacen los mods de prueba.
+- Las órdenes `/clear #c:ingots` y `/execute if block … #c:ores` no ven en la etiqueta madre
+  lo sumado al cargar; las recetas y las etiquetas que leen los mods sí (visto en el juego).
+
+### Verlo y apagarlo
+
+`/puente` da el resumen, `/puente auto` la lista y `/puente porque <texto>` el motivo de
+cada objeto. La lista entera queda en `sunrise-mods/puente-conexiones.txt`.
+
+En las excepciones (releídas con `/reload`):
+
+    {"tipos": ["puente:etiquetas"],     // apaga la conexión automática entera
+     "mods": ["id"],                    // no tocar objetos de ese mod
+     "etiquetas": ["c:ores/tin"],       // no sumar nada a esa etiqueta
+     "objetos": ["mimod:placa"]}        // no tocar ese objeto
+
+(Sin los comentarios: el archivo es JSON.)
+
+### Datos para mods que sí conocen el puente
+
+Por la puerta, con `datos` y versión `[1,0]`; se suman al contrato sin cambiarlo.
+
+| Tipo | `id` | `valor` |
+|---|---|---|
+| `puente:familia` | material | `{formas: {ingot: [ids], …}, senales: {id: motivo}}` |
+| `puente:receta` | id de la receta | `{tipo, entradas: [{item|etiqueta|fluido, cantidad|mb}], salidas, senal}` |
+| `puente:maquina` | tipo de receta | `{estacion, recetas, senal}` |
+
+`puente:familia` incluye lo que ya venía etiquetado y tiene una señal. En `puente:receta`
+entran las de cualquier tipo en las que se reconocen entradas y salidas; con varias opciones
+en un hueco se dice la primera. Una máquina solo sale si se sabe su estación (tipo del juego,
+o un objeto con el mismo nombre que el tipo).

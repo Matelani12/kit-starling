@@ -1,10 +1,11 @@
 //! Puente: conecta mods nativos sin que ninguno enlace el código de otro.
 //! Aquí solo se une el juego con el núcleo (ver CONTRATO.md).
+mod auto;
 mod jei;
 mod material;
 mod nucleo;
 
-use mod_api::{Command, CommandSource, Hooks, HostRegistries, Registrar, RegisterCommandsEvent, RegistrationContext, RegistryKey, RegistryOptions, ReloadContext, ServerHost, ServerStartedEvent, ServerStoppedEvent, TagsUpdateCause, TagsUpdatedEvent, Text};
+use mod_api::{AddServerReloadListenersEvent, Command, CommandArgumentValue, CommandSource, DataPackFilesEvent, Hooks, HostRegistries, Registrar, RegisterCommandsEvent, RegistrationContext, RegistryKey, RegistryOptions, ReloadContext, ServerHost, ServerStartedEvent, ServerStoppedEvent, TagsUpdateCause, TagsUpdatedEvent, Text};
 use nucleo::Puerta;
 use std::sync::Arc;
 
@@ -31,6 +32,16 @@ fn buscar_puertas(host: &mut dyn ServerHost) -> Vec<(String, Puerta)> {
     puertas
 }
 
+fn decir(host: &mut dyn ServerHost, source: &CommandSource, lineas: Vec<String>) {
+    let CommandSource::Player { player, .. } = source else { return };
+    for linea in lineas {
+        log::info!("[puente] {linea}");
+        if let Err(error) = player.tell(host, Text::literal(linea)) {
+            log::warn!("puente: no se pudo escribir en el chat: {error:?}");
+        }
+    }
+}
+
 #[derive(Default)]
 struct Puente;
 
@@ -46,12 +57,16 @@ impl Hooks for Puente {
     fn server_started(&self, host: &mut dyn ServerHost, _: &mut ServerStartedEvent) {
         let mut proveedores = buscar_puertas(host);
         proveedores.push(("puente".to_owned(), Arc::new(material::puerta)));
-        // El segundo se puede editar desde Archivos en el teléfono.
-        let archivos = vec![
-            host.config_dir().join("puente").join("excepciones.json"),
-            host.instance_dir().join("sunrise-mods").join("puente-excepciones.json"),
-        ];
+        let archivos = auto::archivos_de_excepciones(host);
         nucleo::arrancar(host, proveedores, archivos);
+    }
+
+    fn add_server_reload_listeners(&self, _: &dyn ReloadContext, event: &mut AddServerReloadListenersEvent<'_>) {
+        auto::escuchar_recargas(event);
+    }
+
+    fn data_pack_files(&self, host: &mut dyn ServerHost, event: &mut DataPackFilesEvent<'_>) {
+        event.files.extend(auto::calcular(host));
     }
 
     fn tags_updated(&self, _: &dyn ReloadContext, event: &mut TagsUpdatedEvent) {
@@ -63,19 +78,27 @@ impl Hooks for Puente {
 
     fn server_stopped(&self, _: &mut dyn ServerHost, _: &mut ServerStoppedEvent) {
         nucleo::parar();
+        auto::parar();
     }
 
     fn register_commands(&self, _: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
-        event.commands.push(Command::new("puente").executes(
-            |host: &mut dyn ServerHost, source: &CommandSource, _| {
-                if let CommandSource::Player { player, .. } = source {
-                    for linea in nucleo::informe() {
-                        log::info!("[puente] {linea}");
-                        if let Err(error) = player.tell(host, Text::literal(linea)) {
-                            log::warn!("puente: no se pudo escribir en el chat: {error:?}");
-                        }
-                    }
-                }
+        event.commands.push(Command::new("puente").executes(|host: &mut dyn ServerHost, source: &CommandSource, _| {
+            let mut lineas = nucleo::informe();
+            lineas.extend(auto::resumen());
+            decir(host, source, lineas);
+            Ok(1)
+        }));
+        event.commands.push(Command::new("puente auto").executes(|host: &mut dyn ServerHost, source: &CommandSource, _| {
+            decir(host, source, auto::lista());
+            Ok(1)
+        }));
+        event.commands.push(Command::new("puente porque <objeto:text>").executes(
+            |host: &mut dyn ServerHost, source: &CommandSource, command| {
+                let texto = match command.argument("objeto") {
+                    Some(CommandArgumentValue::String(t)) => t.clone(),
+                    _ => String::new(),
+                };
+                decir(host, source, auto::porque(&texto));
                 Ok(1)
             },
         ));

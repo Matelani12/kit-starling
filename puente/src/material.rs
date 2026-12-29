@@ -6,14 +6,24 @@ use serde_json::{Value, json};
 pub const TIPO: &str = "puente:material";
 const PREFIJO: &str = "c:ingots/";
 
-pub fn puerta(host: &mut dyn ServerHost, op: &str, _: &str) -> Result<String, String> {
+pub fn puerta(host: &mut dyn ServerHost, op: &str, entrada: &str) -> Result<String, String> {
     match op {
         "anuncio" => Ok(json!({
             "contrato": [1, 0], "mod": "puente", "version": env!("CARGO_PKG_VERSION"),
-            "datos": [{"tipo": TIPO, "version": [1, 0]}],
+            "datos": std::iter::once(TIPO)
+                .chain(crate::auto::TIPOS)
+                .map(|t| json!({"tipo": t, "version": [1, 0]}))
+                .collect::<Vec<_>>(),
         })
         .to_string()),
-        "datos" => Ok(Value::Array(metales(host)?).to_string()),
+        "datos" => {
+            let tipo = serde_json::from_str::<Value>(entrada).ok().and_then(|v| v["tipo"].as_str().map(str::to_owned));
+            let entradas = match tipo.as_deref().and_then(crate::auto::datos) {
+                Some(entradas) => entradas,
+                None => metales(host)?,
+            };
+            Ok(Value::Array(entradas).to_string())
+        }
         "aviso" => Ok("{}".to_owned()),
         _ => Err(format!("el módulo de materiales no conoce «{op}»")),
     }

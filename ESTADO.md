@@ -184,3 +184,25 @@ Sustituye al «A MEDIAS» de arriba: el usuario dio permiso y se terminó.
 - Paso C: se pueden añadir recetas y etiquetas al cargar (`AUTOMATICO.md`); no está en el puente.
 - Sin probar: teléfono, servidor dedicado, varios jugadores, puente 0.3.0 con Tinkers' 1.1.2.
 - Los guiones de las partidas están en `herramientas/jei/` (usan `lab/jj`).
+
+## Fase 2G: puente 0.4.0, conexión automática (29-12-2026)
+- `puente/src/auto/`: `puro.rs` (lógica sin juego, pruebas en `pruebas.rs`) y `mod.rs` (lee el juego).
+  Reglas en `CONTRATO.md`. Etiquetas por `data_pack_files`; recetas y etiquetas de objetos también por
+  lectores de recarga (así un datapack nuevo se ve en la misma recarga).
+- Mods inventados en `pruebas/auto/` (`generar.py`): `prueba_veta` (metal y madera sin etiquetas),
+  `prueba_taller` (recetas con etiquetas comunes) y `prueba_trampa`.
+- En el juego (Linux, compilados por separado): sin puente, 8 de 8 recetas fallan; con puente, las 8 se
+  fabrican en la mesa clic a clic. Tinkers' 1.1.2 sin cambios funde y devuelve las piezas de la veta:
+  10/90/810/120/240 mB (sin puente no se funden). Trampas: nada mal etiquetado. Con todos los mods: 10
+  etiquetas, todas correctas; 43 dudosos. Dos órdenes de carga y dos `/reload`: mismo resultado. 17 OK con
+  Tinkers' y con JEI; JEI enseña las recetas nuevas y las de código. Capturas `pruebas/fase2g-*.png`.
+- Tiempo: 20-35 ms de cálculo; 41-50 ms leyendo también los archivos, con Tinkers' (PC del laboratorio).
+- Hallado: Starling 0.9.3 no arranca si una receta pide una etiqueta que ningún archivo declara; y
+  `/clear` y `/execute` no ven en la etiqueta madre lo sumado al cargar (las recetas sí).
+- 21 pruebas de unidad, núcleo limpio, ANDROID OK, ACEPTADO, 0 símbolos faltan (puente, Tinkers' y los
+  dos mods de prueba). `entrega/`: `puente-0.4.0.smod` sustituye al 0.3.0.
+- Guiones: `herramientas/auto/` (usan `lab/auto` y `lab/fase2`). Para juntar en Linux, `prueba_prensa`,
+  `prueba_mezcla` y `prueba_codigo` se compilaron en copias con `serde_json`; con JEI, todos con las
+  líneas `serde` de `herramientas/jei/compilar.sh`.
+- Sin probar: teléfono, servidor dedicado, varios jugadores, mods reales de otras personas, apagado de
+  un mod desde la pantalla de mods, tuberías entre dos mods (ver `AUTOMATICO.md`).

@@ -130,17 +130,25 @@ pub struct Excepciones {
     /// (tipo, origen o cualquiera, id)
     entradas: Vec<(String, Option<String>, String)>,
     preferencia: Vec<String>,
+    etiquetas: BTreeSet<String>,
+    objetos: BTreeSet<String>,
 }
 
 impl Excepciones {
-    pub const VACIAS: Excepciones =
-        Excepciones { mods: BTreeSet::new(), tipos: BTreeSet::new(), entradas: Vec::new(), preferencia: Vec::new() };
+    pub const VACIAS: Excepciones = Excepciones {
+        mods: BTreeSet::new(),
+        tipos: BTreeSet::new(),
+        entradas: Vec::new(),
+        preferencia: Vec::new(),
+        etiquetas: BTreeSet::new(),
+        objetos: BTreeSet::new(),
+    };
 
     /// Suma las de un archivo. Si el archivo está mal, no cambia nada.
     pub fn sumar(&mut self, texto: &str) -> Result<(), String> {
         let v: Value = serde_json::from_str(texto).map_err(|_| "no es JSON".to_owned())?;
         let v_obj = v.as_object().ok_or("no es un objeto JSON")?;
-        if let Some(clave) = v_obj.keys().find(|k| !["mods", "tipos", "entradas", "preferencia"].contains(&k.as_str())) {
+        if let Some(clave) = v_obj.keys().find(|k| !["mods", "tipos", "entradas", "preferencia", "etiquetas", "objetos"].contains(&k.as_str())) {
             return Err(format!("clave desconocida: {clave}"));
         }
         let textos = |campo: &str| -> Result<Vec<String>, String> {
@@ -150,6 +158,7 @@ impl Excepciones {
                 .collect()
         };
         let (mods, tipos, preferencia) = (textos("mods")?, textos("tipos")?, textos("preferencia")?);
+        let (etiquetas, objetos) = (textos("etiquetas")?, textos("objetos")?);
         let mut entradas = Vec::new();
         for e in lista(&v, "entradas")? {
             let campo = |c: &str| e.get(c).and_then(Value::as_str).map(str::to_owned);
@@ -162,7 +171,14 @@ impl Excepciones {
         self.tipos.extend(tipos);
         self.entradas.extend(entradas);
         self.preferencia.extend(preferencia);
+        self.etiquetas.extend(etiquetas);
+        self.objetos.extend(objetos);
         Ok(())
+    }
+
+    /// (mods, etiquetas, objetos) apagados.
+    pub fn apagados(&self) -> (BTreeSet<String>, BTreeSet<String>, BTreeSet<String>) {
+        (self.mods.clone(), self.etiquetas.clone(), self.objetos.clone())
     }
 
     /// Los mods que el usuario prefiere, en orden.
@@ -326,6 +342,8 @@ mod pruebas {
         assert!(!x.apaga_entrada("t:u", &e("p", "i")));
         assert!(!x.apaga_entrada("t:v", &e("o", "i")));
         assert!(x.apaga_entrada("t:u", &e("p", "j")));
+        x.sumar(r#"{"etiquetas":["a:b"],"objetos":["m:o"]}"#).unwrap();
+        assert_eq!(x.apagados(), (["m".to_owned()].into(), ["a:b".to_owned()].into(), ["m:o".to_owned()].into()));
         let antes = x.clone();
         for mal in ["x", "[]", r#"{"mod":["m"]}"#, r#"{"mods":["n"],"tipos":[3]}"#, r#"{"entradas":[{"id":"i"}]}"#] {
             assert!(x.sumar(mal).is_err(), "{mal}");
