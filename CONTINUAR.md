@@ -42,6 +42,12 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
 - Fase 0 (0.1.0): 3 OK. Fase 1 (0.2.0): 17 OK, 0 FALLO, 29-12-2026. Capturas `pruebas/telefono-*`.
 - También se contiene allí el `panic` de otro mod, que era una duda abierta.
 
+- 0.4.0 con Tinkers' 1.1.2, `prueba_veta` y `prueba_taller` (29-12-2026, capturas `pruebas/telefono-040-*`):
+  funciona. 8 objetos conectados, 31 dudosos sin tocar, 0 fallos, 55 ms. La junta del taller se fabrica
+  con el estaño de la veta; un lingote se funde en Tinkers' y vuelve a salir 1 a 1.
+  `puente_prueba` no estaba instalado: las 17 pruebas no se repitieron con la 0.4.0 en el teléfono.
+- Por mejorar: `/puente porque` sin texto da el error rojo del juego; debería explicar cómo se usa.
+
 ## Fase 2, decisiones (29-12-2026)
 
 - Tinkers' 1.1.1 ya funde y moldea metales ajenos por etiqueta `c:` (visto en el juego, en Linux).
@@ -57,10 +63,11 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
 
 ## Estado al 29-12-2026 (puente 0.4.0)
 - Hecho en Linux: núcleo, metales, Tinkers' 1.1.2, JEI (0.3.0) y conexión automática (0.4.0).
-- Enviado al usuario, a la espera de su prueba en el teléfono: puente 0.4.0, Tinkers' 1.1.2,
+- Probado por el usuario en el teléfono (ver arriba; `puente_prueba(_b)` sin confirmar con la 0.4.0): puente 0.4.0, Tinkers' 1.1.2,
   `puente_prueba`, `puente_prueba_b`, `prueba_veta` y `prueba_taller`.
-- Sigue: 1) corregir lo que falle en el teléfono; 2) probar con mods reales de otros autores (pedir
-  `.smod`; solo se ha usado JEI); 3) fluidos entre mods (Tinkers' no ofrece `FLUIDS`); 4) Thaumcraft
+- Sigue: 1) corregir lo que falle en el teléfono; 2) probar con mods reales de otros autores (en curso;
+  ya no hay que pedir `.smod`: catálogo https://horizon-rust.github.io/horizon-mods/index.json, se
+  convierten con `mod_lib.py` de starling-client/mod-builds; no guardarlos aquí); 3) fluidos entre mods (Tinkers' no ofrece `FLUIDS`); 4) Thaumcraft
   (pedir su código, 0.111.0 o posterior); 5) Twilight Forest; 6) guía para autores.
 - El orden lo pidió el usuario: el puente es para todos los mods, no solo los suyos.
 
