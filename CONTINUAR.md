@@ -2,7 +2,8 @@
 
 Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escribe:
 
-> Lee CONTINUAR.md y sigue con el mod puente.
+> Lee CONTINUAR.md y sigue con el mod puente. Usa las skills context-efficiency y
+> delegate-reading, y Graphify.
 
 ## Para quien continúe
 
@@ -28,11 +29,11 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
 - Graphify: `uv tool install graphifyy`, luego `graphify update <carpeta>`.
 - Skills context-efficiency y delegate-reading, de
   github.com/faizanOckto/claude-token-skills (revisadas el 28-12-2026, commit 8a66947:
-  solo texto). Se copian a `~/.claude/skills/`.
+  solo texto). Ya están en `.claude/skills/` de este repositorio.
 
 ## Falta del usuario
 
-- Fase 2: código de Tinkers' (`tconstruct-...-codigo.tgz`).
+- `.smod` de JEI (`jei_starling-26.3.4`) y de mods de otros autores: no se guardan aquí.
 - Fase 3: código de Thaumcraft (`thaumcraft-codigo-0.111.0.tgz` o posterior).
 - Probar en el teléfono los `.smod` de cada fase.
 
@@ -48,7 +49,6 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
   elegir siempre el mismo objeto cuando dos mods tienen el mismo metal, y conectarse al
   puente para la preferencia y los metales anunciados. Sin el puente debe funcionar igual.
 - Un metal desconocido trae su propio fluido (ver el final de `CONTRATO.md`).
-- El código de Tinkers' 1.1.2 se guarda aquí, en `entrega/`, como `.tgz`.
 - El usuario confirma (29-12-2026) que Tinkers' 1.1.1 le carga bien en el teléfono junto a
   otros mods: el choque de `serde` se ha visto solo en Linux.
 - El código de Tinkers' 1.1.2 está en la rama `tconstruct` de este repositorio (primer commit:
@@ -63,3 +63,21 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
   `.smod`; solo se ha usado JEI); 3) fluidos entre mods (Tinkers' no ofrece `FLUIDS`); 4) Thaumcraft
   (pedir su código, 0.111.0 o posterior); 5) Twilight Forest; 6) guía para autores.
 - El orden lo pidió el usuario: el puente es para todos los mods, no solo los suyos.
+
+## Cómo quiere trabajar el usuario
+- Juega en un teléfono Android y puede que no programe: español, corto y sencillo, sin jerga.
+- **Ideal:** cualquier mod se conecta solo, sin modificarlo cada vez (el ejemplo es JEI). Todos los
+  mods usan la API de mods de Starling: el puente lee de ahí. Los nombres solo proponen.
+- Quiere que se usen las skills y Graphify "sin limitarse", agentes con modelos más baratos para
+  gastar menos, y que se le avise cuando convenga cambiar de sesión (guardando todo antes).
+- A veces pregunta "del 1 al 100": responder con un número y qué falta. El último fue 70.
+- Dio permiso general para el proyecto **en la sesión anterior**. Consultar siempre antes de borrar
+  archivos suyos, publicar o usar sus cuentas. Su correo es privado.
+- Sus mods de Twilight Forest y Telekinesis son de uso personal. El Twilight Forest no debe llevar
+  biomas, árboles ni menas de Thaumcraft.
+
+## Encargos a los agentes (lo que funcionó)
+Uno cada vez, con: objetivo, archivos que leer, pruebas dentro del juego, "nunca debilitar una prueba",
+`cargo sunrise-mod` solo en copias, parar solo sus procesos, commits locales sin push ni nombre de
+modelo, nada del juego en el repo, informe corto. La sesión principal revisa el código, mira las
+capturas y hace el push.
