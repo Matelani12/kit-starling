@@ -1,0 +1,1025 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+new file mode 100644
+index 0000000..da0385e
+--- /dev/null
++++ b/CHANGELOG.md
+@@ -0,0 +1,15 @@
++# 0.110.1
++
++With the bridge mod ("puente" 0.4.0), other mods' things get aspects worked out from their recipes
++and material families. Without it nothing changes.
++
++- The mod's own table always wins; `thaumcraft:` things are never given any.
++- A recipe gives three quarters of its ingredients, shared among what it makes; a furnace passes
++  them on whole.
++- A metal nobody knows (it has an ingot, and no recipe or known item says what it is) is taken as
++  Metallum 10 per ingot (nugget 1, block 90). An unknown wood is as oak.
++- Your own values: `sunrise-mods/thaumcraft-aspectos.json`, read on entering the world and on
++  `/reload`. `{"mod:thing": {"metallum": 5}, "mod:other": {}}` (empty = none). It cannot change
++  things the mod's table already has.
++- The list of what was worked out: `sunrise-mods/thaumcraft-aspectos-calculados.txt`.
++- In multiplayer the tooltip does not show them yet (only the server has them).
+diff --git a/Cargo.lock b/Cargo.lock
+index d115bd0..e84bd46 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -170,8 +170,10 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+ 
+ [[package]]
+ name = "mod-thaumcraft"
+-version = "0.110.0"
++version = "0.110.1"
+ dependencies = [
++ "log",
++ "serde_json",
+  "sunrise-mod-api",
+ ]
+ 
+diff --git a/Cargo.toml b/Cargo.toml
+index 58764d0..f1422fc 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,8 +1,10 @@
+ [package]
+ name = "mod-thaumcraft"
+-version = "0.110.0"
++version = "0.110.1"
+ edition = "2024"
+ 
+ [dependencies]
++serde_json = "1"
++log = "0.4"
+ # Starling 0.9.3's mod API, linked at .sunrise/sdk/api -> ../sunrise-sdk (Starling's build server swaps in its own copy of the same crate).
+ sunrise-mod-api = { path = ".sunrise/sdk/api/crates/sunrise-mod-api" }
+diff --git a/src/aspect_auto.rs b/src/aspect_auto.rs
+new file mode 100644
+index 0000000..dc67c89
+--- /dev/null
++++ b/src/aspect_auto.rs
+@@ -0,0 +1,295 @@
++//! Aspects for other mods' things, worked out from their recipes and material families. No game
++//! types here; `aspect_bridge.rs` reads the data.
++//!
++//! A recipe gives three quarters of its ingredients' aspects, shared among what it makes
++//! (`ThaumcraftCraftingManager.generateTagsFromRecipes`); a furnace passes them on whole. Of the
++//! recipes of a thing the one with the least total counts, ties by recipe id. A value may only go
++//! down, and never comes from the thing itself, so recipes that go round give nothing away.
++use std::collections::{BTreeMap, BTreeSet, HashMap};
++use std::rc::Rc;
++
++use crate::aspect_table::Aspect;
++use crate::aspects::Aspects;
++
++/// A recipe of any kind. Each ingredient is the ids it takes (a tag's members) and how many.
++pub struct Recipe {
++    pub id: String,
++    pub kind: String,
++    pub inputs: Vec<(Vec<String>, u32)>,
++    pub outputs: Vec<(String, u32)>,
++}
++
++/// material → form (`ingot`, `nugget`…) → ids.
++pub type Families = BTreeMap<String, BTreeMap<String, Vec<String>>>;
++
++const ROUNDS: usize = 200;
++/// What an ingot of a metal nobody knows is worth.
++const INGOT: u16 = 10;
++/// Forms by what they are worth in ingots (in ninths), in the order they are copied from.
++const WORTH: [(&str, u32); 6] = [
++    ("ingot", 9),
++    ("gem", 9),
++    ("dust", 9),
++    ("plate", 9),
++    ("storage_block", 81),
++    ("nugget", 1),
++];
++/// An unknown wood is as oak.
++const WOOD: [(&str, &str); 2] = [
++    ("planks", "minecraft:oak_planks"),
++    ("log", "minecraft:oak_log"),
++];
++
++struct Value {
++    aspects: Aspects,
++    /// The recipe it came from, and everything that went into it.
++    recipe: String,
++    from: Rc<BTreeSet<String>>,
++}
++
++#[derive(Default)]
++pub struct Outcome {
++    /// What was worked out, without the things that came to nothing.
++    pub table: HashMap<String, Aspects>,
++    pub rounds: usize,
++}
++
++/// `list` × `num` ÷ `den`. If all of it rounds away, one point of the strongest stays, as long as
++/// the `units` made this way do not add up to more than went in.
++fn scale(list: &Aspects, num: u32, den: u32, units: u32) -> Aspects {
++    let mut out = Aspects::default();
++    for (aspect, amount) in list.iter() {
++        let n = u64::from(amount) * u64::from(num) / u64::from(den.max(1));
++        out.add(aspect, u32::try_from(n).unwrap_or(u32::MAX));
++    }
++    if out.is_empty() && units <= list.total() {
++        let strongest = list.iter().reduce(|a, b| if b.1 > a.1 { b } else { a });
++        if let Some((aspect, _)) = strongest {
++            out.add(aspect, 1);
++        }
++    }
++    out.limit();
++    out
++}
++
++struct Work<'a> {
++    base: &'a dyn Fn(&str) -> Option<Aspects>,
++    values: HashMap<String, Value>,
++}
++
++impl Work<'_> {
++    /// Fixed by hand or by family, or worked out so far.
++    fn known(&self, id: &str) -> Option<Aspects> {
++        (self.base)(id).or_else(|| self.values.get(id).map(|v| v.aspects.clone()))
++    }
++
++    fn fix(&mut self, id: &str, aspects: Aspects) {
++        // No recipe id sorts before "", and nothing is less than nothing: see `rounds`.
++        self.values.insert(
++            id.to_owned(),
++            Value {
++                aspects,
++                recipe: String::new(),
++                from: Rc::default(),
++            },
++        );
++    }
++
++    /// What `recipe` gives `made`, if every ingredient is known without it.
++    fn from_recipe(&self, recipe: &Recipe, made: &str) -> Option<(Aspects, BTreeSet<String>)> {
++        let units: u32 = recipe.outputs.iter().map(|o| o.1.clamp(1, 10_000)).sum();
++        let mut sum = Aspects::default();
++        let mut from = BTreeSet::new();
++        for (options, count) in &recipe.inputs {
++            let (_, id, aspects) = options
++                .iter()
++                .filter(|o| *o != made)
++                .filter(|o| !self.values.get(*o).is_some_and(|v| v.from.contains(made)))
++                .filter_map(|o| self.known(o).map(|a| (a.total(), o, a)))
++                .min_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)))?;
++            for (aspect, amount) in aspects.iter() {
++                sum.add(aspect, amount.min(10_000) * (*count).clamp(1, 1_000));
++            }
++            from.insert(id.clone());
++            if let Some(v) = self.values.get(id) {
++                from.extend(v.from.iter().cloned());
++            }
++        }
++        let furnace = matches!(
++            recipe.kind.as_str(),
++            "minecraft:smelting"
++                | "minecraft:blasting"
++                | "minecraft:smoking"
++                | "minecraft:campfire_cooking"
++        );
++        let (num, den) = if furnace { (1, units) } else { (3, 4 * units) };
++        Some((scale(&sum, num, den, units), from))
++    }
++
++    /// Rounds over `recipes` (sorted by id) until nothing changes.
++    fn rounds(&mut self, recipes: &[&Recipe], fixed: &dyn Fn(&str) -> bool) -> usize {
++        for round in 0..ROUNDS {
++            let mut best: BTreeMap<&str, Value> = BTreeMap::new();
++            for recipe in recipes {
++                if recipe.inputs.is_empty() {
++                    continue;
++                }
++                for (made, _) in &recipe.outputs {
++                    if fixed(made) || (self.base)(made).is_some() {
++                        continue;
++                    }
++                    let Some((aspects, from)) = self.from_recipe(recipe, made) else {
++                        continue;
++                    };
++                    let new = (aspects.total(), recipe.id.as_str());
++                    let better = |v: &Value| new < (v.aspects.total(), v.recipe.as_str());
++                    // A family's value has no recipe and stays.
++                    let now = self.values.get(made);
++                    if now.is_some_and(|v| v.recipe.is_empty() || !better(v))
++                        || best.get(made.as_str()).is_some_and(|v| !better(v))
++                    {
++                        continue;
++                    }
++                    best.insert(
++                        made,
++                        Value {
++                            aspects,
++                            recipe: recipe.id.clone(),
++                            from: Rc::new(from),
++                        },
++                    );
++                }
++            }
++            if best.is_empty() {
++                return round;
++            }
++            for (id, value) in best {
++                self.values.insert(id.to_owned(), value);
++            }
++        }
++        ROUNDS
++    }
++
++    /// The families' members the table lacks take after a hand-set one of the same form, or of
++    /// the same material.
++    fn families(&mut self, families: &Families, fixed: &dyn Fn(&str) -> bool) {
++        let base = self.base;
++        let hand = |ids: Option<&Vec<String>>| {
++            ids.into_iter()
++                .flatten()
++                .filter_map(|id| base(id).filter(|a| !a.is_empty()).map(|a| (id, a)))
++                .min_by_key(|(id, _)| {
++                    (
++                        !id.starts_with("minecraft:"),
++                        !id.starts_with("thaumcraft:"),
++                        (*id).clone(),
++                    )
++                })
++                .map(|(_, a)| a)
++        };
++        for forms in families.values() {
++            for (form, ids) in forms {
++                let value = hand(Some(ids)).or_else(|| {
++                    if let Some((_, oak)) = WOOD.iter().find(|w| w.0 == form) {
++                        return base(oak);
++                    }
++                    let worth = WORTH.iter().find(|w| w.0 == form)?.1;
++                    WORTH.iter().find_map(|(other, of)| {
++                        let list = hand(forms.get(*other))?;
++                        Some(scale(&list, worth, *of, 1))
++                    })
++                });
++                let Some(value) = value else { continue };
++                for id in ids {
++                    if base(id).is_none() && !fixed(id) && !value.is_empty() {
++                        self.fix(id, value.clone());
++                    }
++                }
++            }
++        }
++    }
++
++    /// Metals (a family with an ingot) that nothing gave any member aspects.
++    fn unknown<'a>(&self, families: &'a Families) -> Vec<&'a BTreeMap<String, Vec<String>>> {
++        families
++            .values()
++            .filter(|forms| {
++                forms.contains_key("ingot")
++                    && forms
++                        .values()
++                        .flatten()
++                        .all(|id| self.known(id).is_none_or(|a| a.is_empty()))
++            })
++            .collect()
++    }
++}
++
++/// Everything that can be worked out. `base` is what is set by hand (an empty list is "none");
++/// `fixed` names the things that must not be given any.
++pub fn compute(
++    recipes: &[Recipe],
++    families: &Families,
++    base: &dyn Fn(&str) -> Option<Aspects>,
++    fixed: &dyn Fn(&str) -> bool,
++) -> Outcome {
++    let mut sorted: Vec<&Recipe> = recipes.iter().collect();
++    sorted.sort_by(|a, b| a.id.cmp(&b.id));
++    let mut work = Work {
++        base,
++        values: HashMap::new(),
++    };
++    work.families(families, fixed);
++    let mut rounds = work.rounds(&sorted, fixed);
++    loop {
++        let unknown = work.unknown(families);
++        let members: BTreeSet<&String> =
++            unknown.iter().flat_map(|f| f.values().flatten()).collect();
++        // An alloy waits for its metals: its recipes take another unknown one's.
++        let mut now: Vec<_> = unknown
++            .iter()
++            .filter(|forms| {
++                let own: BTreeSet<&String> = forms.values().flatten().collect();
++                !sorted.iter().any(|r| {
++                    r.outputs.iter().any(|o| own.contains(&o.0))
++                        && r.inputs
++                            .iter()
++                            .flat_map(|i| &i.0)
++                            .any(|i| members.contains(i) && !own.contains(i))
++                })
++            })
++            .collect();
++        if now.is_empty() {
++            now = unknown.iter().collect();
++        }
++        let mut given = false;
++        for forms in now {
++            for (form, ids) in forms.iter() {
++                let Some(&(_, worth)) = WORTH.iter().find(|w| w.0 == form && w.0 != "gem") else {
++                    continue;
++                };
++                let value = scale(&Aspects::of(&[(Aspect::Metallum, INGOT)]), worth, 9, 1);
++                for id in ids {
++                    if base(id).is_none() && !fixed(id) {
++                        work.fix(id, value.clone());
++                        given = true;
++                    }
++                }
++            }
++        }
++        if !given {
++            break;
++        }
++        rounds += work.rounds(&sorted, fixed);
++    }
++    let table = work
++        .values
++        .into_iter()
++        .filter(|(_, v)| !v.aspects.is_empty())
++        .map(|(id, v)| (id, v.aspects))
++        .collect();
++    Outcome { table, rounds }
++}
++
++#[cfg(test)]
++#[path = "aspect_auto_tests.rs"]
++mod tests;
+diff --git a/src/aspect_auto_tests.rs b/src/aspect_auto_tests.rs
+new file mode 100644
+index 0000000..81e2ff0
+--- /dev/null
++++ b/src/aspect_auto_tests.rs
+@@ -0,0 +1,268 @@
++use super::*;
++use crate::aspect_table::Aspect as A;
++
++fn recipe(id: &str, kind: &str, inputs: &[(&str, u32)], outputs: &[(&str, u32)]) -> Recipe {
++    Recipe {
++        id: id.into(),
++        kind: kind.into(),
++        inputs: inputs
++            .iter()
++            .map(|(o, n)| (o.split('|').map(str::to_owned).collect(), *n))
++            .collect(),
++        outputs: outputs.iter().map(|(o, n)| ((*o).into(), *n)).collect(),
++    }
++}
++
++fn craft(id: &str, inputs: &[(&str, u32)], output: &str, n: u32) -> Recipe {
++    recipe(id, "minecraft:crafting_shaped", inputs, &[(output, n)])
++}
++
++fn family(material: &str, forms: &[(&str, &str)]) -> Families {
++    let forms = forms
++        .iter()
++        .map(|(f, id)| ((*f).to_owned(), vec![(*id).to_owned()]))
++        .collect();
++    Families::from([(material.to_owned(), forms)])
++}
++
++fn run(recipes: &[Recipe], families: &Families, base: &[(&str, A, u16)]) -> Outcome {
++    let base = |id: &str| {
++        base.iter()
++            .find(|b| b.0 == id)
++            .map(|b| Aspects::of(&[(b.1, b.2)]))
++    };
++    compute(recipes, families, &base, &|id| {
++        id.starts_with("thaumcraft:")
++    })
++}
++
++fn total(o: &Outcome, id: &str) -> u32 {
++    o.table.get(id).map_or(0, Aspects::total)
++}
++
++#[test]
++fn three_quarters_shared_and_the_cheapest_recipe() {
++    let out = run(
++        &[
++            craft("m:dear", &[("m:gold", 4)], "m:thing", 1),
++            craft("m:cheap", &[("m:stone", 4)], "m:thing", 1),
++            craft("m:two", &[("m:gold", 1), ("m:stone", 1)], "m:half", 2),
++            recipe(
++                "m:cook",
++                "minecraft:smelting",
++                &[("m:gold", 1)],
++                &[("m:cooked", 1)],
++            ),
++        ],
++        &Families::new(),
++        &[("m:gold", A::Metallum, 10), ("m:stone", A::Terra, 5)],
++    );
++    assert_eq!(out.table["m:thing"], Aspects::of(&[(A::Terra, 15)]));
++    // (10 + 5) × 3/4 ÷ 2
++    assert_eq!(
++        out.table["m:half"],
++        Aspects::of(&[(A::Metallum, 3), (A::Terra, 1)])
++    );
++    assert_eq!(out.table["m:cooked"], Aspects::of(&[(A::Metallum, 10)]));
++}
++
++#[test]
++fn nine_to_one_and_back_never_grows() {
++    let recipes = [
++        craft("m:pack", &[("m:small", 9)], "m:big", 1),
++        craft("m:unpack", &[("m:big", 1)], "m:small", 9),
++    ];
++    for size in [1u16, 2, 5, 9, 15, 101, 500] {
++        let from_small = run(
++            &recipes,
++            &Families::new(),
++            &[("m:small", A::Metallum, size)],
++        );
++        assert!(total(&from_small, "m:big") <= 9 * u32::from(size));
++        let from_big = run(&recipes, &Families::new(), &[("m:big", A::Metallum, size)]);
++        assert!(9 * total(&from_big, "m:small") <= u32::from(size), "{size}");
++    }
++    // Keeping one of each would make nine out of one.
++    let one = run(&recipes, &Families::new(), &[("m:big", A::Metallum, 1)]);
++    assert!(!one.table.contains_key("m:small"));
++}
++
++#[test]
++fn a_cycle_with_nothing_known_gets_nothing() {
++    let out = run(
++        &[
++            craft("m:a", &[("m:b", 1)], "m:a", 1),
++            craft("m:b", &[("m:a", 1)], "m:b", 1),
++            craft("m:c", &[("m:c", 1), ("m:x", 1)], "m:c", 2),
++        ],
++        &Families::new(),
++        &[("m:x", A::Terra, 5)],
++    );
++    assert!(out.table.is_empty());
++}
++
++#[test]
++fn a_reverse_recipe_does_not_wear_a_value_away() {
++    let out = run(
++        &[
++            recipe(
++                "m:smelt",
++                "minecraft:smelting",
++                &[("m:ore", 1)],
++                &[("m:ingot", 1)],
++            ),
++            craft("m:unpack", &[("m:ingot", 1)], "m:nugget", 9),
++            craft("m:pack", &[("m:nugget", 9)], "m:ingot", 1),
++        ],
++        &Families::new(),
++        &[("m:ore", A::Metallum, 15)],
++    );
++    assert_eq!(total(&out, "m:ingot"), 15);
++    assert_eq!(total(&out, "m:nugget"), 1);
++}
++
++#[test]
++fn families_take_after_known_members() {
++    let mut families = family("iron", &[("ingot", "m:iron_ingot")]);
++    families.extend(family("gold", &[("ingot", "minecraft:gold_ingot")]));
++    let gold = families.get_mut("gold").unwrap();
++    for (form, id) in [
++        ("nugget", "m:gold_nugget"),
++        ("storage_block", "m:gold_block"),
++        ("plate", "m:gold_plate"),
++    ] {
++        gold.insert(form.into(), vec![id.into()]);
++    }
++    families
++        .get_mut("iron")
++        .unwrap()
++        .get_mut("ingot")
++        .unwrap()
++        .push("minecraft:iron_ingot".into());
++    let out = run(
++        &[],
++        &families,
++        &[
++            ("minecraft:iron_ingot", A::Metallum, 15),
++            ("minecraft:gold_ingot", A::Metallum, 18),
++        ],
++    );
++    assert_eq!(total(&out, "m:iron_ingot"), 15);
++    assert_eq!(total(&out, "m:gold_nugget"), 2);
++    assert_eq!(total(&out, "m:gold_block"), 162);
++    assert_eq!(total(&out, "m:gold_plate"), 18);
++}
++
++#[test]
++fn an_unknown_metal_gets_a_modest_default_and_alloys_wait_for_it() {
++    let mut families = family(
++        "tin",
++        &[
++            ("ingot", "m:tin"),
++            ("nugget", "m:tin_nugget"),
++            ("storage_block", "m:tin_block"),
++        ],
++    );
++    families.extend(family("alloy", &[("ingot", "m:alloy")]));
++    families.extend(family("cedar", &[("log", "m:log"), ("planks", "m:planks")]));
++    let out = run(
++        &[
++            craft("m:alloy", &[("m:tin", 2), ("m:copper", 2)], "m:alloy", 1),
++            craft("m:pack", &[("m:tin_nugget", 9)], "m:tin", 1),
++        ],
++        &families,
++        &[
++            ("m:copper", A::Permutatio, 10),
++            ("minecraft:oak_log", A::Herba, 20),
++            ("minecraft:oak_planks", A::Herba, 3),
++        ],
++    );
++    assert_eq!(out.table["m:tin"], Aspects::of(&[(A::Metallum, 10)]));
++    assert_eq!(total(&out, "m:tin_nugget"), 1);
++    assert_eq!(total(&out, "m:tin_block"), 90);
++    assert_eq!(
++        out.table["m:alloy"],
++        Aspects::of(&[(A::Metallum, 15), (A::Permutatio, 15)])
++    );
++    assert_eq!(total(&out, "m:log"), 20);
++    assert_eq!(total(&out, "m:planks"), 3);
++}
++
++#[test]
++fn thaumcraft_and_hand_set_things_are_left_alone() {
++    let out = run(
++        &[
++            craft("m:a", &[("m:x", 1)], "thaumcraft:jar", 1),
++            craft("m:b", &[("m:x", 1)], "m:set", 1),
++        ],
++        &Families::new(),
++        &[("m:x", A::Terra, 40), ("m:set", A::Aer, 1)],
++    );
++    assert!(out.table.is_empty());
++}
++
++/// A small generator: no dependency for this.
++fn random(seed: &mut u64, n: u64) -> u64 {
++    *seed = seed
++        .wrapping_mul(6_364_136_223_846_793_005)
++        .wrapping_add(1_442_695_040_888_963_407);
++    (*seed >> 33) % n
++}
++
++fn graph(seed: &mut u64, cycles: bool) -> Vec<Recipe> {
++    let mut all = Vec::new();
++    for r in 0..120 {
++        let made = 5 + random(seed, 55);
++        let inputs: Vec<(String, u32)> = (0..1 + random(seed, 3))
++            .map(|_| {
++                let below = if cycles { 60 } else { made };
++                let n = 1 + random(seed, 9) as u32;
++                (format!("m:{}", random(seed, below)), n)
++            })
++            .collect();
++        let inputs: Vec<(&str, u32)> = inputs.iter().map(|(i, n)| (i.as_str(), *n)).collect();
++        let n = 1 + random(seed, 9) as u32;
++        all.push(craft(&format!("m:r{r}"), &inputs, &format!("m:{made}"), n));
++    }
++    all
++}
++
++#[test]
++fn random_recipes_never_add_and_order_does_not_matter() {
++    let hand: Vec<(String, u16)> = (0..5).map(|i| (format!("m:{i}"), 1 + i * 7)).collect();
++    let base: Vec<(&str, A, u16)> = hand
++        .iter()
++        .map(|(i, n)| (i.as_str(), A::Terra, *n))
++        .collect();
++    let mut seed = 7;
++    for round in 0..200 {
++        let cycles = round % 2 == 1;
++        let mut recipes = graph(&mut seed, cycles);
++        let out = run(&recipes, &Families::new(), &base);
++        assert!(out.rounds < ROUNDS);
++        recipes.reverse();
++        let again = run(&recipes, &Families::new(), &base);
++        assert_eq!(out.table, again.table);
++        if cycles {
++            continue;
++        }
++        // Without loops no recipe at all makes more than goes in.
++        let known = |id: &str| {
++            base.iter()
++                .find(|b| b.0 == id)
++                .map(|b| u32::from(b.2))
++                .or_else(|| out.table.get(id).map(Aspects::total))
++        };
++        for r in &recipes {
++            let sum: Option<u32> = r
++                .inputs
++                .iter()
++                .map(|(o, n)| known(&o[0]).map(|t| t * n))
++                .sum();
++            let (made, n) = &r.outputs[0];
++            if let Some(sum) = sum {
++                assert!(total(&out, made) * n <= sum, "{} {made}", r.id);
++            }
++        }
++    }
++}
+diff --git a/src/aspect_bridge.rs b/src/aspect_bridge.rs
+new file mode 100644
+index 0000000..e55f31a
+--- /dev/null
++++ b/src/aspect_bridge.rs
+@@ -0,0 +1,288 @@
++//! The bridge mod's door (contract v1), without depending on it: its recipes and families give
++//! aspects to other mods' things (`aspect_auto.rs`). Without the bridge nothing here does anything.
++use std::collections::{BTreeSet, HashMap};
++use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
++use std::sync::{Arc, RwLock};
++use std::time::Instant;
++
++use mod_api::{
++    HostRegistries, Identifier, Registrar, RegistryKey, RegistryOptions, ServerHost, TagMembers,
++};
++use serde_json::{Value, json};
++
++use crate::aspect_auto::{self, Families, Recipe};
++use crate::aspect_table::ALL;
++use crate::aspects::{Aspects, of_table};
++
++// Contract v1, copied by hand: the same in every mod.
++type Door = Arc<dyn Fn(&mut dyn ServerHost, &str, &str) -> Result<String, String> + Send + Sync>;
++const OWN: RegistryKey<Door> = RegistryKey::new("thaumcraft:puerta_v1");
++const BRIDGE: RegistryKey<Door> = RegistryKey::new("puente:puerta_v1");
++
++/// The user's own values, in `sunrise-mods/`.
++const EXCEPTIONS: &str = "thaumcraft-aspectos.json";
++
++static READY: AtomicBool = AtomicBool::new(false);
++static STALE: AtomicBool = AtomicBool::new(false);
++/// The bridge's generation the table was worked out from.
++static GENERATION: AtomicU64 = AtomicU64::new(0);
++/// The computed table, swapped whole. In one-player worlds the client reads the same one.
++static TABLE: RwLock<Option<Arc<HashMap<String, Aspects>>>> = RwLock::new(None);
++
++/// What was worked out for `id`. Never calls the host.
++pub fn computed(id: &str) -> Option<Aspects> {
++    let table = TABLE.read().unwrap_or_else(|e| e.into_inner());
++    table.as_ref()?.get(id).cloned()
++}
++
++fn swap(table: Option<HashMap<String, Aspects>>) {
++    *TABLE.write().unwrap_or_else(|e| e.into_inner()) = table.map(Arc::new);
++}
++
++fn door(_: &mut dyn ServerHost, op: &str, input: &str) -> Result<String, String> {
++    match op {
++        "anuncio" => Ok(json!({"contrato": [1, 0], "mod": "thaumcraft", "version": env!("CARGO_PKG_VERSION"), "datos": [], "servicios": [], "escucha": ["puente:listo"]}).to_string()),
++        "aviso" => {
++            let v: Value = serde_json::from_str(input).map_err(|e| e.to_string())?;
++            if v["tipo"] == "puente:listo" {
++                READY.store(true, Ordering::SeqCst);
++                GENERATION.store(0, Ordering::SeqCst);
++                STALE.store(true, Ordering::SeqCst);
++            }
++            Ok("{}".to_owned())
++        }
++        _ => Err(format!("unknown operation \"{op}\"")),
++    }
++}
++
++pub fn register(r: &mut dyn Registrar) {
++    r.declare_registry(OWN, RegistryOptions::new());
++    r.register_entry(OWN, "thaumcraft:puerta", Arc::new(door));
++}
++
++/// New data: read again on the next tick, when the bridge has forgotten its copy.
++pub fn reloaded() {
++    if READY.load(Ordering::SeqCst) {
++        STALE.store(true, Ordering::SeqCst);
++    }
++}
++
++pub fn stopped() {
++    READY.store(false, Ordering::SeqCst);
++    STALE.store(false, Ordering::SeqCst);
++    swap(None);
++}
++
++fn ask(host: &mut dyn ServerHost, bridge: &Door, kind: &str) -> Result<(u64, Vec<Value>), String> {
++    let question = json!({"tipo": kind, "version": [1, 0]}).to_string();
++    let mut answer: Value =
++        serde_json::from_str(&bridge(host, "datos", &question)?).map_err(|e| e.to_string())?;
++    let generation = answer["generacion"].as_u64().unwrap_or(0);
++    match answer["entradas"].take() {
++        Value::Array(entries) => Ok((generation, entries)),
++        _ => Err(format!("no entries for {kind}")),
++    }
++}
++
++fn members(host: &dyn ServerHost, tag: &str) -> Vec<String> {
++    let Some(key) = Identifier::parse(tag)
++        .ok()
++        .and_then(|t| host.tags().key(&t))
++    else {
++        return Vec::new();
++    };
++    let TagMembers::Members(items) = host.tags().items(key.typed()) else {
++        return Vec::new();
++    };
++    items
++        .iter()
++        .filter_map(|k| Some(k.id(host)?.to_string()))
++        .collect()
++}
++
++/// The bridge's recipe in our shape. One with a fluid going in, or anything left to chance, gives
++/// nothing.
++fn recipe(host: &dyn ServerHost, entry: &Value) -> Option<Recipe> {
++    let value = &entry["valor"];
++    let count = |v: &Value| u32::try_from(v["cantidad"].as_u64().unwrap_or(1)).unwrap_or(u32::MAX);
++    let mut inputs = Vec::new();
++    for part in value["entradas"].as_array()? {
++        let options = match (part["item"].as_str(), part["etiqueta"].as_str()) {
++            (Some(item), _) => vec![item.to_owned()],
++            (None, Some(tag)) => members(host, tag),
++            _ => return None,
++        };
++        inputs.push((options, count(part)));
++    }
++    let mut outputs = Vec::new();
++    for part in value["salidas"].as_array()? {
++        if part.get("probabilidad").is_some() {
++            return None;
++        }
++        if let Some(item) = part["item"].as_str() {
++            outputs.push((item.to_owned(), count(part)));
++        }
++    }
++    (!outputs.is_empty()).then_some(Recipe {
++        id: entry["id"].as_str()?.to_owned(),
++        kind: value["tipo"].as_str()?.to_owned(),
++        inputs,
++        outputs,
++    })
++}
++
++fn families(entries: &[Value]) -> Families {
++    let mut all = Families::new();
++    for entry in entries {
++        let (Some(material), Some(forms)) =
++            (entry["id"].as_str(), entry["valor"]["formas"].as_object())
++        else {
++            continue;
++        };
++        for (form, ids) in forms {
++            let ids = ids.as_array().into_iter().flatten();
++            all.entry(material.to_owned())
++                .or_default()
++                .entry(form.clone())
++                .or_default()
++                .extend(ids.filter_map(Value::as_str).map(str::to_owned));
++        }
++    }
++    all
++}
++
++/// `{"mod:thing": {"metallum": 5}, "mod:other": {}}`; an empty one means no aspects.
++pub fn parse_exceptions(text: &str) -> Result<HashMap<String, Aspects>, String> {
++    let all: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
++    let mut out = HashMap::new();
++    for (id, list) in all.as_object().ok_or("not an object")? {
++        let mut aspects = Aspects::default();
++        for (tag, amount) in list.as_object().ok_or(format!("{id}: not an object"))? {
++            let aspect = ALL.iter().find(|a| a.tag() == tag);
++            let aspect = aspect.ok_or(format!("{id}: no aspect \"{tag}\""))?;
++            let amount = amount.as_u64().ok_or(format!("{id}: bad amount"))?;
++            aspects.add(*aspect, u32::try_from(amount.min(500)).unwrap_or(500));
++        }
++        aspects.limit();
++        out.insert(id.clone(), aspects);
++    }
++    Ok(out)
++}
++
++fn exceptions(host: &dyn ServerHost) -> HashMap<String, Aspects> {
++    let path = host.instance_dir().join("sunrise-mods").join(EXCEPTIONS);
++    let Ok(text) = std::fs::read_to_string(&path) else {
++        return HashMap::new();
++    };
++    parse_exceptions(&text).unwrap_or_else(|e| {
++        log::warn!("thaumcraft: {EXCEPTIONS} ignored: {e}");
++        HashMap::new()
++    })
++}
++
++fn line(list: &Aspects) -> String {
++    let parts: Vec<String> = list
++        .iter()
++        .map(|(a, n)| format!("{} {n}", a.tag()))
++        .collect();
++    parts.join(", ")
++}
++
++/// A list of what was worked out, to read and to write exceptions from.
++fn report(host: &dyn ServerHost, table: &HashMap<String, Aspects>) {
++    let mut lines: Vec<String> = table
++        .iter()
++        .map(|(id, a)| format!("{id}: {}\n", line(a)))
++        .collect();
++    lines.sort();
++    let folder = host.instance_dir().join("sunrise-mods");
++    let _ = std::fs::create_dir_all(&folder);
++    let path = folder.join("thaumcraft-aspectos-calculados.txt");
++    if let Err(e) = std::fs::write(path, lines.concat()) {
++        log::warn!("thaumcraft: cannot write the aspect list: {e}");
++    }
++}
++
++pub fn tick(host: &mut dyn ServerHost) {
++    if !STALE.swap(false, Ordering::SeqCst) {
++        return;
++    }
++    let Some(bridge) = host
++        .registry(BRIDGE)
++        .and_then(|r| r.by_id("puente:puerta").map(|(_, d)| d.clone()))
++    else {
++        return;
++    };
++    let start = Instant::now();
++    let answers = ask(host, &bridge, "puente:receta")
++        .and_then(|r| Ok((r, ask(host, &bridge, "puente:familia")?)));
++    let ((generation, entries), (_, family_entries)) = match answers {
++        Ok(a) => a,
++        Err(e) => return log::warn!("thaumcraft: bridge: {e}"),
++    };
++    if GENERATION.swap(generation, Ordering::SeqCst) == generation {
++        return;
++    }
++    let recipes: Vec<Recipe> = entries.iter().filter_map(|e| recipe(&*host, e)).collect();
++    let families = families(&family_entries);
++    let mut own = exceptions(&*host);
++    own.retain(|id, _| {
++        let free = of_table(id).is_none();
++        if !free {
++            log::warn!("thaumcraft: {EXCEPTIONS}: {id} is set by the mod itself, ignored");
++        }
++        free
++    });
++    let out = aspect_auto::compute(
++        &recipes,
++        &families,
++        &|id| of_table(id).or_else(|| own.get(id).cloned()),
++        &|id| id.starts_with("thaumcraft:"),
++    );
++    let mut table = out.table;
++    let items: BTreeSet<String> = host
++        .item_keys()
++        .into_iter()
++        .filter_map(|k| Some(k.id(&*host)?.to_string()))
++        .collect();
++    table.retain(|id, _| items.contains(id));
++    for (id, list) in own {
++        if list.is_empty() {
++            table.remove(&id);
++        } else {
++            table.insert(id, list);
++        }
++    }
++    let ms = start.elapsed().as_millis();
++    let mut vanilla: Vec<&str> = table
++        .keys()
++        .filter(|id| id.starts_with("minecraft:"))
++        .map(String::as_str)
++        .collect();
++    vanilla.sort_unstable();
++    log::info!(
++        "thaumcraft: aspects for {} more things from {} recipes and {} families, {} rounds, {ms} ms; {} of minecraft: {}",
++        table.len(),
++        recipes.len(),
++        families.len(),
++        out.rounds,
++        vanilla.len(),
++        vanilla.join(" ")
++    );
++    report(&*host, &table);
++    swap(Some(table));
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn exceptions_file() {
++        let all = parse_exceptions(r#"{"m:a": {"metallum": 5}, "m:b": {}}"#).unwrap();
++        assert_eq!(all["m:a"].total(), 5);
++        assert!(all["m:b"].is_empty());
++        assert!(parse_exceptions("{").is_err());
++        assert!(parse_exceptions(r#"{"m:a": {"nothing": 1}}"#).is_err());
++    }
++}
+diff --git a/src/aspects.rs b/src/aspects.rs
+index f1f673d..a1250d1 100644
+--- a/src/aspects.rs
++++ b/src/aspects.rs
+@@ -140,6 +140,14 @@ impl Aspects {
+         list
+     }
+ 
++    /// `cullTags` and `capAspects`: what any one thing may hold.
++    pub fn limit(&mut self) {
++        self.cull(KINDS);
++        for entry in &mut self.0 {
++            entry.1 = entry.1.min(CAP);
++        }
++    }
++
+     /// The list as one line of coloured names and amounts: `Aer 2  Terra 1`.
+     pub fn line(&self) -> Text {
+         let mut line = Text::literal("");
+@@ -167,8 +175,14 @@ fn find(table: &'static [(&'static str, &'static [(Aspect, u16)])], id: &str) ->
+         .map(|i| Aspects::of(table[i].1))
+ }
+ 
+-/// The aspects of an item or a block (`ThaumcraftCraftingManager.getObjectTags`), by its id.
++/// The aspects of an item or a block (`ThaumcraftCraftingManager.getObjectTags`), by its id:
++/// the table's, or else what was worked out for it (`aspect_bridge.rs`).
+ pub fn of_object(id: &str) -> Option<Aspects> {
++    of_table(id).or_else(|| crate::aspect_bridge::computed(id))
++}
++
++/// The hand-set aspects alone.
++pub fn of_table(id: &str) -> Option<Aspects> {
+     find(OBJECTS, id)
+ }
+ 
+@@ -303,10 +317,7 @@ pub fn of_stack(host: &dyn Host, stack: &ItemStack) -> Option<Aspects> {
+     if !enchantments.is_empty() {
+         enchanted(&mut list, &enchantments);
+     }
+-    list.cull(KINDS);
+-    for entry in &mut list.0 {
+-        entry.1 = entry.1.min(CAP);
+-    }
++    list.limit();
+     (!list.is_empty()).then_some(list)
+ }
+ 
+diff --git a/src/lib.rs b/src/lib.rs
+index 5cec3fd..3eecf86 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -37,6 +37,8 @@ use std::sync::{Arc, OnceLock};
+ 
+ #[rustfmt::skip]
+ mod alchemy;
++mod aspect_auto;
++mod aspect_bridge;
+ mod aspect_table;
+ mod aspects;
+ mod aura;
+@@ -177,6 +179,7 @@ impl Hooks for Mod {
+     fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
+         let keys = features::Keys::new(r);
+         features::register(r, keys);
++        aspect_bridge::register(r);
+         let nausea = r.effect_key("minecraft:nausea");
+         let vishroom = r.block_key(VISHROOM);
+         r.block_part(vishroom, Vishroom(OnceLock::from(nausea)));
+@@ -318,8 +321,14 @@ impl Hooks for Mod {
+     }
+ 
+     /// What the entities' ticks could only ask for.
++    /// New data: the computed aspects are read again from the bridge.
++    fn tags_updated(&self, _: &dyn mod_api::ReloadContext, _: &mut mod_api::TagsUpdatedEvent) {
++        aspect_bridge::reloaded();
++    }
++
+     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
+         if let ServerTickPhase::ServerTickEnd { .. } = event.phase {
++            aspect_bridge::tick(host);
+             warp::server_tick(host);
+             gadgets::server_tick();
+             cult::open_waiting(host);
+@@ -590,6 +599,7 @@ impl Hooks for Mod {
+     }
+ 
+     fn server_stopped(&self, _: &mut dyn ServerHost, _: &mut ServerStoppedEvent) {
++        aspect_bridge::stopped();
+         baubles::reset();
+         lamps::forget();
+         worn::reset();
+diff --git a/sunrise-mod.toml b/sunrise-mod.toml
+index 4c61848..faa8e05 100644
+--- a/sunrise-mod.toml
++++ b/sunrise-mod.toml
+@@ -1,6 +1,6 @@
+ id = "thaumcraft"
+ name = "Thaumcraft"
+-version = "0.110.0"
++version = "0.110.1"
+ description = "A personal Rust port of Azanor's Thaumcraft 6.1 (Minecraft 1.12.2). World and resources, aspects, aura, wands, the arcane workbench and the crucible."
+ authors = ["Azanor (original mod)"]
+ # A native mod: Rust in src/, compiled against the game build [native] pins, beside data/ and assets/.

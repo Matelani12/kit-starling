@@ -68,6 +68,16 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
 - En marcha, puente 0.5.0: polvos con material conocido, etiquetas madre, recetas de máquina calculadas
   por plantilla y ayuda en `/puente porque`.
 
+## Fase 3: Thaumcraft 0.110.1 (Linux, 29-12-2026)
+- `parches/thaumcraft-0.110.1-aspectos.patch`: se aplica con `git apply` sobre el paquete 0.110.0
+  descomprimido. Falta Android y teléfono.
+- 225 objetos ganan aspectos con Tinkers' y los mods de prueba (65-280 ms); 358 con Create y Mekanism
+  (337 ms). Mismo resultado en dos órdenes de carga; sin el puente, igual que antes. 192 pruebas de unidad.
+- El usuario corrige a mano en `sunrise-mods/thaumcraft-aspectos.json`; la lista calculada queda en
+  `sunrise-mods/thaumcraft-aspectos-calculados.txt`.
+- Límites: los metales desconocidos salen todos iguales; menas y brutos desconocidos, sin aspectos; en
+  multijugador el cliente no vería los nuevos (deducido, sin probar).
+
 ## Fase 2, decisiones (29-12-2026)
 
 - Tinkers' 1.1.1 ya funde y moldea metales ajenos por etiqueta `c:` (visto en el juego, en Linux).
