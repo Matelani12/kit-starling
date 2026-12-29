@@ -92,6 +92,10 @@ impl Hooks for Puente {
             decir(host, source, auto::lista());
             Ok(1)
         }));
+        event.commands.push(Command::new("puente porque").executes(|host: &mut dyn ServerHost, source: &CommandSource, _| {
+            decir(host, source, auto::ayuda_de_porque());
+            Ok(1)
+        }));
         event.commands.push(Command::new("puente porque <objeto:text>").executes(
             |host: &mut dyn ServerHost, source: &CommandSource, command| {
                 let texto = match command.argument("objeto") {

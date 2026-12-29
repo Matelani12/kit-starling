@@ -65,8 +65,10 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
   carga tal como se descarga). No cargan: actuallyadditions y rangedpumps (datos rechazados por el juego).
 - El puente no etiquetó mal nada, pero tampoco conectó nada nuevo en ellos: ya traen etiquetas, o sus
   recetas están en el código. Plomo, estaño, osmio y uranio de Mekanism se funden sin necesitar reglas.
-- En marcha, puente 0.5.0: polvos con material conocido, etiquetas madre, recetas de máquina calculadas
-  por plantilla y ayuda en `/puente porque`.
+- Puente 0.5.0 (hecho, Linux y Android OK; detalles en `ESTADO.md` y `CONTRATO.md`): polvos con material
+  conocido, etiquetas madre, recetas de máquina calculadas por plantilla y ayuda en `/puente porque`.
+  Con él, Create tritura, funde y lava el estaño ajeno igual que su zinc; se funden los polvos de Mekanism.
+  Falta el teléfono. Antes: probar juntos puente 0.5.0, Tinkers' 1.1.3 y Thaumcraft 0.110.1.
 
 ## Fase 3: Thaumcraft 0.110.1 (Linux, 29-12-2026)
 - `parches/thaumcraft-0.110.1-aspectos.patch`: se aplica con `git apply` sobre el paquete 0.110.0
@@ -99,7 +101,7 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
   la 1.1.1 que envió el usuario).
 - El mod preferido sale de `preferencia` en las excepciones del puente (0.2.2).
 
-## Estado al 29-12-2026 (puente 0.4.0)
+## Estado al 29-12-2026 (escrito con el puente 0.4.0; lo nuevo está arriba)
 - Hecho en Linux: núcleo, metales, Tinkers' 1.1.2, JEI (0.3.0) y conexión automática (0.4.0).
 - Probado por el usuario en el teléfono (ver arriba; `puente_prueba(_b)` sin confirmar con la 0.4.0): puente 0.4.0, Tinkers' 1.1.2,
   `puente_prueba`, `puente_prueba_b`, `prueba_veta` y `prueba_taller`.

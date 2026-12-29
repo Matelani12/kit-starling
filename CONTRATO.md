@@ -144,8 +144,8 @@ no verá el complemento; no puede romper el juego.
 
 Sirve también a mods que no conocen el puente. Al abrir el mundo y en cada `/reload`, el
 puente lee los objetos y bloques registrados, las etiquetas y las recetas de todos, y
-**suma** las etiquetas comunes que faltan. Nunca quita ni cambia una etiqueta, nunca toca
-un objeto de `minecraft` y nunca crea recetas.
+**suma** las etiquetas comunes que faltan. Nunca quita ni cambia una etiqueta y nunca toca
+un objeto de `minecraft`. Desde la 0.5.0 además calcula algunas recetas de máquinas (abajo).
 
 ### Qué hace falta para etiquetar
 
@@ -181,10 +181,44 @@ Límites conocidos:
 - Las órdenes `/clear #c:ingots` y `/execute if block … #c:ores` no ven en la etiqueta madre
   lo sumado al cargar; las recetas y las etiquetas que leen los mods sí (visto en el juego).
 
+### Polvos (desde la 0.5.0)
+
+Señal más débil, marcada «nombre + material conocido»: `x_dust` / `dust_x` se etiqueta si
+`c:ingots/x` o `c:gems/x` ya tiene algo del mismo mod o de `minecraft`. No se etiqueta si
+alguna receta legible (de cualquier tipo) da más de 1 polvo por lingote o gema, más de 9 por
+bloque, más de 2 por mena o bruto, o si solo se hace de cosas que no son del material.
+Nombres compuestos (`dirty_dust_x`) no cuentan. Se apaga con `"tipos": ["puente:polvos"]`.
+Límite: las recetas escritas en código no se ven.
+
+### Etiquetas madre (desde la 0.5.0)
+
+Si existe `c:<carpeta>/<x>` (ingots, nuggets, gems, dusts, plates, rods, raw_materials,
+storage_blocks, ores; objetos y bloques) y sus cosas no están en `c:<carpeta>`, se suma.
+No se crean etiquetas hijas nuevas.
+
+### Recetas calculadas (desde la 0.5.0)
+
+Para un tipo de máquina de un mod (y horno/alto horno solo para seguir lo calculado):
+si la misma receta existe para **3 materiales o más** cambiando solo el material, se hace
+para otro material cuando:
+- hay algo en la etiqueta de entrada y ninguna receta de ese tipo lo acepta ya (una receta
+  con condiciones ocupa el sitio pero no cuenta como ejemplo);
+- cada salida que depende del material es un objeto ya registrado por el mismo mod, o el
+  representante de la etiqueta `c:` (preferencia del usuario, `minecraft`, orden de id);
+- todos los ejemplos coinciden en cantidades, azar y demás campos (la experiencia: la menor).
+  Las salidas extra que no coinciden (desperdicios, experiencia) no se copian;
+- ninguna receta de mesa u horno deja sacar de más, ni lo que saldría ya cuesta más material.
+
+Solo recetas de un ingrediente. Nunca inventa objetos. Ids `puente:calculada/<tipo>/<entrada>`.
+Se apaga con `"tipos": ["puente:recetas_calculadas"]` (y con `puente:etiquetas`, todo).
+Ojo: si un mod apagó esa receta a propósito dejando un archivo sin `type`, el puente la
+calcula igual.
+
 ### Verlo y apagarlo
 
 `/puente` da el resumen, `/puente auto` la lista y `/puente porque <texto>` el motivo de
-cada objeto. La lista entera queda en `sunrise-mods/puente-conexiones.txt`.
+cada objeto o receta (sin texto, explica cómo usarlo). El archivo lista también las madres,
+las recetas calculadas y las que no se calcularon, con el porqué. La lista entera queda en `sunrise-mods/puente-conexiones.txt`.
 
 En las excepciones (releídas con `/reload`):
 

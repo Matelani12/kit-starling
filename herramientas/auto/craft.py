@@ -1,6 +1,6 @@
 # Fabrica en una mesa de trabajo de verdad, clic a clic. uso: craft.py NOMBRE [--foto prefijo] caso...
 import sys, time, json
-sys.path.insert(0, '/home/user/lab/fase2'); from g import G
+import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from g import G
 g = G(sys.argv[1]); foto = None; args = sys.argv[2:]
 if args and args[0] == '--foto': foto, args = args[1], args[2:]
 def c(x): return g('command ' + x)

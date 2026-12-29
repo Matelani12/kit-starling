@@ -280,11 +280,27 @@ pub fn resolver_etiquetas(archivos: &BTreeMap<String, Vec<Vec<u8>>>) -> Etiqueta
     salida
 }
 
+/// Las etiquetas que un archivo de etiqueta incluye (`#…`).
+pub fn nombradas(copia: &[u8]) -> Vec<String> {
+    let v: Value = serde_json::from_slice(copia).unwrap_or_default();
+    v["values"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.as_str().or_else(|| x.get("id").and_then(Value::as_str))?.strip_prefix('#').map(completo))
+        .collect()
+}
+
 pub struct Mundo<'a> {
     pub objetos: &'a BTreeSet<String>,
     pub bloques: &'a BTreeSet<String>,
     pub etiquetas: &'a Etiquetas,
     pub recetas: &'a [Receta],
+    /// Todas las recetas tal como vienen, de cualquier tipo.
+    pub crudas: &'a BTreeMap<String, Value>,
+    pub etiquetas_de_bloques: &'a Etiquetas,
+    /// Confirmar polvos por «nombre + material conocido».
+    pub polvos: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -312,6 +328,8 @@ pub struct Resultado {
     pub descartados: BTreeMap<String, String>,
     /// Material → forma → objeto → señal (también lo que ya venía etiquetado).
     pub familias: BTreeMap<String, BTreeMap<Forma, BTreeMap<String, String>>>,
+    /// (registro, etiqueta madre, etiqueta hija) que faltaban.
+    pub padres: BTreeSet<(&'static str, String, String)>,
 }
 
 struct Analisis<'a> {
@@ -323,6 +341,8 @@ struct Analisis<'a> {
     /// Mientras se comprueba un objeto: como si ya estuviera en estas etiquetas,
     /// para ver también las recetas que las piden.
     supuesto: Option<(String, [String; 2])>,
+    /// Polvos con material conocido que dan de más, y por qué.
+    polvos_no: BTreeMap<&'a str, String>,
 }
 
 impl<'a> Analisis<'a> {
@@ -481,6 +501,47 @@ impl<'a> Analisis<'a> {
         }
     }
 
+    /// Señal más débil: el polvo se llama como un material que ya tiene lingote o gema
+    /// del mismo mod o del juego, y ninguna receta lo hace dar de más.
+    fn confirmar_polvos(&mut self) {
+        use Forma::*;
+        let polvos: Vec<(&'a str, String)> =
+            self.nombres.iter().filter(|(o, (f, _))| *f == Polvo && !self.firmes.contains_key(**o)).map(|(o, (_, m))| (*o, m.clone())).collect();
+        if polvos.is_empty() {
+            return;
+        }
+        // Solo las recetas que nombran alguno: el resto no puede darlos.
+        let ids: BTreeSet<&str> = polvos.iter().map(|(o, _)| *o).collect();
+        let carpetas: BTreeSet<String> = polvos.iter().map(|(_, m)| format!("c:dusts/{m}")).collect();
+        let comunes: Vec<(&str, Value)> = self
+            .m
+            .crudas
+            .iter()
+            .filter(|(_, v)| menciona(v, &ids, &carpetas))
+            .filter_map(|(id, v)| Some((id.as_str(), normalizar(v)?)))
+            .collect();
+        for (o, m) in polvos {
+            let de = |formas: &[Forma], carpetas: &[String]| -> BTreeSet<String> {
+                let mut s: BTreeSet<String> = self.anclas(&m, formas).into_iter().map(str::to_owned).collect();
+                carpetas.iter().for_each(|c| s.extend(self.m.etiquetas.get(c).into_iter().flatten().cloned()));
+                s
+            };
+            let metales = de(&[Lingote, Gema], &[format!("c:ingots/{m}"), format!("c:gems/{m}")]);
+            let Some(ancla) = metales.iter().find(|a| espacio(a) == espacio(o) || espacio(a) == "minecraft").cloned() else { continue };
+            let bloques = de(&[Bloque], &[format!("c:storage_blocks/{m}")]);
+            let primas = de(&[Mena, Bruto], &[format!("c:ores/{m}"), format!("c:raw_materials/{m}")]);
+            let brutos = de(&[BloqueBruto], &[format!("c:storage_blocks/raw_{m}")]);
+            match razon_de_polvo(self.m, &comunes, o, [&metales, &bloques, &primas, &brutos]) {
+                Some(razon) => {
+                    self.polvos_no.insert(o, razon);
+                }
+                None => {
+                    self.firme(o, format!("nombre + material conocido ({ancla}); señal débil"));
+                }
+            }
+        }
+    }
+
     /// Razón para NO etiquetar algo confirmado: que dé material de más.
     fn veto(&mut self, objeto: &str, forma: Forma, material: &str, etiqueta: &str) -> Option<String> {
         self.supuesto = Some((objeto.to_owned(), [etiqueta.to_owned(), format!("c:{}", forma.carpeta())]));
@@ -612,7 +673,7 @@ impl<'a> Analisis<'a> {
 
 pub fn analizar(m: &Mundo, apagado: &Apagado) -> Resultado {
     let mut r = Resultado::default();
-    let mut a = Analisis { m, nombres: BTreeMap::new(), firmes: BTreeMap::new(), supuesto: None };
+    let mut a = Analisis { m, nombres: BTreeMap::new(), firmes: BTreeMap::new(), supuesto: None, polvos_no: BTreeMap::new() };
     for o in m.objetos {
         match proponer(o) {
             Ok(Some((f, mat))) => {
@@ -632,13 +693,17 @@ pub fn analizar(m: &Mundo, apagado: &Apagado) -> Resultado {
         }
     }
     a.confirmar();
+    if m.polvos {
+        a.confirmar_polvos();
+    }
     // Primero los vetos, para que las familias solo lleven lo que queda.
     let candidatos: Vec<(&str, (Forma, String))> = a.nombres.iter().map(|(o, v)| (*o, v.clone())).collect();
     for (o, (f, mat)) in &candidatos {
         let objeto = (*o).to_owned();
         let Some((_, _, motivo)) = a.firmes.get(o).cloned() else {
             if espacio(o) != "minecraft" && !ya_etiquetado(m, o, *f, mat) {
-                r.descartados.insert(objeto, format!("se llama como {} pero nada más lo confirma", f.nombre()));
+                let razon = a.polvos_no.get(o).cloned().unwrap_or_else(|| format!("se llama como {} pero nada más lo confirma", f.nombre()));
+                r.descartados.insert(objeto, razon);
             }
             continue;
         };
@@ -648,7 +713,7 @@ pub fn analizar(m: &Mundo, apagado: &Apagado) -> Resultado {
             Forma::Tronco => format!("{}:{mat}_logs", espacio(o)),
             _ => format!("c:{}/{material}", f.carpeta()),
         };
-        let mut apuntar = |familias: &mut BTreeMap<String, BTreeMap<Forma, BTreeMap<String, String>>>, motivo: &str| {
+        let apuntar = |familias: &mut BTreeMap<String, BTreeMap<Forma, BTreeMap<String, String>>>, motivo: &str| {
             familias.entry(mat.clone()).or_default().entry(*f).or_default().insert(objeto.clone(), motivo.to_owned());
         };
         if ya_etiquetado(m, o, *f, mat) {
@@ -693,7 +758,30 @@ pub fn analizar(m: &Mundo, apagado: &Apagado) -> Resultado {
             }
         }
     }
+    r.padres = padres(m, apagado);
     r
+}
+
+/// Carpetas de etiquetas comunes que el puente maneja.
+const CARPETAS: [&str; 9] = ["ingots", "nuggets", "gems", "dusts", "plates", "rods", "raw_materials", "storage_blocks", "ores"];
+
+/// Hijas `c:<carpeta>/<x>` que ya existen y cuyos objetos no están en `c:<carpeta>`.
+fn padres(m: &Mundo, apagado: &Apagado) -> BTreeSet<(&'static str, String, String)> {
+    let mut salida = BTreeSet::new();
+    for (registro, etiquetas) in [("item", m.etiquetas), ("block", m.etiquetas_de_bloques)] {
+        for (hija, dentro) in etiquetas {
+            let Some((carpeta, x)) = hija.strip_prefix("c:").and_then(|t| t.split_once('/')) else { continue };
+            if !CARPETAS.contains(&carpeta) || x.contains('/') || dentro.is_empty() {
+                continue;
+            }
+            let madre = format!("c:{carpeta}");
+            let falta = !etiquetas.get(&madre).is_some_and(|s| dentro.is_subset(s));
+            if falta && !apagado.etiquetas.contains(&madre) && !apagado.etiquetas.contains(hija) {
+                salida.insert((registro, madre, hija.clone()));
+            }
+        }
+    }
+    salida
 }
 
 /// Ya está donde tenía que estar: no hay nada que añadir.
@@ -704,6 +792,49 @@ fn ya_etiquetado(m: &Mundo, o: &str, f: Forma, material: &str) -> bool {
         Forma::Tronco => en("minecraft:logs"),
         _ => en(&format!("c:{}/{}", f.carpeta(), f.material_de(material))),
     }
+}
+
+fn menciona(v: &Value, ids: &BTreeSet<&str>, etiquetas: &BTreeSet<String>) -> bool {
+    match v {
+        Value::String(s) => ids.contains(s.as_str()) || etiquetas.contains(s.trim_start_matches('#')),
+        Value::Array(a) => a.iter().any(|x| menciona(x, ids, etiquetas)),
+        Value::Object(o) => o.values().any(|x| menciona(x, ids, etiquetas)),
+        _ => false,
+    }
+}
+
+/// Cuántos de esos objetos pide o da una lista en forma común.
+fn cuantos(m: &Mundo, lista: &Value, objetos: &BTreeSet<String>) -> u64 {
+    let vale = |x: &Value| {
+        x["item"].as_str().is_some_and(|i| objetos.contains(i))
+            || x["etiqueta"].as_str().is_some_and(|t| m.etiquetas.get(t).is_some_and(|s| !s.is_disjoint(objetos)))
+    };
+    lista.as_array().into_iter().flatten().filter(|x| vale(x)).map(|x| x["cantidad"].as_u64().unwrap_or(1)).sum()
+}
+
+/// Mira todas las recetas que dan el polvo: a lo sumo uno por lingote o gema, nueve por
+/// bloque, dos por mena o bruto, y alguna fuente tiene que ser del material.
+fn razon_de_polvo(m: &Mundo, recetas: &[(&str, Value)], polvo: &str, [metales, bloques, primas, brutos]: [&BTreeSet<String>; 4]) -> Option<String> {
+    let este = BTreeSet::from([polvo.to_owned()]);
+    let (mut hecho, mut con_fuente) = (false, false);
+    for (id, r) in recetas {
+        let salen = cuantos(m, &r["salidas"], &este);
+        if salen == 0 {
+            continue;
+        }
+        hecho = true;
+        for (fuente, tope) in [(metales, 1), (bloques, 9), (primas, 2), (brutos, 18)] {
+            let entran = cuantos(m, &r["entradas"], fuente);
+            if entran > 0 {
+                if salen > tope * entran {
+                    return Some(format!("la receta {id} da {salen} polvos de {entran}: daría de más"));
+                }
+                con_fuente = true;
+                break;
+            }
+        }
+    }
+    (hecho && !con_fuente).then(|| "solo se hace de otra cosa, que puede valer menos".to_owned())
 }
 
 /// Los archivos de etiqueta que hay que sumar: (ruta, JSON). Todo opcional y aditivo.
@@ -720,6 +851,9 @@ pub fn archivos(r: &Resultado) -> Vec<(String, String)> {
             };
             tags.entry((reg, padre)).or_default().insert(format!("#{}", c.etiqueta));
         }
+    }
+    for (reg, madre, hija) in &r.padres {
+        tags.entry((reg, madre.clone())).or_default().insert(format!("#{hija}"));
     }
     tags.into_iter()
         .map(|((reg, tag), valores)| {
@@ -839,6 +973,501 @@ pub fn estacion(tipo: &str, objetos: &BTreeSet<String>) -> Option<(String, &'sta
         return Some((format!("minecraft:{fija}"), "tipo del juego"));
     }
     (espacio(tipo) != "minecraft" && objetos.contains(tipo)).then(|| (tipo.to_owned(), "hay un objeto con el nombre del tipo"))
+}
+
+// ---- Recetas calculadas a partir de familias ----
+
+/// Cómo se nombra una cosa de una familia.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Patron {
+    /// `c:<carpeta>/<prefijo><material>`
+    Comun(&'static str, &'static str),
+    /// Un objeto del mod dueño: antes y después del material.
+    Propio(String, String),
+}
+
+impl Patron {
+    fn etiqueta(&self, material: &str) -> Option<String> {
+        match self {
+            Patron::Comun(c, p) => Some(format!("c:{c}/{p}{material}")),
+            Patron::Propio(..) => None,
+        }
+    }
+
+    fn material<'a>(&self, id: &'a str) -> Option<&'a str> {
+        match self {
+            Patron::Propio(a, b) => id.strip_prefix(a.as_str())?.strip_suffix(b.as_str()).filter(|m| !m.is_empty()),
+            Patron::Comun(..) => None,
+        }
+    }
+}
+
+/// Valor en dieciochavos de lingote.
+fn valor(carpeta: &str, prefijo: &str) -> u64 {
+    match carpeta {
+        "nuggets" => 2,
+        "rods" => 9,
+        "storage_blocks" => 162,
+        "ores" if prefijo.is_empty() => 36,
+        _ => 18,
+    }
+}
+
+/// Una receta de un solo ingrediente, separada en lo que cambia con el material y lo que no.
+struct Miembro<'a> {
+    id: &'a str,
+    cruda: &'a Value,
+    material: String,
+    /// Por patrón: la salida sin su id (cantidad, azar…).
+    salidas: BTreeMap<Patron, Value>,
+    fijas: Vec<Value>,
+    /// Los demás campos.
+    otros: BTreeMap<String, Value>,
+}
+
+/// El único ingrediente: id, o etiqueta con `#`.
+fn unico(v: &Value) -> Option<String> {
+    match v {
+        Value::Array(a) if a.len() == 1 => unico(&a[0]),
+        Value::String(_) | Value::Object(_) => {
+            let i = ingrediente(v)?;
+            (i.len() == 1).then(|| i.into_iter().next()).flatten()
+        }
+        _ => None,
+    }
+}
+
+fn id_de_salida(v: &Value) -> Option<String> {
+    if v.get("fluid").is_some() {
+        return None;
+    }
+    v.as_str().or_else(|| v.get("id").or_else(|| v.get("item"))?.as_str()).map(completo)
+}
+
+fn entradas_de(v: &Value) -> Option<(&'static str, &Value)> {
+    ["ingredient", "ingredients"].into_iter().find_map(|c| Some((c, v.get(c)?)))
+}
+
+fn salidas_de(v: &Value) -> Option<(&'static str, Vec<&Value>)> {
+    ["result", "results"].into_iter().find_map(|c| {
+        Some((c, match v.get(c)? {
+            Value::Array(a) => a.iter().collect(),
+            uno => vec![uno],
+        }))
+    })
+}
+
+/// `material` como trozo entero (entre `_`) de la ruta de `id`: (antes, después).
+fn partir(id: &str, material: &str) -> Option<(String, String)> {
+    let desde = id.find(':')? + 1;
+    id[desde..].match_indices(material).find_map(|(i, _)| {
+        let (a, b) = (desde + i, desde + i + material.len());
+        let borde = |c: Option<char>| c.is_none_or(|c| matches!(c, '_' | ':' | '/'));
+        (borde(id[..a].chars().next_back()) && borde(id[b..].chars().next())).then(|| (id[..a].to_owned(), id[b..].to_owned()))
+    })
+}
+
+/// El material más largo que aparece como trozos enteros de la ruta: (material, antes, después).
+fn material_en<'a>(id: &'a str, materiales: &BTreeSet<&str>) -> Option<(&'a str, &'a str, &'a str)> {
+    let desde = id.find(':')? + 1;
+    let cortes: Vec<usize> = id[desde..].match_indices(['_', '/']).map(|(i, _)| desde + i).collect();
+    let inicios = std::iter::once(desde).chain(cortes.iter().map(|c| c + 1));
+    let fines: Vec<usize> = cortes.iter().copied().chain([id.len()]).collect();
+    inicios
+        .flat_map(|a| fines.iter().filter(move |b| **b > a).map(move |b| (a, *b)))
+        .filter(|(a, b)| materiales.contains(&id[*a..*b]))
+        .max_by_key(|(a, b)| (b - a, usize::MAX - a))
+        .map(|(a, b)| (&id[a..b], &id[..a], &id[b..]))
+}
+
+/// `c:<carpeta>/<x>` → (carpeta, prefijo, material).
+fn comun(tag: &str) -> Option<(&'static str, &'static str, &str)> {
+    let (carpeta, x) = tag.strip_prefix("c:")?.split_once('/')?;
+    let carpeta = *CARPETAS.iter().find(|c| **c == carpeta)?;
+    if x.contains('/') {
+        return None;
+    }
+    Some(match x.strip_prefix("raw_").filter(|_| carpeta == "storage_blocks") {
+        Some(m) => (carpeta, "raw_", m),
+        None => (carpeta, "", x),
+    })
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Calculada {
+    pub id: String,
+    pub receta: Value,
+    pub motivo: String,
+}
+
+pub struct Calculo<'a> {
+    pub crudas: &'a BTreeMap<String, Value>,
+    pub objetos: &'a BTreeSet<String>,
+    /// Con lo que el puente acaba de añadir.
+    pub etiquetas: &'a Etiquetas,
+    pub preferencia: &'a [String],
+    pub apagado: &'a Apagado,
+}
+
+type Clave = (String, Patron, Vec<Patron>);
+
+/// Objeto → las etiquetas comunes `c:<carpeta>/<x>` en las que está.
+type Formas<'a> = BTreeMap<&'a str, Vec<(&'static str, &'static str, &'a str)>>;
+
+fn formas(etiquetas: &Etiquetas) -> Formas<'_> {
+    let mut salida = Formas::new();
+    for (tag, dentro) in etiquetas {
+        if let Some(forma) = comun(tag) {
+            dentro.iter().for_each(|o| salida.entry(o).or_default().push(forma));
+        }
+    }
+    salida
+}
+
+/// Valor de un objeto si es alguna forma de ese material.
+fn vale(formas: &Formas, objeto: &str, material: &str) -> Option<u64> {
+    formas.get(objeto)?.iter().filter(|(_, _, m)| *m == material).map(|(c, p, _)| valor(c, p)).min()
+}
+
+impl Calculo<'_> {
+    fn leer<'b>(&self, id: &'b str, v: &'b Value, materiales: &BTreeSet<&str>, formas: &Formas) -> Option<(Clave, Miembro<'b>)> {
+        if condicionada(v) || v.get("key").is_some() {
+            return None;
+        }
+        let tipo = tipo_de(v)?;
+        let (campo, cruda) = entradas_de(v)?;
+        let entrada = unico(cruda)?;
+        let (campo_salida, lista) = salidas_de(v)?;
+        // Del juego, solo el horno, y solo para lo que sale de un objeto de un mod.
+        let del_juego = espacio(&tipo) == "minecraft";
+        if del_juego && !matches!(tipo.as_str(), "minecraft:smelting" | "minecraft:blasting") {
+            return None;
+        }
+        let (patron, material, dueno) = match entrada.strip_prefix('#') {
+            Some(t) => {
+                let (c, p, m) = comun(t)?;
+                if del_juego {
+                    return None;
+                }
+                (Patron::Comun(c, p), m.to_owned(), espacio(&tipo).to_owned())
+            }
+            None => {
+                if espacio(&entrada) == "minecraft" {
+                    return None;
+                }
+                // El material más largo que aparezca.
+                let (m, a, b) = material_en(&entrada, materiales)?;
+                let dueno = espacio(if del_juego { &entrada } else { &tipo }).to_owned();
+                (Patron::Propio(a.to_owned(), b.to_owned()), m.to_owned(), dueno)
+            }
+        };
+        let (mut salidas, mut fijas) = (BTreeMap::new(), Vec::new());
+        for x in lista {
+            let item = id_de_salida(x)?;
+            let en_comun = formas
+                .get(item.as_str())
+                .and_then(|f| f.iter().find(|(_, _, m)| *m == material))
+                .map(|(c, p, _)| Patron::Comun(c, p));
+            let propio = (espacio(&item) == dueno).then(|| partir(&item, &material)).flatten().map(|(a, b)| Patron::Propio(a, b));
+            match en_comun.or(propio) {
+                Some(p) => {
+                    let mut resto = x.clone();
+                    match resto.as_object_mut() {
+                        Some(o) => {
+                            o.remove("id");
+                            o.remove("item");
+                        }
+                        None => resto = Value::Null,
+                    }
+                    if salidas.insert(p, resto).is_some() {
+                        return None;
+                    }
+                }
+                None => fijas.push(x.clone()),
+            }
+        }
+        if salidas.is_empty() {
+            return None;
+        }
+        let otros = v
+            .as_object()?
+            .iter()
+            .filter(|(k, _)| ![campo, campo_salida, "type"].contains(&k.as_str()))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        let clave = (tipo, patron, salidas.keys().cloned().collect());
+        Some((clave, Miembro { id, cruda: v, material, salidas, fijas, otros }))
+    }
+
+    /// El representante de una etiqueta común: preferidos, luego el juego, luego por id.
+    fn representante(&self, tag: &str) -> Option<String> {
+        self.etiquetas
+            .get(tag)?
+            .iter()
+            .filter(|o| self.objetos.contains(*o) && !self.apagado.objetos.contains(*o) && !self.apagado.mods.contains(espacio(o)))
+            .min_by_key(|o| {
+                let pref = self.preferencia.iter().position(|p| p == espacio(o)).unwrap_or(usize::MAX);
+                (pref, espacio(o) != "minecraft", (*o).clone())
+            })
+            .cloned()
+    }
+
+    /// Ninguna receta de mesa u horno puede convertir lo que entra o sale en más de lo que
+    /// vale, ni hacer lo que entra con menos, ni pedir más material por lo que sale.
+    #[allow(clippy::too_many_arguments)]
+    fn ganancia(
+        &self,
+        formas: &Formas,
+        recetas: &[&(&str, Receta)],
+        material: &str,
+        entran: &BTreeSet<String>,
+        salen: &[(&str, u64)],
+        vale_entrada: u64,
+    ) -> Option<String> {
+        let abrir = |i: &Ingrediente| -> Vec<String> {
+            i.iter()
+                .flat_map(|x| match x.strip_prefix('#') {
+                    Some(t) => self.etiquetas.get(t).into_iter().flatten().cloned().collect(),
+                    None => vec![x.clone()],
+                })
+                .collect()
+        };
+        // Por cada salida, lo menos que hoy cuesta: (material, unidades).
+        let mut hoy: BTreeMap<&str, (u64, u64)> = BTreeMap::new();
+        for (id, r) in recetas {
+            let da = vale(formas, &r.salida, material).map(|v| v * u64::from(r.cantidad));
+            let pide: Vec<(Vec<String>, u64)> = r.entradas.iter().map(|(i, n)| (abrir(i), u64::from(*n))).collect();
+            if let [(cosas, n)] = pide.as_slice() {
+                for c in cosas.iter().filter(|c| entran.contains(*c) || salen.iter().any(|(s, _)| s == c)) {
+                    if vale(formas, c, material).zip(da).is_some_and(|(v, da)| da > v * n) {
+                        return Some(format!("la receta {id} saca de más de {c}"));
+                    }
+                }
+            }
+            let gasto: Vec<u64> =
+                pide.iter().filter_map(|(cosas, n)| cosas.iter().filter_map(|c| vale(formas, c, material)).min().map(|v| v * n)).collect();
+            if gasto.is_empty() {
+                continue;
+            }
+            let gasto: u64 = gasto.iter().sum();
+            if entran.contains(&r.salida) && da.is_some_and(|da| gasto < da) {
+                return Some(format!("la receta {id} hace {} con menos material", r.salida));
+            }
+            if salen.iter().any(|(s, _)| *s == r.salida) {
+                let unidades = u64::from(r.cantidad);
+                let menor = hoy.entry(r.salida.as_str()).or_insert((gasto, unidades));
+                if gasto * menor.1 < menor.0 * unidades {
+                    *menor = (gasto, unidades);
+                }
+            }
+        }
+        salen.iter().find_map(|(s, cuantos)| {
+            let (gasto, unidades) = hoy.get(s)?;
+            (gasto * cuantos > vale_entrada * unidades).then(|| format!("{s} hoy pide más material: saldría más barato"))
+        })
+    }
+
+    /// Las recetas que faltan y las notas sobre lo que no se hizo.
+    pub fn calcular(&self) -> (Vec<Calculada>, BTreeSet<String>) {
+        let materiales: BTreeSet<&str> =
+            self.etiquetas.iter().filter(|(_, s)| !s.is_empty()).filter_map(|(t, _)| comun(t).map(|(_, _, m)| m)).collect();
+        let formas = formas(self.etiquetas);
+        let mut familias: BTreeMap<Clave, Vec<Miembro>> = BTreeMap::new();
+        for (id, v) in self.crudas {
+            if let Some((clave, m)) = self.leer(id, v, &materiales, &formas) {
+                familias.entry(clave).or_default().push(m);
+            }
+        }
+        // Lo que ya está ocupado por tipo (también por recetas con condiciones).
+        let ocupado: Vec<(String, String)> = self
+            .crudas
+            .values()
+            .filter_map(|v| {
+                let tipo = tipo_de(v)?;
+                let cosas: Vec<String> = match entradas_de(v)?.1 {
+                    Value::Array(a) => a.iter().filter_map(ingrediente).flatten().collect(),
+                    uno => ingrediente(uno)?.into_iter().collect(),
+                };
+                Some(cosas.into_iter().map(move |c| (tipo.clone(), c)))
+            })
+            .flatten()
+            .collect();
+        let simples: Vec<(&str, Receta)> = self.crudas.iter().filter_map(|(id, v)| Some((id.as_str(), leer_receta(v)?))).collect();
+        let mut por_salida: BTreeMap<&str, Vec<&(&str, Receta)>> = BTreeMap::new();
+        simples.iter().for_each(|r| por_salida.entry(r.1.salida.as_str()).or_default().push(r));
+        let mut por_material: BTreeMap<&str, Vec<&(&str, Receta)>> = BTreeMap::new();
+        for r in &simples {
+            for (_, _, m) in formas.get(r.1.salida.as_str()).into_iter().flatten() {
+                let lista = por_material.entry(m).or_default();
+                if !lista.iter().any(|x| std::ptr::eq(*x, r)) {
+                    lista.push(r);
+                }
+            }
+        }
+        let (mut hechas, mut notas) = (BTreeMap::<String, Calculada>::new(), BTreeSet::new());
+        let mut obtenidos: BTreeSet<String> = BTreeSet::new();
+        // Lo que vale cada unidad de lo calculado, para lo que venga detrás.
+        let mut valores: BTreeMap<String, u64> = BTreeMap::new();
+        // Primero lo que entra por etiqueta; después, lo que sigue a lo calculado.
+        for vuelta in 0..4 {
+            let mut nuevos = BTreeSet::new();
+            for ((tipo, patron, _), miembros) in &familias {
+                if matches!(patron, Patron::Propio(..)) != (vuelta > 0) {
+                    continue;
+                }
+                let conocidos: BTreeSet<&str> = miembros.iter().map(|m| m.material.as_str()).collect();
+                if conocidos.len() < 3 {
+                    continue;
+                }
+                let candidatos: BTreeSet<String> = match patron {
+                    Patron::Comun(c, p) => self
+                        .etiquetas
+                        .iter()
+                        .filter(|(_, s)| !s.is_empty())
+                        .filter_map(|(t, _)| comun(t).filter(|(cc, pp, _)| cc == c && pp == p).map(|(_, _, m)| m.to_owned()))
+                        .collect(),
+                    Patron::Propio(..) => obtenidos.iter().filter_map(|o| patron.material(o).map(str::to_owned)).collect(),
+                };
+                let primero = &miembros[0];
+                let sin_xp = |o: &BTreeMap<String, Value>| {
+                    o.iter().filter(|(k, _)| *k != "experience").map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>()
+                };
+                let distinto = miembros.iter().any(|m| m.salidas != primero.salidas || sin_xp(&m.otros) != sin_xp(&primero.otros));
+                for n in candidatos.iter().filter(|n| !conocidos.contains(n.as_str())) {
+                    let (entrada, entran) = match patron {
+                        Patron::Comun(..) => {
+                            let t = patron.etiqueta(n).unwrap_or_default();
+                            let dentro = self.etiquetas.get(&t).cloned().unwrap_or_default();
+                            (format!("#{t}"), dentro)
+                        }
+                        Patron::Propio(a, b) => {
+                            let i = format!("{a}{n}{b}");
+                            (i.clone(), BTreeSet::from([i]))
+                        }
+                    };
+                    let tomado = ocupado.iter().any(|(t, c)| {
+                        t == tipo
+                            && (*c == entrada
+                                || match c.strip_prefix('#') {
+                                    Some(e) => self.etiquetas.get(e).is_some_and(|s| !s.is_disjoint(&entran)),
+                                    None => entran.contains(c),
+                                })
+                    });
+                    let apagado = entran.iter().any(|o| self.apagado.objetos.contains(o) || self.apagado.mods.contains(espacio(o)));
+                    if tomado || entran.is_empty() || apagado {
+                        continue;
+                    }
+                    if distinto {
+                        notas.insert(format!("{tipo} con {entrada}: su familia no está de acuerdo en cantidades o campos"));
+                        continue;
+                    }
+                    let salidas: Option<BTreeMap<&Patron, String>> = primero
+                        .salidas
+                        .keys()
+                        .map(|p| {
+                            let o = match p {
+                                Patron::Comun(..) => self.representante(&p.etiqueta(n)?)?,
+                                Patron::Propio(a, b) => Some(format!("{a}{n}{b}")).filter(|o| self.objetos.contains(o))?,
+                            };
+                            Some((p, o))
+                        })
+                        .collect();
+                    let Some(salidas) = salidas else {
+                        notas.insert(format!("{tipo} con {entrada}: no hay un objeto registrado para lo que saldría"));
+                        continue;
+                    };
+                    let salen: BTreeSet<String> = salidas.values().cloned().collect();
+                    let vale_entrada = match patron {
+                        Patron::Comun(c, p) => valor(c, p),
+                        Patron::Propio(..) => valores.get(&entrada).copied().unwrap_or(18),
+                    };
+                    let unidades: Vec<(&str, u64)> = primero
+                        .salidas
+                        .iter()
+                        .map(|(p, resto)| (salidas[p].as_str(), resto.get("count").and_then(Value::as_u64).unwrap_or(1)))
+                        .collect();
+                    // Las que dan algo de este material, y las que dan justo lo que saldría.
+                    let mut recetas = por_material.get(n.as_str()).cloned().unwrap_or_default();
+                    for (s, _) in &unidades {
+                        for r in por_salida.get(s).into_iter().flatten() {
+                            if !recetas.iter().any(|x| std::ptr::eq(*x, *r)) {
+                                recetas.push(r);
+                            }
+                        }
+                    }
+                    if let Some(razon) = self.ganancia(&formas, &recetas, n, &entran, &unidades, vale_entrada) {
+                        notas.insert(format!("{tipo} con {entrada}: {razon}"));
+                        continue;
+                    }
+                    let limpio = |s: &str| s.trim_start_matches('#').replace([':', '/'], "_");
+                    let id = format!("puente:calculada/{}/{}", limpio(tipo), limpio(&entrada));
+                    // Dos familias del mismo tipo para la misma entrada: solo la primera.
+                    if hechas.contains_key(&id) {
+                        continue;
+                    }
+                    let receta = copiar(primero, miembros, &entrada, &salidas);
+                    nuevos.extend(salen.iter().cloned());
+                    unidades.iter().for_each(|(s, k)| {
+                        valores.insert((*s).to_owned(), vale_entrada / (*k).max(1));
+                    });
+                    let lista = salen.iter().cloned().collect::<Vec<_>>().join(", ");
+                    let motivo = format!("como {} ({} materiales): {entrada} → {lista}", primero.id, conocidos.len());
+                    hechas.insert(id.clone(), Calculada { id, receta, motivo });
+                }
+            }
+            if vuelta > 0 && nuevos.is_subset(&obtenidos) {
+                break;
+            }
+            obtenidos.extend(nuevos);
+        }
+        (hechas.into_values().collect(), notas)
+    }
+}
+
+/// La receta del primer miembro con otra entrada y otras salidas. Las salidas fijas solo
+/// se copian si las tienen todos igual.
+fn copiar(primero: &Miembro, miembros: &[Miembro], entrada: &str, salidas: &BTreeMap<&Patron, String>) -> Value {
+    fn poner(v: &mut Value, nueva: &str) {
+        match v {
+            Value::Array(a) => a.iter_mut().for_each(|x| poner(x, nueva)),
+            Value::String(s) => *s = nueva.to_owned(),
+            Value::Object(o) => {
+                let (campo, valor) = match nueva.strip_prefix('#') {
+                    Some(t) => ("tag", t),
+                    None => (if o.contains_key("id") { "id" } else { "item" }, nueva),
+                };
+                o.remove("item");
+                o.remove("id");
+                o.remove("tag");
+                o.insert(campo.to_owned(), json!(valor));
+            }
+            _ => {}
+        }
+    }
+    let mut receta = primero.cruda.clone();
+    if let Some((campo, _)) = entradas_de(primero.cruda) {
+        poner(&mut receta[campo], entrada);
+    }
+    let Some((campo, _)) = salidas_de(primero.cruda) else { return receta };
+    let mut lista = Vec::new();
+    for (patron, resto) in &primero.salidas {
+        let item = &salidas[patron];
+        lista.push(match resto {
+            Value::Object(o) => {
+                let mut o = o.clone();
+                o.insert("id".to_owned(), json!(item));
+                Value::Object(o)
+            }
+            _ => json!(item),
+        });
+    }
+    lista.extend(primero.fijas.iter().filter(|f| miembros.iter().all(|m| m.fijas.contains(f))).cloned());
+    receta[campo] = if primero.cruda[campo].is_array() { Value::Array(lista) } else { lista.swap_remove(0) };
+    // La experiencia no es material: la menor de la familia.
+    if let Some(menor) = miembros.iter().filter_map(|m| m.otros.get("experience")?.as_f64()).min_by(f64::total_cmp) {
+        receta["experience"] = json!(menor);
+    }
+    receta
 }
 
 #[cfg(test)]

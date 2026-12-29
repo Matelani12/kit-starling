@@ -16,8 +16,19 @@ fn correr(objetos: &[&str], bloques: &[&str], etiquetas: &[(&str, &[&str])], rec
     let objetos = s(objetos);
     let bloques = s(bloques);
     let etiquetas: Etiquetas = etiquetas.iter().map(|(t, v)| ((*t).to_owned(), s(v))).collect();
+    let crudas: BTreeMap<String, Value> = recetas.iter().enumerate().map(|(i, r)| (format!("r:{i:02}"), r.clone())).collect();
     let recetas: Vec<Receta> = recetas.iter().filter_map(leer_receta).collect();
-    analizar(&Mundo { objetos: &objetos, bloques: &bloques, etiquetas: &etiquetas, recetas: &recetas }, apagado)
+    let ninguna = Etiquetas::new();
+    let mundo = Mundo {
+        objetos: &objetos,
+        bloques: &bloques,
+        etiquetas: &etiquetas,
+        recetas: &recetas,
+        crudas: &crudas,
+        etiquetas_de_bloques: &ninguna,
+        polvos: true,
+    };
+    analizar(&mundo, apagado)
 }
 
 fn puestas(r: &Resultado) -> Vec<(&str, &str)> {
@@ -187,4 +198,106 @@ fn recetas_en_forma_comun() {
     assert!(normalizar(&json!({"type": "m:raro", "gives": 1})).is_none());
     assert_eq!(estacion("m:press", &s(&["m:press"])).unwrap().0, "m:press");
     assert!(estacion("m:nada", &s(&[])).is_none());
+}
+
+#[test]
+fn polvo_por_material_conocido() {
+    let objetos = ["a:t_ingot", "a:t_dust", "b:t_dust", "b:u_ingot", "a:dirty_dust_t"];
+    let etiquetas: &[(&str, &[&str])] = &[("c:ingots/t", &["a:t_ingot"]), ("c:ingots/u", &["b:u_ingot"])];
+    let r = correr(&objetos, &[], etiquetas, &[], &Apagado::default());
+    assert_eq!(puestas(&r), [("a:t_dust", "c:dusts/t")]);
+    assert!(r.conexiones[0].motivo.contains("material conocido"));
+    // Dos polvos por lingote, o hecho solo de otra cosa: no.
+    for receta in [
+        json!({"type": "m:moler", "ingredients": ["#c:ingots/t"], "results": [{"id": "a:t_dust", "count": 2}]}),
+        json!({"type": "m:moler", "input": {"item": "minecraft:sand"}, "output": "a:t_dust"}),
+    ] {
+        let r = correr(&objetos, &[], etiquetas, &[receta], &Apagado::default());
+        assert!(puestas(&r).is_empty());
+        assert!(r.descartados.contains_key("a:t_dust"));
+    }
+    // Dos de una mena sí vale.
+    let mena = json!({"type": "m:moler", "ingredient": "#c:ores/t", "result": {"id": "a:t_dust", "count": 2}});
+    let con_mena: &[(&str, &[&str])] = &[("c:ingots/t", &["a:t_ingot"]), ("c:ores/t", &["c:o"])];
+    assert_eq!(puestas(&correr(&objetos, &[], con_mena, &[mena], &Apagado::default())).len(), 1);
+}
+
+#[test]
+fn madres_que_faltan() {
+    let etiquetas: &[(&str, &[&str])] =
+        &[("c:ingots/t", &["a:x"]), ("c:ingots/u", &["a:y"]), ("c:ingots", &["a:y"]), ("c:otros/t", &["a:x"])];
+    let r = correr(&["a:x", "a:y"], &[], etiquetas, &[], &Apagado::default());
+    assert_eq!(r.padres, BTreeSet::from([("item", "c:ingots".to_owned(), "c:ingots/t".to_owned())]));
+    assert!(archivos(&r).iter().any(|(ruta, t)| ruta == "tags/c:item/ingots" && t.contains("#c:ingots/t")));
+}
+
+fn triturar(m: &str, n: u32, extra: u32) -> Value {
+    json!({"type": "maq:triturar", "ingredients": [format!("#c:raw_materials/{m}")], "processing_time": 400,
+        "results": [{"id": format!("maq:molido_{m}"), "count": n}, {"id": "maq:resto", "count": extra, "chance": 0.5}]})
+}
+
+fn cocer(m: &str) -> Value {
+    json!({"type": "minecraft:smelting", "ingredient": format!("maq:molido_{m}"), "experience": 0.1,
+        "result": {"id": format!("o:{m}_ingot")}})
+}
+
+fn calcular_de(recetas: &[Value], objetos: &[&str]) -> (Vec<Calculada>, BTreeSet<String>) {
+    let crudas: BTreeMap<String, Value> = recetas.iter().enumerate().map(|(i, r)| (format!("r:{i:02}"), r.clone())).collect();
+    let mut etiquetas = Etiquetas::new();
+    for m in ["a", "b", "c", "n"] {
+        etiquetas.insert(format!("c:raw_materials/{m}"), s(&[&format!("o:raw_{m}")]));
+        etiquetas.insert(format!("c:ingots/{m}"), s(&[&format!("o:{m}_ingot")]));
+    }
+    let objetos = s(objetos);
+    Calculo { crudas: &crudas, objetos: &objetos, etiquetas: &etiquetas, preferencia: &[], apagado: &Apagado::default() }.calcular()
+}
+
+const OBJETOS: &[&str] = &["o:raw_n", "o:n_ingot", "maq:molido_n", "maq:resto"];
+
+fn familia() -> Vec<Value> {
+    ["a", "b", "c"].iter().flat_map(|m| [triturar(m, 1, if *m == "c" { 2 } else { 1 }), cocer(m)]).collect()
+}
+
+#[test]
+fn familia_calcula_ida_y_vuelta() {
+    let (hechas, _) = calcular_de(&familia(), OBJETOS);
+    assert_eq!(hechas.len(), 2);
+    let ida = hechas.iter().find(|c| c.receta["type"] == "maq:triturar").unwrap();
+    assert_eq!(ida.receta["ingredients"], json!(["#c:raw_materials/n"]));
+    // El resto no coincide entre los tres: no se copia.
+    assert_eq!(ida.receta["results"], json!([{"id": "maq:molido_n", "count": 1}]));
+    let vuelta = hechas.iter().find(|c| c.receta["type"] == "minecraft:smelting").unwrap();
+    assert_eq!(vuelta.receta["ingredient"], "maq:molido_n");
+    assert_eq!(vuelta.receta["result"], json!({"id": "o:n_ingot"}));
+}
+
+#[test]
+fn familia_que_no_vale() {
+    // Solo dos materiales.
+    assert!(calcular_de(&familia()[..4], OBJETOS).0.is_empty());
+    // Cantidades distintas.
+    let mut r = familia();
+    r[0] = triturar("a", 2, 1);
+    let (hechas, notas) = calcular_de(&r, OBJETOS);
+    assert!(hechas.is_empty() && notas.iter().any(|n| n.contains("no está de acuerdo")));
+    // La salida no está registrada.
+    assert!(calcular_de(&familia(), &["o:raw_n", "o:n_ingot"]).0.is_empty());
+    // Ya hay receta, aunque lleve condiciones.
+    let mut r = familia();
+    r.push(json!({"type": "maq:triturar", "ingredients": ["o:raw_n"], "results": [], "neoforge:conditions": []}));
+    assert!(calcular_de(&r, OBJETOS).0.is_empty());
+    // Lo que entra se puede hacer con menos: daría de más.
+    let mut r = familia();
+    r.push(mesa("o:n_ingot", 1, "o:raw_n", 2));
+    assert!(calcular_de(&r, OBJETOS).0.is_empty());
+    // Lo que saldría ya se hace con más material: saldría más barato.
+    let mut r: Vec<Value> = ["a", "b", "c"]
+        .iter()
+        .map(|m| json!({"type": "maq:prensar", "ingredients": [format!("#c:ingots/{m}")], "results": [{"id": format!("maq:placa_{m}")}]}))
+        .collect();
+    let objetos = ["o:n_ingot", "maq:placa_n"];
+    assert_eq!(calcular_de(&r, &objetos).0.len(), 1);
+    r.push(mesa("o:n_ingot", 2, "maq:placa_n", 1));
+    let (hechas, notas) = calcular_de(&r, &objetos);
+    assert!(hechas.is_empty() && notas.iter().any(|n| n.contains("más barato")), "{notas:?}");
 }

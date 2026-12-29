@@ -206,3 +206,37 @@ Sustituye al «A MEDIAS» de arriba: el usuario dio permiso y se terminó.
   líneas `serde` de `herramientas/jei/compilar.sh`.
 - Sin probar: teléfono, servidor dedicado, varios jugadores, mods reales de otras personas, apagado de
   un mod desde la pantalla de mods, tuberías entre dos mods (ver `AUTOMATICO.md`).
+
+## Mods reales de otras personas, puente 0.4.0 (29-12-2026, Linux)
+Conversión (solo en copias, ninguno carga tal como se baja): parche del port o cambio de
+nombre, `sunrise =` de v0.9.3, `data/<mod>/horizon/` → `sunrise/` (sin eso no se registra nada)
+y mismas líneas log/serde_json/flate2 en todos (choque de serde). Guiones: `herramientas/reales/`.
+
+| Mod | Compila | Carga |
+|---|---|---|
+| mekanism, modern_industrialization, theurgy, powah, industrialforegoing, oritech, enderio, enderstorage, functionalstorage, moderndynamics, techreborn | sí | sí, todos juntos |
+| actuallyadditions | sí | NO: receta pide `actuallyadditions:iron_casing`, que no existe |
+| rangedpumps | sí | NO: `pump.json` con ingrediente en formato viejo |
+| Create (de un amigo) | con 1 línea (`..` en `glue/states.rs:543`) | sí |
+
+Con 0.4.0 no etiquetó nada de esos 12 (27 dudosos); nada mal etiquetado. Tinkers' 1.1.2 ya
+fundía y devolvía 1:1 (10/90/810) plomo, estaño, osmio, uranio, zinc y latón de esos mods.
+Create no tiene triturado de estaño (sus 515 recetas de compatibilidad están apagadas).
+
+## Puente 0.5.0 (29-12-2026)
+- Polvos por material conocido, etiquetas madre y recetas calculadas (`CONTRATO.md`);
+  `/puente porque` sin texto y «1 mod». 25 pruebas de unidad, núcleo limpio.
+- En el juego: 17 OK en los dos órdenes; prueba_taller igual que antes; trampas nuevas (polvo
+  doble, polvo de arena, familia incoherente, de 2, sin objeto) sin nada mal.
+- 11 reales + Create + Tinkers' + veta: 21 etiquetas (13 polvos + 8 de la veta), 25 madres,
+  4 recetas (estaño: triturar → `crushed_raw_tin` → alto horno/horno `mekanism:ingot_tin`,
+  lavar → 9 pepitas). Ruedas: 16 estaño → 16 triturado, igual que 16 zinc; 8 → 8 lingotes;
+  lavado 1 → 9. Polvos de Mekanism y MI funden a 90 mB. La prensa NO se calculó para el
+  estaño: la placa de la veta ya cuesta 2 lingotes.
+- Los 11 reales + Create sin veta: 13 polvos y 24 madres, 0 recetas. Revisados a mano: bien.
+- Apagados y dos `/reload` bien; mismo resultado en orden inverso. 44-59 ms con todo (con la
+  máquina cargada llegó a 170 ms; la primera versión, 439 ms).
+- Fallos hallados al hacerlo: memoria del laboratorio agotada con varios juegos y
+  compilaciones a la vez (una partida murió).
+- Sin probar: teléfono, supervivencia, servidor dedicado, JEI con las recetas calculadas,
+  otras máquinas que no sean las de Create.

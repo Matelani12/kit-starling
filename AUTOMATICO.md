@@ -135,7 +135,9 @@ etiquetas normales del juego. Experimento: `pruebas/mods_jei/exp_generador` (no 
 
 Límites: solo ve archivos (no las recetas hechas en código de otro mod); escribir una
 etiqueta que ya existe se suma a ella, así que hay que evitar regalar material; en
-multijugador lo necesita el servidor. No se ha añadido nada de esto al puente.
+multijugador lo necesita el servidor. Desde la 0.5.0 el puente usa este mecanismo para sus recetas calculadas
+(`recipe/puente:calculada/…`), visto en el juego con Create: triturar, alto horno, horno y
+lavado. Las reglas están en `CONTRATO.md`.
 
 ## ¿Tanque, tubería o tolva de un mod con bloques de otro? (medido sin compilar nada, 29-12-2026)
 
