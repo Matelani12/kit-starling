@@ -1,6 +1,6 @@
 id = "puente"
 name = "Puente"
-version = "0.7.0"
+version = "0.7.1"
 description = "Conecta mods de Starling mediante registros compartidos."
 capabilities = ["registries"]
 authors = []

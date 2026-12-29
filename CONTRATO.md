@@ -229,6 +229,8 @@ calcula igual.
   de más de 1, un material dentro de un líquido (`molten_tin`) o máquinas donde el tiempo o la energía cambian de una
   aleación a otra.
 
+Desde la 0.7.1 también las recibe la pantalla de cada jugador, así que JEI las enseña como las demás.
+
 ### Verlo y apagarlo
 
 `/puente` da el resumen, `/puente auto` la lista y `/puente porque <texto>` el motivo de

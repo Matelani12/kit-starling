@@ -109,6 +109,16 @@ impl Hooks for Puente {
         formas::juego::consumo(host, event);
     }
 
+    /// La pantalla de cada jugador (y lo que viva en ella, como JEI) no ve lo que se añade al
+    /// cargar el mundo: se pide que le lleguen los tipos con recetas calculadas.
+    fn datapack_sync(&self, _: &mut dyn ServerHost, event: &mut mod_api::DatapackSyncEvent<'_>) {
+        for tipo in auto::tipos_calculados() {
+            if !event.recipe_types.contains(&tipo) {
+                event.recipe_types.push(tipo);
+            }
+        }
+    }
+
     fn item_crafted(&self, host: &mut dyn ServerHost, event: &mut ItemCraftedEvent<'_>) {
         formas::juego::fabricado(host, event);
     }

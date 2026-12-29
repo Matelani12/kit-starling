@@ -248,6 +248,12 @@ pub fn calcular(host: &dyn ServerHost) -> Vec<(String, Vec<u8>)> {
     archivos.into_iter().map(|(ruta, texto)| (ruta, texto.into_bytes())).collect()
 }
 
+/// Los tipos de receta que tienen alguna calculada.
+pub fn tipos_calculados() -> BTreeSet<String> {
+    let v = visto();
+    v.iter().flat_map(|v| &v.calculadas).filter_map(|c| c.receta["type"].as_str().map(str::to_owned)).collect()
+}
+
 fn linea(c: &puro::Conexion) -> String {
     format!("{} → {} ({})", c.objeto, c.etiqueta, c.motivo)
 }

@@ -303,3 +303,15 @@ Código en `puente/src/auto/varias.rs`; mods de prueba en `pruebas/varias/`; gui
   primero también; si no, falta `sunrise_registry_shared`. En el teléfono los junta el propio Starling.
 
 Sin probar: el teléfono y máquinas de mods reales con varios ingredientes (Create no está en el laboratorio).
+
+## Puente 0.7.1: las recetas calculadas llegan a la pantalla y a JEI (29-12-2026)
+- **Fallo hallado:** las máquinas hacían las recetas calculadas, pero la pantalla de los jugadores (y JEI) no las recibía: Starling
+  no envía lo añadido al abrir el mundo. Corregido con el gancho `datapack_sync` (`puente/src/lib.rs`): solo se envían los tipos
+  de receta con alguna calculada.
+- En el juego: las ven el anfitrión y un invitado por red local; apagarlas (`puente:recetas_calculadas`) y `/reload` las quita, y
+  vuelven al encenderlas.
+- Con «JEI para Starling» 26.3.4 del usuario (no está en el repositorio): el bronce sale en «Mezclar»
+  (`pruebas/linux-071-jei-bronce.png`) y la placa de estaño en «Prensa».
+- Mods reales: 17 OK y mismas conexiones. Unidad 41/41, núcleo limpio, ANDROID OK, 0 símbolos faltan.
+- El usuario probó la 0.7.0 en su teléfono: «funciona bien». Sin probar: 0.7.1 con JEI en el teléfono; recetas calculadas de horno
+  normal (`minecraft:smelting`) en JEI.
