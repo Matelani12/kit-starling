@@ -89,7 +89,8 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
 - Sus tanques, fundición y moldes ofrecen `FLUIDS`. Create y Enderstorage meten y sacan metal o lava con
   cantidades exactas; rangedpumps llena un tanque de agua (copia de laboratorio con una receta corregida).
 - Mod de prueba: `pruebas/fluidos/prueba_tubo`. Android: OK, ACEPTADO, 0 símbolos faltan.
-- Antes de entregarlo: repetir grifos, canales, aleador y fundición de ladrillo abrasado (en marcha).
+- Grifos, canales, aleador, fundición abrasada y mundo de la 1.1.2: igual que en la 1.1.2, sin pérdidas.
+- Enviados al usuario juntos: puente 0.5.0, Tinkers' 1.1.3 y Thaumcraft 0.110.1. Falta su teléfono.
 
 ## Fase 2, decisiones (29-12-2026)
 

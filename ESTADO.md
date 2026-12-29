@@ -240,3 +240,21 @@ Create no tiene triturado de estaño (sus 515 recetas de compatibilidad están a
   compilaciones a la vez (una partida murió).
 - Sin probar: teléfono, supervivencia, servidor dedicado, JEI con las recetas calculadas,
   otras máquinas que no sean las de Create.
+
+## Tinkers' 1.1.3: líquidos con otros mods (29-12-2026)
+- Commit `4b8697ac` (rama `tconstruct`, sin subir). Paquete `entrega/tconstruct-1.1.3.smod`.
+- Tanques, fundidora, aleadora, tanque de moldeo, desagüe, conducto, canal, mesa y cuenca usan la
+  capacidad `FLUIDS` (`src/fluidos.rs`, cuentas en `src/core/fluidos.rs`). Moldes y canales solo reciben.
+  Si se aborta una transacción, el juego deshace la escritura del bloque.
+- «poción» y «nieve en polvo» ahora son líquidos del juego (antes ningún otro mod los veía).
+- `save` avisa si no guardó; entonces no se da el líquido por movido.
+- En el juego: mod de prueba `pruebas/fluidos/prueba_tubo`, rangedpumps, Enderstorage y Create, sin
+  perder ni crear mB. Grifo, canal, cuenca, tanque de moldeo, aleadora, horno de fundición y cubos en
+  la mano dan lo mismo que en 1.1.2. Un mundo de 1.1.2 abre en 1.1.3 con las mismas cantidades
+  (27 bloques, 30753 mB). Unidad 30/30. Android: ANDROID OK, ACEPTADO, faltan 0 símbolos.
+- Ojo: rangedpumps convertido no carga (receta en formato viejo); se arregló solo en la copia de
+  laboratorio. En Linux, los mods compilados aparte necesitan las mismas dependencias (`flate2`).
+  `minecraft:milk` no es un líquido del juego.
+- Sin probar: teléfono, servidor dedicado, varios jugadores, mesa a medio llenar al pasar de versión,
+  pruebas de unidad de abortar/confirmar (solo en el juego).
+- Guiones de estas pruebas: no se guardaron en el kit (estaban en la carpeta temporal).
