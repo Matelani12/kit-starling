@@ -3,7 +3,7 @@
 pub mod puro;
 
 use mod_api::ServerHost;
-use puro::{Anuncio, Entrada, Excepciones, Nivel, Version};
+use puro::{Anuncio, Entrada, Excepciones, Nivel, Peticion, Version};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -181,6 +181,8 @@ pub fn parar() {
 
 /// La puerta `puente:puerta`.
 pub fn puerta(host: &mut dyn ServerHost, op: &str, entrada: &str) -> Result<String, String> {
+    // Lo que esta petición provoque comparte una sola cuenta de llamadas.
+    let _peticion = Peticion::abrir();
     let v: Value = serde_json::from_str(entrada).map_err(|_| "la petición no es JSON".to_owned())?;
     let texto = |campo: &str| v.get(campo).and_then(Value::as_str).ok_or_else(|| format!("falta «{campo}»"));
     let version = || Version::leer(v.get("version")).ok_or_else(|| "falta «version»".to_owned());

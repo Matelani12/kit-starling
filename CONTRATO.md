@@ -45,7 +45,9 @@ Antes de ese aviso no se piden datos.
 2. Un error, una respuesta que no es JSON o un `panic` ajeno se anota con el nombre
    del mod y no detiene a los demás.
 3. No llama a otro mod mientras retiene un cerrojo.
-4. Más de 8 llamadas anidadas se cortan con un error.
+4. Más de 8 llamadas anidadas se cortan con un error. También se cortan las que
+   pasen de 1000 llamadas a otros mods dentro de una misma petición inicial, anidadas
+   o no; la cuenta vuelve a cero cuando esa petición termina (desde la 0.2.1).
 5. El resultado no depende del orden de carga.
 6. Las excepciones del usuario pueden apagar un mod, un tipo o una entrada.
 

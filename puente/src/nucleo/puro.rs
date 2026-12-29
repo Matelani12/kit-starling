@@ -1,5 +1,5 @@
-//! Lógica pura del núcleo: versiones, anuncios, excepciones, orden y límite de
-//! llamadas anidadas. No usa la API del juego, para poder probarla aparte.
+//! Lógica pura del núcleo: versiones, anuncios, excepciones, orden y límites de
+//! llamadas (anidadas y por petición). No usa la API del juego, para poder probarla aparte.
 use serde_json::Value;
 use std::cell::Cell;
 use std::collections::BTreeSet;
@@ -7,6 +7,8 @@ use std::collections::BTreeSet;
 pub const CONTRATO: Version = Version(1, 0);
 /// Llamadas a otros mods que pueden estar abiertas a la vez en un hilo.
 pub const PROFUNDIDAD: u32 = 8;
+/// Llamadas a otros mods que caben en una petición inicial, anidadas o no.
+pub const LLAMADAS: u32 = 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version(pub u32, pub u32);
@@ -189,20 +191,52 @@ pub fn ordenar(entradas: &mut [Entrada], exc: &Excepciones) {
     entradas.sort_by(|a, b| a.id.cmp(&b.id).then_with(|| exc.puesto(&a.origen).cmp(&exc.puesto(&b.origen))));
 }
 
-thread_local!(static ABIERTAS: Cell<u32> = const { Cell::new(0) });
+thread_local! {
+    /// Peticiones y llamadas abiertas en este hilo.
+    static MARCOS: Cell<u32> = const { Cell::new(0) };
+    static ABIERTAS: Cell<u32> = const { Cell::new(0) };
+    /// Llamadas hechas desde que empezó la petición inicial.
+    static HECHAS: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Algo que se está atendiendo. Al soltar la más exterior (también con panic), la
+/// cuenta de llamadas vuelve a cero.
+pub struct Peticion(());
+
+impl Peticion {
+    pub fn abrir() -> Peticion {
+        MARCOS.with(|n| n.set(n.get() + 1));
+        Peticion(())
+    }
+}
+
+impl Drop for Peticion {
+    fn drop(&mut self) {
+        MARCOS.with(|n| {
+            n.set(n.get().saturating_sub(1));
+            if n.get() == 0 {
+                HECHAS.with(|h| h.set(0));
+            }
+        });
+    }
+}
 
 /// Una llamada abierta a otro mod; al soltarse deja de contar (también con panic).
-pub struct Nivel(());
+pub struct Nivel {
+    _peticion: Peticion,
+}
 
 impl Nivel {
     pub fn abrir() -> Result<Nivel, String> {
-        ABIERTAS.with(|n| {
-            if n.get() >= PROFUNDIDAD {
-                return Err(format!("cortado: más de {PROFUNDIDAD} llamadas anidadas"));
-            }
-            n.set(n.get() + 1);
-            Ok(Nivel(()))
-        })
+        if ABIERTAS.with(Cell::get) >= PROFUNDIDAD {
+            return Err(format!("cortado: más de {PROFUNDIDAD} llamadas anidadas"));
+        }
+        if HECHAS.with(Cell::get) >= LLAMADAS {
+            return Err(format!("cortado: más de {LLAMADAS} llamadas en una petición"));
+        }
+        ABIERTAS.with(|n| n.set(n.get() + 1));
+        HECHAS.with(|n| n.set(n.get() + 1));
+        Ok(Nivel { _peticion: Peticion::abrir() })
     }
 }
 
@@ -306,5 +340,41 @@ mod pruebas {
         });
         let todas: Vec<Nivel> = (0..PROFUNDIDAD).map(|_| Nivel::abrir().unwrap()).collect();
         assert_eq!(todas.len() as u32, PROFUNDIDAD);
+    }
+
+    #[test]
+    fn llamadas_por_peticion() {
+        let una = || Nivel::abrir().map(drop);
+        // Sin nada abierto, cada llamada es su propia petición.
+        for _ in 0..LLAMADAS * 2 {
+            una().unwrap();
+        }
+        // Dentro de una petición cuentan todas, en anchura y en profundidad.
+        let peticion = Peticion::abrir();
+        {
+            let _fuera = Nivel::abrir().unwrap();
+            let dentro = Peticion::abrir();
+            for _ in 1..LLAMADAS {
+                una().unwrap();
+            }
+            drop(dentro);
+        }
+        assert!(una().unwrap_err().contains("1000 llamadas"));
+        assert!(una().is_err());
+        drop(peticion);
+        una().unwrap();
+        // Un panic también cierra la petición.
+        let _ = std::panic::catch_unwind(|| {
+            let _p = Peticion::abrir();
+            for _ in 0..LLAMADAS {
+                Nivel::abrir().map(drop).unwrap();
+            }
+            panic!("x");
+        });
+        let _p = Peticion::abrir();
+        for _ in 0..LLAMADAS {
+            una().unwrap();
+        }
+        assert!(una().is_err());
     }
 }

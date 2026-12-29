@@ -98,3 +98,26 @@ Siguiente: fase 1, según `CONTRATO.md` y `PLAN.md`.
   por petición inicial, con prueba.
 - Siguiente: fase 2, paso 1 (Tinkers' 1.1.1 sin cambios con el estaño de `puente_prueba`).
   El código de Tinkers' lo tiene el usuario (`tconstruct-1.1.1-codigo.tgz`); no está en este repositorio.
+
+## Versión 0.2.1 (29-12-2026)
+- Máximo de 1000 llamadas a otros mods por petición inicial (`puro.rs`: `LLAMADAS`, `Peticion`),
+  prueba de unidad (7/7), en `CONTRATO.md`. 17 OK en los dos órdenes; Android, ACEPTADO, 0 símbolos.
+  `entrega/puente-0.2.1.smod` sustituye al 0.2.0. Sin probar en teléfono.
+
+## Fase 2, paso 1: Tinkers' 1.1.1 sin cambios (29-12-2026)
+- Arranque: compilado por separado en Linux, Tinkers' NO convive con otros mods: el juego se niega
+  («undefined symbol ... serde_json»). Causa: `Cargo.toml:9` de Tinkers' (`serde` con `derive`)
+  compila de otra forma `libsunrise_registry_shared.so`. Solo arranca bien. En Android la
+  librería de Tinkers' pide 580 símbolos y faltan 0 en la base local (no probado en teléfono).
+- Para el experimento, los OTROS mods se compilaron en lab/var/s con esa misma línea `serde`
+  (copias de laboratorio). Tinkers' sin tocar.
+- Con una fundidora (bloques, objetos y lava puestos con comandos): estaño de otros mods se funde
+  y moldea solo. Pepita 10, lingote 90, bloque 810, bruto 120, mena 240 mB; vuelve 1:1.
+  Cobre (control): 10/90/810/120/720. Sin otros mods el estaño no moldea nada.
+- Lo que sale al moldear depende del orden de carga (primer miembro de la etiqueta):
+  `tables.rs:46` y `stack.rs:36-39`. Arreglo propuesto, sin aplicar: elegir por id fijo
+  (minecraft, tconstruct, alfabético) o por la preferencia del puente.
+- Ciclos: ninguna etiqueta `c:` de `recipes.json` da más al fundir que lo que cuesta moldear (217).
+- Mods de prueba `metales_prueba(_b)` en lab/metales; guion del experimento en lab/fase2.
+- Sin probar: fundición grande y de ladrillo abrasado, a mano en supervivencia, teléfono.
+- Siguiente: decidir los dos arreglos en Tinkers' (serde y objeto preferido).
