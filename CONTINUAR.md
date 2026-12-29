@@ -70,7 +70,7 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
 
 ## Fase 3: Thaumcraft 0.110.1 (Linux, 29-12-2026)
 - `parches/thaumcraft-0.110.1-aspectos.patch`: se aplica con `git apply` sobre el paquete 0.110.0
-  descomprimido. Falta Android y teléfono.
+  descomprimido. Android: OK, ACEPTADO, 0 símbolos faltan. `.smod` enviado al usuario; falta su teléfono.
 - 225 objetos ganan aspectos con Tinkers' y los mods de prueba (65-280 ms); 358 con Create y Mekanism
   (337 ms). Mismo resultado en dos órdenes de carga; sin el puente, igual que antes. 192 pruebas de unidad.
 - El usuario corrige a mano en `sunrise-mods/thaumcraft-aspectos.json`; la lista calculada queda en
