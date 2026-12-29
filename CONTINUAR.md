@@ -52,11 +52,21 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
 
 ## Mod de un amigo del usuario: Create (29-12-2026)
 - `create-mod-1_1_0.smod` (id `create`, 6.0.11-0.2.0, MIT): enviado por el usuario para probarlo con el
-  puente. No se guarda aquí; si hace falta en otra sesión, pedirlo. Resultado: pendiente.
+  puente. No se guarda aquí; si hace falta en otra sesión, pedirlo. Resultado (Linux): el paquete tal cual NO compila
+  contra 0.9.3 (`src/glue/states.rs:543`, falta el campo `rotation`; en copia de laboratorio se añadió `..`).
+  Así carga con el puente; zinc y latón se funden y vuelven 1 a 1 en Tinkers'; el molino no toca el estaño ajeno.
 - Leído en su código: 515 de sus 1.884 archivos de receta están apagados por el propio mod (condición
   `mod_loaded: create_horizon_left_out`); entre ellos, los de metales de otros mods. Pide `FLUIDS` a los
   bloques vecinos: sus tuberías deberían ver los tanques de Tinkers' 1.1.3 (sin probar).
 - Graphify: `graphify update <carpeta>`, luego `query`, `affected` y `explain` con `--graph`.
+
+## Puente 0.4.0 con mods reales (Linux, 29-12-2026)
+- 11 mods de otros autores + Create + Tinkers' cargan juntos (copias de laboratorio convertidas; ninguno
+  carga tal como se descarga). No cargan: actuallyadditions y rangedpumps (datos rechazados por el juego).
+- El puente no etiquetó mal nada, pero tampoco conectó nada nuevo en ellos: ya traen etiquetas, o sus
+  recetas están en el código. Plomo, estaño, osmio y uranio de Mekanism se funden sin necesitar reglas.
+- En marcha, puente 0.5.0: polvos con material conocido, etiquetas madre, recetas de máquina calculadas
+  por plantilla y ayuda en `/puente porque`.
 
 ## Fase 2, decisiones (29-12-2026)
 
