@@ -170,6 +170,23 @@ que nadie lo modifique. El puente traduce.
   se prueba en el juego qué enseña ya y qué deja fuera.
 - JEI 26.3.4 también usa `serde` con `derive`: en Linux puede chocar con otros mods (ver ESTADO.md).
 
+### Fase 2G. Conexión automática para cualquier mod (petición del usuario, 2026-12-29)
+Va **antes** que Thaumcraft y Twilight Forest: esos son solo casos de uso, no el objetivo.
+Todos los mods usan la misma API de Starling, así que el puente lee de ahí, sin nombres de mods
+escritos en su código:
+- objetos, bloques y fluidos registrados; etiquetas; recetas (también de tipos desconocidos);
+- capacidades de los bloques (guarda objetos, fluidos o energía);
+- con eso publica datos generales (materiales, familias, recetas, máquinas) que cualquier mod consulta.
+
+Un mod que no conoce el puente **aporta** datos sin cambiar. Para **usar** los de otros, su código
+debe preguntar algo: al puente, o a las etiquetas, recetas y capacidades normales de Starling.
+Falta averiguar si el puente puede añadir él mismo recetas o etiquetas al cargar, para que lleguen
+también a los mods que no lo conocen.
+
+Terminado cuando: dos mods inventados, compilados por separado y que no conocen el puente, se
+complementan sin cambiar el puente; y un mod ajeno real, sin modificar, aporta datos correctos.
+Medir también los falsos emparejamientos con el juego base y todos los mods del laboratorio.
+
 ### Fase 3. Thaumcraft calcula aspectos solo
 - Sumar los aspectos de los ingredientes de cada receta, con límite y excepciones.
 - Evitar bucles (A hace B y B hace A) y respetar los aspectos puestos a mano.
