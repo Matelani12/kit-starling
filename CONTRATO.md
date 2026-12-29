@@ -243,3 +243,54 @@ Por la puerta, con `datos` y versión `[1,0]`; se suman al contrato sin cambiarl
 entran las de cualquier tipo en las que se reconocen entradas y salidas; con varias opciones
 en un hueco se dice la primera. Una máquina solo sale si se sabe su estación (tipo del juego,
 o un objeto con el mismo nombre que el tipo).
+
+## Formas comunes (0.6.0)
+
+Para que mecánicas distintas (maná, temperatura, presión…) se entiendan, cada mod dice qué tiene con unas
+pocas formas. El puente no sabe qué significan. Qué pasa entre ellas lo dicen las **reglas**.
+
+Son tipos de datos normales, versión `[1, 0]`; el nombre completo es `<mod>:<id>`:
+
+| Tipo | Para qué | `valor` |
+|---|---|---|
+| `puente:recurso` | cantidad guardada en un bloque o jugador | `nombre`, `servicio`, `donde` (`"bloque"` por defecto, o `"jugador"`) |
+| `puente:valor_jugador` | cantidad de un jugador | `nombre`, `servicio` |
+| `puente:estado_lugar` | cantidad de un sitio del mundo | `nombre`, `servicio` |
+| `puente:valor_objeto` | cuánto vale cada objeto | `nombre`, `tabla` {objeto: entero}, `calcular` (completa por recetas) |
+| `puente:suceso` | algo que pasa | `nombre`, `campos` |
+
+**Servicio de una cantidad.** Firma `puente:cantidad`, versión `[1, 0]`. Recibe `nombre`, `op` (`leer` o `sumar`),
+`jugador` o bien `dimension` y `pos` (a veces `lado`), y al sumar `cantidad` (negativa = quitar) y `simular`.
+
+- `leer` → `{"cantidad": n, "max": m}`; `cantidad` `null` = ahí no hay.
+- `sumar` → `{"sumado": n}`: lo que cambió de verdad. Nunca más de lo pedido ni en sentido contrario. Con `simular`
+  no cambia nada. Un error significa que no cambió nada.
+
+**Avisar de un suceso.** Op `avisar`, tipo `puente:suceso`, `valor` = `{"suceso": "<id>", …campos}` con `jugador`,
+o `dimension` y `pos`, para saber dónde ocurre.
+
+**Lo que ya pone el puente.** Cantidades `puente:energia`, `puente:vida` (quitar no mata), `puente:comida`,
+`puente:niveles`, `fluido:<id>` y `objeto:<id>` (tanques y cofres de cualquier mod). Sucesos `puente:matar`
+(`criatura`), `puente:romper` (`bloque`), `puente:consumir` (`objeto`) y `puente:fabricar` (`objeto`, `cantidad`).
+Servicio `puente:valor_de`: cuánto vale un objeto.
+
+### Reglas
+
+En `data/<mod>/puente/reglas/*.json` (de un mod o datapack) o en `sunrise-mods/puente-reglas.json` del jugador
+(`{"reglas": […], "apagar": ["mod:regla"]}`), que va primero y gana. Se releen con `/reload`.
+
+    {"al_ocurrir": "magia:hechizo", "si": {"elemento": "fuego"}, "suma": {"clima:temperatura": 5}}
+    {"cada_segundos": 5, "entre": {"clima:temperatura": [40, null]}, "paga": {"magia:aura": 1}, "suma": {"clima:sed": 1}}
+    {"convierte": "maquinas:presion", "en": "magia:mana", "da": [10, 1]}
+
+- `si` compara campos: texto, lista, `"twilightforest:*"` o `{"min": 1, "max": 5}`. `entre` mira cantidades.
+- `paga` es todo o nada, y no cobra si lo que da ya está lleno. También hay `efectos`: {id: {`segundos`, `nivel`}}.
+- Una cantidad es un entero, `{"campo": "poder", "por": 0.5}` o `{"valor": "magia:valor", "de": "objeto", "por": 1}`.
+- `convierte` lo hace el bloque **conversor**, entre lo que tiene detrás y lo que tiene delante, una vez por segundo
+  (`lotes_por_segundo`, 20 si no se dice).
+- Si falta un mod, la regla espera. Si está mal escrita, `/puente reglas` dice por qué.
+- Se rechazan las conversiones que al dar la vuelta regalan recursos. Una regla no se dispara a sí misma.
+
+Órdenes: `/puente mecanicas`, `/puente reglas`; con permisos, `/puente une <suceso> <cosa> <cantidad>`,
+`/puente convierte <de> <a> <gasta> <da>` y `/puente quita <n>`. Se apagan todas con
+`{"tipos": ["puente:regla"]}` en las excepciones. Ejemplos completos: `pruebas/formas/`.

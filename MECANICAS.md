@@ -37,7 +37,7 @@ Dos ideas que sí valen para muchos mods a la vez: **un idioma común** (energí
 | 6 | Automático (etiquetas y recetas calculadas), con un ingrediente |
 | 7 | Solo por sus bordes: objetos, energía, recetas |
 
-## Propuesta: puente 0.6.0, «formas comunes» (sin aprobar)
+## Propuesta: puente 0.6.0, «formas comunes» (aprobada y construida; formato final en `CONTRATO.md`)
 El núcleo sigue sin saber qué es maná o temperatura. Se añaden unas pocas formas y un motor de reglas:
 
 - `puente:recurso`: nombre, unidad, cuánto hay en un bloque, meter y sacar (simular y hacer de verdad).

@@ -69,7 +69,7 @@ fn mirar(host: &mut dyn ServerHost, de: &Sitio, a: &Sitio) -> Vec<String> {
     };
     let mut lineas = Vec::new();
     for p in &t.reglas {
-        let Ok(r @ Regla::Conversion(c)) = &p.regla else { continue };
+        let Some(r @ Regla::Conversion(c)) = p.en_marcha() else { continue };
         let (Ok(Some((hay, _))), Ok(Some((tiene, max)))) = (leer(host, &t, &c.de, de), leer(host, &t, &c.a, a)) else { continue };
         lineas.push(r.explicar());
         let max = max.map_or_else(String::new, |m| format!(" de {m}"));
@@ -97,7 +97,7 @@ impl BlockEntityPart for Conversor {
         let (de, a) = vecinos(nivel, pos, d);
         let _peticion = crate::nucleo::puro::Peticion::abrir();
         for p in &t.reglas {
-            let Ok(Regla::Conversion(c)) = &p.regla else { continue };
+            let Some(Regla::Conversion(c)) = p.en_marcha() else { continue };
             if let Err(error) = convertir(host, &t, c, &de, &a) {
                 crate::nucleo::anotar(format!("la regla {} falló: {error}", p.nombre));
             }

@@ -258,3 +258,23 @@ Create no tiene triturado de estaño (sus 515 recetas de compatibilidad están a
 - Sin probar: teléfono, servidor dedicado, varios jugadores, mesa a medio llenar al pasar de versión,
   pruebas de unidad de abortar/confirmar (solo en el juego).
 - Guiones de estas pruebas: no se guardaron en el kit (estaban en la carpeta temporal).
+
+## Puente 0.6.0: formas comunes y reglas (29-12-2026)
+Mecánicas distintas unidas por reglas en datos. Código en `puente/src/formas`; el núcleo sigue sin nombrar ninguna.
+Guiones en `herramientas/formas/`. En Linux, con mods compilados por separado que no se conocen:
+
+- Magia, clima y máquinas (`pruebas/formas/`): un hechizo de fuego calienta y da sed, el escape de vapor calienta, el calor
+  gasta aura. Mismo resultado en los dos órdenes de carga. Quitar uno cualquiera: 0 fallos y sus reglas «esperan».
+  Sin puente, cada mod sigue solo.
+- Conversor: 1015 de presión → 100 de maná y sobran 15; lava de un tanque de Tinkers' → 50 de maná; carbón de un
+  cofre y energía de una batería normal del juego.
+- Sucesos del juego: matar (también un ciervo de Twilight Forest), romper, comer y fabricar.
+- Cobros: no cobra si falta el otro mod, si no cabe todo o si no alcanza. `prueba_tramposa` ensaya bien y luego no cumple:
+  ni regala ni pierde; si falla al dar sus datos, se le pregunta otra vez a los 30 s.
+- Reglas mal escritas, efectos que no existen, vueltas que regalan recursos y vueltas sin fin: avisan y no rompen nada.
+- Con Tinkers', Thaumcraft y Twilight Forest: 17 OK en los dos órdenes, con las mismas conexiones que el 0.5.0. Un mundo
+  del 0.5.0 abre bien.
+- Unidad: 36 pasan. Una revisión del código halló 7 posibles fallos (cobrar entero dando una parte, cobrar por un efecto mal
+  escrito, un límite con texto que se callaba…): corregidos.
+
+Sin probar: multijugador, servidor dedicado y el teléfono.

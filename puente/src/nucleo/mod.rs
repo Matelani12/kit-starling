@@ -260,7 +260,7 @@ fn datos(host: &mut dyn ServerHost, tipo: &str, pedida: Version) -> Result<Strin
         exigir_listo(&e)?;
         let generacion = e.generacion(tipo);
         if e.exc.apaga_tipo(tipo) {
-            return Ok(json!({"generacion": generacion, "entradas": []}).to_string());
+            return Ok(json!({"generacion": generacion, "completas": true, "entradas": []}).to_string());
         }
         let copia = e.copia.get(&clave).cloned();
         let mut ofertas = Vec::new();
@@ -278,8 +278,8 @@ fn datos(host: &mut dyn ServerHost, tipo: &str, pedida: Version) -> Result<Strin
         viejos.into_iter().for_each(|linea| e.anotar(linea));
         (generacion, copia, ofertas)
     };
-    let entradas = match copia {
-        Some(entradas) => entradas,
+    let (entradas, completas) = match copia {
+        Some(entradas) => (entradas, true),
         None => {
             let peticion = json!({"tipo": tipo}).to_string();
             let mut todas = Vec::new();
@@ -298,7 +298,7 @@ fn datos(host: &mut dyn ServerHost, tipo: &str, pedida: Version) -> Result<Strin
             if completas && e.generacion(tipo) == generacion {
                 e.copia.insert(clave, todas.clone());
             }
-            todas
+            (todas, completas)
         }
     };
     let e = estado();
@@ -306,7 +306,7 @@ fn datos(host: &mut dyn ServerHost, tipo: &str, pedida: Version) -> Result<Strin
         entradas.into_iter().filter(|x| !e.exc.apaga_mod(&x.origen) && !e.exc.apaga_entrada(tipo, x)).collect();
     puro::ordenar(&mut entradas, &e.exc);
     let entradas: Vec<Value> = entradas.into_iter().map(|x| json!({"origen": x.origen, "id": x.id, "valor": x.valor})).collect();
-    Ok(json!({"generacion": generacion, "entradas": entradas}).to_string())
+    Ok(json!({"generacion": generacion, "completas": completas, "entradas": entradas}).to_string())
 }
 
 fn servicio(

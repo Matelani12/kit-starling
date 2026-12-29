@@ -1,5 +1,5 @@
 //! Temperatura de cada sitio y sed del jugador. Mod inventado (CC0). No nombra a ningún otro mod: solo conoce las formas del puente.
-use mod_api::{Command, CommandArgumentValue, CommandInvocation, CommandSource, Hooks, RegisterCommandsEvent, Registrar, RegistrationContext, RegistryKey, RegistryOptions, ServerHost, ServerStartedEvent};
+use mod_api::{Command, CommandArgumentValue, CommandInvocation, CommandSource, Hooks, HostRegistries, RegisterCommandsEvent, Registrar, RegistrationContext, RegistryKey, RegistryOptions, ServerHost, ServerStartedEvent};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -7,6 +7,12 @@ use std::sync::{Arc, Mutex};
 // Contrato v1: copiado a mano, igual en cada mod.
 type Puerta = Arc<dyn Fn(&mut dyn ServerHost, &str, &str) -> Result<String, String> + Send + Sync>;
 const PUERTA: RegistryKey<Puerta> = RegistryKey::new("prueba_clima:puerta_v1");
+const PUENTE: RegistryKey<Puerta> = RegistryKey::new("puente:puerta_v1");
+
+fn puente(host: &mut dyn ServerHost, op: &str, entrada: Value) -> Result<Value, String> {
+    let puerta = host.registry(PUENTE).and_then(|r| r.by_id("puente:puerta").map(|(_, p)| p.clone())).ok_or("sin puente")?;
+    serde_json::from_str(&puerta(host, op, &entrada.to_string())?).map_err(|e| e.to_string())
+}
 
 /// Lo guardado: por jugador (su UUID) o por sitio («dimensión x y z»).
 static GUARDADO: Mutex<Option<HashMap<String, i64>>> = Mutex::new(None);
@@ -37,23 +43,31 @@ fn zona(dimension: &str, x: i64, z: i64) -> String {
 fn numero(c: &CommandInvocation) -> i64 {
     if let Some(CommandArgumentValue::Integer(n)) = c.argument("n") { i64::from(*n) } else { 0 }
 }
-fn puerta(_: &mut dyn ServerHost, op: &str, entrada: &str) -> Result<String, String> {
+fn puerta(host: &mut dyn ServerHost, op: &str, entrada: &str) -> Result<String, String> {
     let v: Value = serde_json::from_str(entrada).map_err(|e| e.to_string())?;
     let args = &v["args"];
     match op {
         "anuncio" => Ok(json!({
             "contrato": [1, 0], "mod": "prueba_clima", "version": env!("CARGO_PKG_VERSION"),
-            "datos": [{"tipo": "puente:estado_lugar", "version": [1, 0]}, {"tipo": "puente:valor_jugador", "version": [1, 0]}],
+            "datos": [{"tipo": "puente:estado_lugar", "version": [1, 0]}, {"tipo": "puente:valor_jugador", "version": [1, 0]}, {"tipo": "puente:suceso", "version": [1, 0]}],
             "servicios": [{"nombre": "prueba_clima:cantidad", "firma": "puente:cantidad", "version": [1, 0]}],
         }).to_string()),
         "datos" => Ok(match v["tipo"].as_str().unwrap_or("") {
             "puente:estado_lugar" => json!([{"id": "temperatura", "valor": {"nombre": "Temperatura", "servicio": "prueba_clima:cantidad"}}]),
             "puente:valor_jugador" => json!([{"id": "sed", "valor": {"nombre": "Sed", "servicio": "prueba_clima:cantidad"}}]),
+            "puente:suceso" => json!([{"id": "cambio", "valor": {"nombre": "Cambia la temperatura", "campos": ["cuanto"]}}]),
             _ => json!([]),
         }.to_string()),
         "servicio" => match args["nombre"].as_str().unwrap_or("") {
             // Toda la zona (un chunk) comparte temperatura.
-            "prueba_clima:temperatura" => cantidad(&zona(args["dimension"].as_str().unwrap_or("?"), args["pos"][0].as_i64().unwrap_or(0), args["pos"][2].as_i64().unwrap_or(0)), 20, -50, 500, args),
+            "prueba_clima:temperatura" => {
+                let r = cantidad(&zona(args["dimension"].as_str().unwrap_or("?"), args["pos"][0].as_i64().unwrap_or(0), args["pos"][2].as_i64().unwrap_or(0)), 20, -50, 500, args);
+                // Avisa de cada cambio: una regla que vuelva a cambiarla no debe dar vueltas sin fin.
+                if args["op"] == "sumar" && args["simular"] != true {
+                    let _ = puente(host, "avisar", json!({"tipo": "puente:suceso", "origen": "prueba_clima", "valor": {"suceso": "cambio", "dimension": args["dimension"], "pos": args["pos"], "cuanto": args["cantidad"]}}));
+                }
+                r
+            }
             "prueba_clima:sed" => cantidad(&u128::from_str_radix(&args["jugador"].as_str().unwrap_or("").replace('-', ""), 16).map_err(|e| e.to_string())?.to_string(), 0, 0, 20, args),
             otro => Err(format!("no tengo {otro}")),
         },

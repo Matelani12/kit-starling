@@ -261,6 +261,16 @@ impl Nivel {
     }
 }
 
+/// Deshacer algo a medias cabe siempre, aunque la petición ya no admita más llamadas:
+/// si no, lo que se quitó se perdería. Solo una llamada, sin nada anidado.
+pub fn con_una_llamada_mas<T>(hacer: impl FnOnce() -> T) -> T {
+    let antes = HECHAS.with(Cell::get);
+    HECHAS.with(|h| h.set(antes.min(LLAMADAS - 1)));
+    let salida = hacer();
+    HECHAS.with(|h| h.set(h.get().max(antes)));
+    salida
+}
+
 impl Drop for Nivel {
     fn drop(&mut self) {
         ABIERTAS.with(|n| n.set(n.get().saturating_sub(1)));
@@ -398,6 +408,12 @@ mod pruebas {
         for _ in 0..LLAMADAS {
             una().unwrap();
         }
+        assert!(una().is_err());
+        // Deshacer cabe siempre, una sola llamada, y no renueva el límite.
+        con_una_llamada_mas(|| {
+            una().unwrap();
+            assert!(una().is_err());
+        });
         assert!(una().is_err());
     }
 }

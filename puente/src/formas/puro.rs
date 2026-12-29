@@ -182,6 +182,9 @@ fn condiciones(v: &Value) -> Result<Vec<Condicion>, String> {
             }
             Value::Object(o) => {
                 solo(o, &["min", "max"], "«si»")?;
+                if o.values().any(|n| !n.is_number()) {
+                    return Err(format!("«si.{campo}»: min y max deben ser números"));
+                }
                 let (min, max) = (o.get("min").and_then(Value::as_f64), o.get("max").and_then(Value::as_f64));
                 if min.is_none() && max.is_none() {
                     return Err(format!("«si.{campo}» necesita min o max"));

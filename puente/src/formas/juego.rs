@@ -180,6 +180,7 @@ fn sumar_nivel(
     if hecho.signum() != n.signum() || (!simular && !pone(j, host, nuevo)) { 0 } else { hecho }
 }
 
+/// Lo que un bloque diga de más no cuenta: solo hasta lo pedido.
 type Mueve<'a> = &'a dyn Fn(&mut dyn ServerHost, &TransactionContext, u32) -> u32;
 
 /// Mete o saca dentro de una transacción del juego; ensayar es hacerlo y deshacerlo.
@@ -187,7 +188,7 @@ fn en_transaccion(host: &mut dyn ServerHost, n: i64, simular: bool, mete: Mueve,
     let cuanto = u32::try_from(n.unsigned_abs()).unwrap_or(u32::MAX);
     let mut hecho = 0;
     let fin = host.transaction(|host, tx| {
-        hecho = if n > 0 { i64::from(mete(host, tx, cuanto)) } else { -i64::from(saca(host, tx, cuanto)) };
+        hecho = if n > 0 { i64::from(mete(host, tx, cuanto).min(cuanto)) } else { -i64::from(saca(host, tx, cuanto).min(cuanto)) };
         if simular { Err(()) } else { Ok(()) }
     });
     if simular || fin.is_ok() { hecho } else { 0 }

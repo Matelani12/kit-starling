@@ -11,14 +11,15 @@ quedó en el puente 0.4.0.
 
 | Pieza | Versión | Dónde está | Teléfono |
 |---|---|---|---|
-| Puente | 0.5.0 | `puente/`, `entrega/` | OK |
+| Puente | 0.6.0 | `puente/`, `entrega/` | falta probarlo (0.5.0 OK) |
+| Mods inventados | 1.0.0 | `pruebas/formas/`, `entrega/prueba_{magia,clima,maquinas,reglas}` | falta probarlos |
 | Tinkers' | 1.1.3 | `entrega/`; código = rama `tconstruct` (1.1.2) + `parches/` | OK, menos bombas y tuberías |
 | Thaumcraft | 0.110.1 | lo tiene el usuario; aquí solo `parches/` | OK (aspectos) |
 
 ### Sigue, en este orden
-0. **Aclarado por el usuario (29-12-2026):** no quiere conectar «sus» mods en concreto, sino que mods con mecánicas distintas
-   (maná, temperatura, presión, giro…) se conecten entre sí. Estudio y propuesta del puente 0.6.0 en `MECANICAS.md`;
-   va antes que lo demás, pendiente de su visto bueno.
+0. **Puente 0.6.0, en el teléfono.** El usuario quiere que mods con mecánicas distintas (maná, temperatura, presión…) se
+   conecten entre sí, no «sus» mods en concreto. Hecho con formas comunes y reglas en datos: `CONTRATO.md`, «Formas
+   comunes»; estudio en `MECANICAS.md`; pruebas en `ESTADO.md`. Falta que lo pruebe en su teléfono.
 1. Fase 4, Twilight Forest: probado en Linux (abajo). El enlace Thaumcraft-Bosque «que ya existe» de `PLAN.md` **no está**
    en el código recibido (Bosque 4.17.2 y Thaumcraft 0.110.1): preguntado al usuario qué era. Falta el teléfono.
 2. Sin ver aún en el teléfono: Create triturando el estaño y una bomba en un tanque de Tinkers'.

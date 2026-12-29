@@ -192,3 +192,10 @@ fn explicar() {
     let t = regla(json!({"al_ocurrir": "m:s", "si": {"e": "f"}, "entre": {"c:t": [5, null]}, "paga": {"m:m": 3}, "suma": {"c:t": 2}})).explicar();
     assert_eq!(t, "Al ocurrir m:s, si «e» es f y c:t es 5 o más: gasta 3 de m:m, c:t +2");
 }
+
+#[test]
+fn un_limite_que_no_es_numero_no_se_calla() {
+    for si in [json!({"n": {"min": 5, "max": "10"}}), json!({"n": {"min": null, "max": 3}})] {
+        assert!(leer_regla(&json!({"al_ocurrir": "a:b", "si": si, "suma": {"a:c": 1}})).is_err());
+    }
+}

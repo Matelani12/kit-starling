@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -32,10 +33,19 @@ struct Puesta {
     /// Su número en el archivo del usuario.
     mia: Option<usize>,
     regla: Result<Regla, String>,
+    /// Lo que nombra y ningún mod puesto ofrece: mientras falte algo, no se hace.
+    faltan: Vec<String>,
+}
+
+impl Puesta {
+    fn en_marcha(&self) -> Option<&Regla> {
+        self.regla.as_ref().ok().filter(|_| self.faltan.is_empty())
+    }
 }
 
 #[derive(Default)]
 struct Todo {
+    repetir: Option<Instant>,
     generacion: u64,
     cantidades: BTreeMap<String, Cantidad>,
     /// nombre → título
@@ -79,13 +89,17 @@ fn texto_del_usuario(host: &dyn ServerHost) -> Result<Option<String>, String> {
 
 fn todo(host: &mut dyn ServerHost) -> Result<Arc<Todo>, String> {
     let generacion = nucleo::generacion(&puro::FORMAS).ok_or("el puente aún no está listo")?;
-    if let Some(t) = guardado().as_ref().filter(|t| t.generacion == generacion) {
+    if let Some(t) = guardado().as_ref().filter(|t| t.generacion == generacion && t.repetir.is_none_or(|cuando| Instant::now() < cuando)) {
         return Ok(t.clone());
     }
     let mut t = Todo { generacion, ..Todo::default() };
     for forma in puro::FORMAS {
         let respuesta = nucleo::puerta(host, "datos", &json!({"tipo": forma, "version": [1, 0]}).to_string())?;
         let respuesta: Value = serde_json::from_str(&respuesta).map_err(|e| e.to_string())?;
+        // A algún mod le falló: se usa lo que hay y se pregunta otra vez dentro de un rato.
+        if respuesta["completas"] == false {
+            t.repetir = Some(Instant::now() + Duration::from_secs(30));
+        }
         for e in respuesta["entradas"].as_array().into_iter().flatten() {
             let nombre = format!("{}:{}", e["origen"].as_str().unwrap_or("?"), e["id"].as_str().unwrap_or("?"));
             if let Err(error) = t.sumar_forma(forma, &nombre, &e["valor"]) {
@@ -172,7 +186,8 @@ impl Todo {
                     continue;
                 }
                 let regla = regla.and_then(|r| self.revisar(&r).and_then(|()| vueltas.admitir(&r)).map(|()| r));
-                self.reglas.push(Puesta { nombre, mia: mia.then_some(i + 1), regla });
+                let faltan = regla.as_ref().map_or_else(|_| Vec::new(), |r| self.faltan(r));
+                self.reglas.push(Puesta { nombre, mia: mia.then_some(i + 1), regla, faltan });
             }
         }
     }
@@ -259,11 +274,12 @@ fn sumar(host: &mut dyn ServerHost, t: &Todo, nombre: &str, sitio: &Sitio, n: i6
 }
 
 /// Deshace algo ya hecho. Si el otro mod no lo admite de vuelta, se cuenta.
-fn devolver(host: &mut dyn ServerHost, t: &Todo, nombre: &str, sitio: &Sitio, n: i64) {
-    let vuelto = sumar(host, t, nombre, sitio, n, false).unwrap_or(0);
+fn devolver(host: &mut dyn ServerHost, t: &Todo, nombre: &str, sitio: &Sitio, n: i64) -> bool {
+    let vuelto = nucleo::puro::con_una_llamada_mas(|| sumar(host, t, nombre, sitio, n, false)).unwrap_or(0);
     if vuelto != n {
         nucleo::anotar(format!("{nombre} no aceptó deshacer un cambio: faltan {}", n - vuelto));
     }
+    vuelto == n
 }
 
 // ---- Hacer lo que mandan las reglas ----
@@ -303,7 +319,7 @@ pub fn ocurrir(host: &mut dyn ServerHost, suceso: &str, valor: &Value, sitio: &S
 
 fn hacer(host: &mut dyn ServerHost, t: &Todo, toca: &dyn Fn(&Cuando) -> bool, valor: &Value, sitio: &Sitio) {
     for p in &t.reglas {
-        let Ok(Regla::Reaccion(r)) = &p.regla else { continue };
+        let Some(Regla::Reaccion(r)) = p.en_marcha() else { continue };
         if !toca(&r.cuando) || !r.si.iter().all(|c| c.cumple(valor)) {
             continue;
         }
@@ -323,8 +339,17 @@ fn reaccionar(host: &mut dyn ServerHost, t: &Todo, r: &Reaccion, valor: &Value, 
             _ => return Ok(()),
         }
     }
+    let mut efectos = Vec::new();
+    for e in &r.efectos {
+        efectos.push((host.effect_key(&e.id).ok_or_else(|| format!("no existe el efecto {}", e.id))?, e));
+    }
+    let vivo = sitio.jugador.and_then(|j| host.living(j.entity()));
     let valor_de = |v: &str, o: &str| t.valor_de(v, o);
-    // O se puede pagar todo, o no se hace nada.
+    // Con precio, es un trato: o se paga todo y se da todo, o no se hace nada.
+    let trato = !r.paga.is_empty();
+    if trato && !efectos.is_empty() && vivo.is_none() {
+        return Ok(());
+    }
     let mut pagos = Vec::new();
     for (que, cuanto) in &r.paga {
         let Some(n) = cuanto.calcular(valor, &valor_de, true).filter(|n| *n >= 0) else { return Ok(()) };
@@ -333,30 +358,37 @@ fn reaccionar(host: &mut dyn ServerHost, t: &Todo, r: &Reaccion, valor: &Value, 
         }
         pagos.push((que, n));
     }
-    for (i, (que, n)) in pagos.iter().enumerate() {
-        let quitado = sumar(host, t, que, sitio, -n, false);
-        if quitado != Ok(-n) {
-            for (q, m) in &pagos[..i] {
-                devolver(host, t, q, sitio, *m);
-            }
-            if let Ok(q @ ..0) = quitado {
-                devolver(host, t, que, sitio, -q);
-            }
-            return quitado.map(|_| ());
+    let mut sumas = Vec::new();
+    for (que, cuanto) in &r.suma {
+        match cuanto.calcular(valor, &valor_de, false) {
+            Some(n) if trato && sumar(host, t, que, sitio, n, true)? != n => return Ok(()),
+            Some(n) => sumas.push((que, n)),
+            None if trato => return Ok(()),
+            None => {}
         }
     }
-    // Que uno falle no quita a los demás lo suyo.
+    let mut hechos: Vec<(&String, i64)> = Vec::new();
     let mut fallo = Ok(());
-    for (que, cuanto) in &r.suma {
-        if let Some(n) = cuanto.calcular(valor, &valor_de, false)
-            && let Err(e) = sumar(host, t, que, sitio, n, false)
-        {
+    let cambios = pagos.into_iter().map(|(que, n)| (que, -n)).chain(sumas);
+    for (que, n) in cambios {
+        let hecho = sumar(host, t, que, sitio, n, false);
+        if let Ok(h) = hecho {
+            hechos.push((que, h));
+        }
+        // Lo real no fue como lo ensayado: se deshace el trato entero.
+        if trato && hecho != Ok(n) {
+            for (q, h) in hechos.iter().rev() {
+                devolver(host, t, q, sitio, -h);
+            }
+            return hecho.and_then(|_| Err(format!("{que} no cumplió lo ensayado")));
+        }
+        // Sin precio, que uno falle no quita a los demás lo suyo.
+        if let Err(e) = hecho {
             fallo = Err(e);
         }
     }
-    if let Some(vivo) = sitio.jugador.and_then(|j| host.living(j.entity())) {
-        for e in &r.efectos {
-            let Some(clave) = host.effect_key(&e.id) else { return Err(format!("no existe el efecto {}", e.id)) };
+    if let Some(vivo) = vivo {
+        for (clave, e) in efectos {
             vivo.add_effect(host, &ActiveEffect::new(clave, e.segundos * 20, e.nivel - 1, false, true, true));
         }
     }
@@ -379,11 +411,14 @@ fn convertir(host: &mut dyn ServerHost, t: &Todo, c: &Conversion, de: &Sitio, a:
     let sacado = -sumar(host, t, &c.de, de, -lotes * c.da.0, false)?;
     let metido = if sacado == lotes * c.da.0 { sumar(host, t, &c.a, a, lotes * c.da.1, false) } else { Ok(0) };
     // Si lo real no fue como lo ensayado, lo que no hizo pareja vuelve a su sitio.
-    let hechos = *metido.as_ref().unwrap_or(&0) / c.da.1;
-    let (sobra, falta) = (metido.as_ref().unwrap_or(&0) - hechos * c.da.1, sacado - hechos * c.da.0);
-    if sobra > 0 {
-        devolver(host, t, &c.a, a, -sobra);
+    let dado = *metido.as_ref().unwrap_or(&0);
+    let mut hechos = dado / c.da.1;
+    let sobra = dado % c.da.1;
+    // Un lote a medias que ya no se puede quitar se cobra entero: nunca sale nada gratis.
+    if sobra > 0 && !devolver(host, t, &c.a, a, -sobra) {
+        hechos += 1;
     }
+    let falta = sacado - hechos * c.da.0;
     if falta > 0 {
         devolver(host, t, &c.de, de, falta);
     }
@@ -400,7 +435,7 @@ pub fn pulso(host: &mut dyn ServerHost) {
     let segundo = pulso / 20;
     let Ok(t) = todo(host) else { return };
     let toca = |c: &Cuando| matches!(c, Cuando::CadaSegundos(n) if segundo.is_multiple_of(u64::from(*n)));
-    if !t.reglas.iter().any(|p| matches!(&p.regla, Ok(Regla::Reaccion(r)) if toca(&r.cuando))) {
+    if !t.reglas.iter().any(|p| matches!(p.en_marcha(), Some(Regla::Reaccion(r)) if toca(&r.cuando))) {
         return;
     }
     for jugador in host.players().server_players() {
@@ -467,7 +502,7 @@ pub fn servicio(host: &mut dyn ServerHost, nombre: &str, args: &Value) -> Result
 pub fn resumen(host: &mut dyn ServerHost) -> Vec<String> {
     let Ok(t) = todo(host) else { return Vec::new() };
     let (mal, bien): (Vec<_>, Vec<_>) = t.reglas.iter().partition(|p| p.regla.is_err());
-    let esperan = bien.iter().filter(|p| p.regla.as_ref().is_ok_and(|r| !t.faltan(r).is_empty())).count();
+    let esperan = bien.iter().filter(|p| !p.faltan.is_empty()).count();
     vec![
         format!("Reglas: {} en marcha, {esperan} esperando a su mod, {} mal", bien.len() - esperan, mal.len() + t.fallos.len()),
         "Detalle: /puente mecanicas · /puente reglas".to_owned(),
@@ -511,10 +546,8 @@ fn lineas_de_reglas(host: &mut dyn ServerHost, solo_mias: bool) -> Vec<String> {
         let quien = p.mia.map_or_else(|| p.nombre.clone(), |n| format!("Tuya {n}"));
         match &p.regla {
             Err(e) => format!("Mal: {quien}: {e}"),
-            Ok(r) => match t.faltan(r) {
-                f if f.is_empty() => format!("Sí: {quien}: {}", r.explicar()),
-                f => format!("Espera: {quien}: falta {}", f.join(", ")),
-            },
+            Ok(r) if p.faltan.is_empty() => format!("Sí: {quien}: {}", r.explicar()),
+            Ok(_) => format!("Espera: {quien}: falta {}", p.faltan.join(", ")),
         }
     }));
     if puestas.len() > TOPE {
