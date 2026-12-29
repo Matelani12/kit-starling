@@ -90,3 +90,11 @@ Siguiente: fase 1, según `CONTRATO.md` y `PLAN.md`.
 - El usuario instala los tres .smod 0.2.0 de `entrega/` (abrirlos con la app Starling, quitar los
   0.1.0), Compile y reiniciar, entrar a un mundo: deben salir 17 OK. `/puente` para el informe.
 - Después, fase 2 (`PLAN.md`).
+
+## Revisión de la fase 1 (29-12-2026)
+- Código y capturas revisados. Entregado al usuario; falta su prueba en el teléfono (0.2.0).
+- Por corregir en 0.2.1: el límite de 8 niveles no limita la anchura. Con N mods que se
+  avisan entre todos puede haber unas (N-1)^8 llamadas. Poner también un máximo de llamadas
+  por petición inicial, con prueba.
+- Siguiente: fase 2, paso 1 (Tinkers' 1.1.1 sin cambios con el estaño de `puente_prueba`).
+  El código de Tinkers' lo tiene el usuario (`tconstruct-1.1.1-codigo.tgz`); no está en este repositorio.
