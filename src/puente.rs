@@ -36,7 +36,7 @@ pub fn register(r: &mut dyn Registrar) {
 
 /// Etiquetas o recargas nuevas: se relee en el siguiente tick, cuando el puente ya ha olvidado su copia.
 pub fn reloaded() { if READY.load(Ordering::SeqCst) { STALE.store(true, Ordering::SeqCst); } }
-pub fn stopped() { READY.store(false, Ordering::SeqCst); STALE.store(false, Ordering::SeqCst); foreign::set(vec![]); }
+pub fn stopped() { crate::core::prefer(vec![]); READY.store(false, Ordering::SeqCst); STALE.store(false, Ordering::SeqCst); foreign::set(vec![]); }
 
 struct Game<'a>(&'a dyn mod_api::Host);
 impl Tags for Game<'_> {
@@ -53,6 +53,10 @@ impl foreign::World for Game<'_> {
 pub fn tick(host: &mut dyn ServerHost) {
     if !STALE.swap(false, Ordering::SeqCst) { return; }
     let Some(bridge) = host.registry(PUENTE).and_then(|r| r.by_id("puente:puerta").map(|(_, p)| p.clone())) else { return };
+    // un puente anterior a 0.2.2 no la dice: queda el orden fijo
+    let preferred = bridge(host, "mods", "{}").ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+    let preferred = preferred.iter().flat_map(|v| v["preferencia"].as_array().into_iter().flatten()).filter_map(Value::as_str).map(str::to_owned).collect();
+    crate::core::prefer(preferred);
     let answer = bridge(host, "datos", &json!({"tipo": "puente:material", "version": [1, 0]}).to_string())
         .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()));
     let entries = match answer {
