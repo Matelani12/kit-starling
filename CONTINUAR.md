@@ -51,6 +51,10 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
 ## Mod de un amigo del usuario: Create (29-12-2026)
 - `create-mod-1_1_0.smod` (id `create`, 6.0.11-0.2.0, MIT): enviado por el usuario para probarlo con el
   puente. No se guarda aquí; si hace falta en otra sesión, pedirlo. Resultado: pendiente.
+- Leído en su código: 515 de sus 1.884 archivos de receta están apagados por el propio mod (condición
+  `mod_loaded: create_horizon_left_out`); entre ellos, los de metales de otros mods. Pide `FLUIDS` a los
+  bloques vecinos: sus tuberías deberían ver los tanques de Tinkers' 1.1.3 (sin probar).
+- Graphify: `graphify update <carpeta>`, luego `query`, `affected` y `explain` con `--graph`.
 
 ## Fase 2, decisiones (29-12-2026)
 
