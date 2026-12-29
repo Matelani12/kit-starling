@@ -1,0 +1,322 @@
+From 4b8697ac58a13ec0cfc0f0bfa35b14f1a9c89d4c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 15:23:09 +0000
+Subject: [PATCH] 1.1.3: tanques, fundicion y moldes con la capacidad de
+ liquidos de Sunrise, para las tuberias y bombas de cualquier mod
+
+---
+ Cargo.toml          |  2 +-
+ LEEME.md            |  1 +
+ src/core/fluidos.rs | 57 +++++++++++++++++++++++++++++++++
+ src/core/mod.rs     |  1 +
+ src/fluidos.rs      | 77 +++++++++++++++++++++++++++++++++++++++++++++
+ src/lib.rs          |  2 ++
+ src/smeltery.rs     | 22 +++++++------
+ sunrise-mod.toml    |  2 +-
+ 8 files changed, 153 insertions(+), 11 deletions(-)
+ create mode 100644 src/core/fluidos.rs
+ create mode 100644 src/fluidos.rs
+
+diff --git a/Cargo.toml b/Cargo.toml
+index 24c9f8a4..c9f68209 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "tconstruct"
+-version = "1.1.2"
++version = "1.1.3"
+ edition = "2024"
+ license = "MIT"
+ 
+diff --git a/LEEME.md b/LEEME.md
+index e6be8e92..dea47139 100644
+--- a/LEEME.md
++++ b/LEEME.md
+@@ -31,6 +31,7 @@ Para elegir otro hace falta el mod **Puente** 0.2.2 o posterior. Crea un archivo
+ Puedes poner varios, del que más te gusta al que menos: `["mod_a", "mod_b"]`. Si el primero no tiene esa forma (por ejemplo, no tiene bloque), se usa el siguiente. Escribe `/reload` en el chat para que se aplique. Si borras el archivo y haces `/reload`, vuelve a lo de antes. Con un Puente más antiguo el archivo no cambia nada.
+ 
+ ## Cambios
++- **1.1.3**: las tuberías, bombas y tanques de otros mods ya pueden meter y sacar líquido de los tanques, la fundición (por el desagüe o el conducto) y los moldes de Tinkers' (a los moldes y canales solo se les puede meter). La poción y la nieve en polvo quedan registradas como líquidos, con lo que lleve la poción.
+ - **1.1.2**: convive en Linux con otros mods (sin `serde` con `derive`); conexión con el mod Puente para metales nuevos; el mismo metal de dos mods sale igual en cualquier orden y se puede elegir; arreglado que no se podía fabricar el melter ni el tanque con el cristal normal de Minecraft, y que el calentador no se abría para ponerle combustible.
+ 
+ ## Teclas
+diff --git a/src/core/fluidos.rs b/src/core/fluidos.rs
+new file mode 100644
+index 00000000..77c1c4e1
+--- /dev/null
++++ b/src/core/fluidos.rs
+@@ -0,0 +1,57 @@
++//! El depósito visto como los índices de la capacidad de líquidos: cuentas sin juego.
++//! Un índice por líquido guardado; la fundición, mientras tenga sitio, uno vacío más para otro líquido.
++use super::smeltery::{Fluid, Tank};
++
++pub fn slots(t: &Tank) -> usize { if t.single { 1 } else { t.fluids.len() + usize::from(t.space() > 0) } }
++/// Lo que se ve en el índice; la vista de un conducto guarda su filtro con cantidad 0, que es vacío.
++pub fn held(t: &Tank, i: usize) -> Option<&Fluid> { t.fluids.get(i).filter(|f| f.amount > 0) }
++/// Cuánto puede llegar a tener el índice de ese líquido (o de cualquiera); 0 si no lo admite.
++pub fn capacity(t: &Tank, i: usize, f: Option<&Fluid>) -> i64 {
++    if i >= slots(t) { return 0; }
++    let there = t.fluids.get(i);
++    if let (Some(x), Some(f)) = (there, f) && !x.same(f) { return 0; }
++    // el índice vacío es para líquidos nuevos: el que ya está va a su índice
++    if there.is_none() && f.is_some_and(|f| t.fluids.iter().any(|x| x.same(f))) { return 0; }
++    there.map_or(0, |x| x.amount) + t.space()
++}
++/// Cuánto sale del índice pidiendo ese líquido.
++pub fn takes(t: &Tank, i: usize, f: &Fluid, max: i64) -> i64 { held(t, i).filter(|x| x.same(f)).map_or(0, |x| x.amount.min(max).max(0)) }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    fn f(id: &str, n: i64) -> Fluid { Fluid::new(id, n) }
++    fn many(l: &[Fluid], capacity: i64) -> Tank { Tank { fluids: l.to_vec(), capacity, single: false } }
++
++    #[test]
++    fn single_tank_has_one_index() {
++        let empty = Tank::one(4000, None);
++        assert_eq!((slots(&empty), held(&empty, 0), capacity(&empty, 0, None), capacity(&empty, 0, Some(&f("a", 1)))), (1, None, 4000, 4000));
++        let full = Tank::one(4000, Some(f("a", 4000)));
++        assert_eq!((slots(&full), capacity(&full, 0, Some(&f("a", 1))), capacity(&full, 0, Some(&f("b", 1))), capacity(&full, 1, None)), (1, 4000, 0, 0));
++    }
++    #[test]
++    fn smeltery_adds_an_empty_index_while_there_is_room() {
++        let t = many(&[f("a", 100), f("b", 200)], 1000);
++        assert_eq!(slots(&t), 3);
++        assert_eq!([0, 1, 2].map(|i| capacity(&t, i, Some(&f("a", 1)))), [800, 0, 0]);
++        assert_eq!([0, 1, 2].map(|i| capacity(&t, i, Some(&f("c", 1)))), [0, 0, 700]);
++        assert_eq!(held(&t, 2), None);
++        let full = many(&[f("a", 100), f("b", 900)], 1000);
++        assert_eq!((slots(&full), capacity(&full, 2, Some(&f("c", 1)))), (2, 0));
++        assert_eq!(slots(&many(&[], 0)), 0);
++    }
++    #[test]
++    fn takes_only_the_asked_fluid_at_any_height() {
++        let t = many(&[f("a", 100), f("b", 200)], 1000);
++        assert_eq!((takes(&t, 1, &f("b", 1), 50), takes(&t, 1, &f("b", 1), 900), takes(&t, 0, &f("b", 1), 50), takes(&t, 2, &f("b", 1), 50)), (50, 200, 0, 0));
++        let potion = Fluid { potion: Some("x".into()), ..f("p", 250) };
++        let p = Tank::one(4000, Some(potion.clone()));
++        assert_eq!((takes(&p, 0, &f("p", 1), 10), takes(&p, 0, &potion, 10), capacity(&p, 0, Some(&f("p", 1)))), (0, 10, 0));
++    }
++    #[test]
++    fn duct_filter_with_nothing_is_empty_but_still_filters() {
++        let t = Tank { fluids: vec![f("a", 0)], capacity: 500, single: true };
++        assert_eq!((held(&t, 0), capacity(&t, 0, Some(&f("a", 1))), capacity(&t, 0, Some(&f("b", 1)))), (None, 500, 0));
++    }
++}
+diff --git a/src/core/mod.rs b/src/core/mod.rs
+index 7752ef1f..325502ff 100644
+--- a/src/core/mod.rs
++++ b/src/core/mod.rs
+@@ -1,6 +1,7 @@
+ //! Núcleo de Tinkers' Construct sin tocar el juego: datos, fórmulas y cálculo de herramientas.
+ //! Interpreta los mismos JSON del mod original (src/gen, los escribe bin/conv.py).
+ pub mod data;
++pub mod fluidos;
+ pub mod foreign;
+ pub mod formula;
+ pub mod recipes;
+diff --git a/src/fluidos.rs b/src/fluidos.rs
+new file mode 100644
+index 00000000..872b78fe
+--- /dev/null
++++ b/src/fluidos.rs
+@@ -0,0 +1,77 @@
++//! La capacidad de líquidos de Sunrise (`FLUIDS`): tuberías, bombas y tanques de cualquier mod.
++//! Solo traduce a `smeltery::{hold, fill, drain}`. No hay copia del depósito aquí: se escribe en el
++//! bloque dentro de la transacción de quien llama, y el juego deshace esa escritura si la aborta
++//! (también a través de dos desagües de una misma fundición: el bloque que cambia es el controlador).
++use crate::core::{fluidos as ix, smeltery::Fluid};
++use crate::smeltery::{self, Hold, Kind, KINDS, SIDES};
++use crate::nbt::{self, Get};
++use mod_api::{BlockSide, Components, FluidResource, FluidStack, Host, Overanswered, Registrar, ResourceHandler, ServerHost, TransactionContext, TransactionError, FLUIDS};
++
++/// El líquido como lo conocen los demás mods; `None` si el juego no tiene ese líquido.
++fn resource_of(host: &dyn Host, f: &Fluid) -> Option<FluidResource> {
++    let mut s = FluidStack::new(host.fluid_key(&f.id)?, 1);
++    if let Some(p) = &f.potion { s.components = Some(Box::new(Components::from(nbt::comp([("minecraft:potion_contents", nbt::map([("potion", nbt::s(p))]))])))); }
++    Some(FluidResource::of(&s))
++}
++/// El camino de vuelta; `None` si trae componentes que aquí se perderían: se rechaza entero.
++fn fluid_of(host: &dyn Host, r: &FluidResource) -> Option<Fluid> {
++    let s = r.to_stack(1);
++    let potion = s.components.as_deref().and_then(|c| c.as_nbt().at("minecraft:potion_contents")).and_then(|p| nbt::text(p).or_else(|| p.str("potion")));
++    let f = Fluid { id: s.key()?.id(host)?.to_owned(), amount: 1, potion };
++    (resource_of(host, &f)? == *r).then_some(f)
++}
++
++/// Un depósito alcanzado por una cara. Se mira de nuevo en cada llamada.
++struct Door(BlockSide);
++impl Door {
++    fn side(&self) -> usize { self.0.side.and_then(|d| SIDES.iter().position(|s| s.0 == d)).unwrap_or(0) }
++    fn hold(&self, host: &dyn Host) -> Option<Hold> { smeltery::hold(host, self.0.level, self.0.pos, self.side()) }
++    fn held(&self, host: &dyn Host, index: usize) -> Option<(FluidResource, i64)> {
++        let h = self.hold(host)?;
++        let f = ix::held(&h.tank, index)?;
++        Some((resource_of(host, f)?, f.amount))
++    }
++}
++/// Un molde vacío: lo que cabe lo dice la receta, no el depósito.
++fn empty_cast(h: &Hold) -> Option<(bool, bool)> { match h.kind { Kind::Cast { table, need } if h.tank.fluids.is_empty() => Some((table, need)), _ => None } }
++fn amount(n: i64) -> u32 { n.clamp(0, i64::from(u32::MAX)) as u32 }
++
++impl ResourceHandler<FluidResource> for Door {
++    fn size(&self, host: &mut dyn ServerHost) -> usize { self.hold(host).map_or(0, |h| ix::slots(&h.tank)) }
++    fn resource(&self, host: &mut dyn ServerHost, index: usize) -> Option<FluidResource> { self.held(host, index).map(|x| x.0) }
++    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u32 { self.held(host, index).map_or(0, |x| amount(x.1)) }
++    fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: Option<&FluidResource>) -> u32 {
++        let Some(h) = self.hold(host) else { return 0 };
++        let f = match resource { Some(r) => { let Some(f) = fluid_of(host, r) else { return 0 }; Some(f) } None => None };
++        if let Some((table, need)) = empty_cast(&h) {
++            if index != 0 { return 0; }
++            return f.map_or(u32::MAX, |f| smeltery::begin(host, &h, table, need, &f).map_or(0, |(c, ..)| amount(c.amount)));
++        }
++        amount(ix::capacity(&h.tank, index, f.as_ref()))
++    }
++    fn insert_at(&self, host: &mut dyn ServerHost, tx: &TransactionContext, index: usize, resource: &FluidResource, max: u32) -> Result<u32, TransactionError<Overanswered>> {
++        if !host.transaction_matches(Some(tx)) { return Err(TransactionError::InvalidContext); }
++        let (Some(h), Some(f)) = (self.hold(host), fluid_of(host, resource)) else { return Ok(0) };
++        let open = if empty_cast(&h).is_some() { index == 0 } else { ix::capacity(&h.tank, index, Some(&f)) > 0 };
++        if !open || max == 0 { return Ok(0); }
++        Ok(amount(smeltery::fill(host, self.0.level, self.0.pos, self.side(), &f.with(i64::from(max)), true)).min(max))
++    }
++    fn extract_at(&self, host: &mut dyn ServerHost, tx: &TransactionContext, index: usize, resource: &FluidResource, max: u32) -> Result<u32, TransactionError<Overanswered>> {
++        if !host.transaction_matches(Some(tx)) { return Err(TransactionError::InvalidContext); }
++        let (Some(h), Some(f)) = (self.hold(host), fluid_of(host, resource)) else { return Ok(0) };
++        // moldes y canales solo reciben, como en `peek`; del resto sale el líquido pedido aunque no esté abajo
++        if matches!(h.kind, Kind::Cast { .. } | Kind::Channel) { return Ok(0); }
++        let n = ix::takes(&h.tank, index, &f, i64::from(max));
++        if n == 0 { return Ok(0); }
++        Ok(amount(smeltery::drain(host, self.0.level, self.0.pos, self.side(), &f.with(n))).min(max))
++    }
++}
++
++pub fn register(r: &mut dyn Registrar) {
++    // sin bloque en el mundo el paquete no los registra solo, y sin registrar ningún otro mod los ve
++    for id in ["potion", "powdered_snow"] { r.declare_fluid(id); }
++    for (id, _) in KINDS.iter().filter(|k| k.1.stores()) {
++        let block = r.block_key(&format!("tconstruct:{id}"));
++        r.block_capability(&FLUIDS, &block, |_, at, _, _, offer| offer.offer(|| Box::new(Door(at))));
++    }
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index 5e445461..a7dac568 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -4,6 +4,7 @@ mod books;
+ mod crafting;
+ mod crystals;
+ mod effects;
++mod fluidos;
+ mod gadgets;
+ mod hud;
+ mod inventory;
+@@ -80,6 +81,7 @@ impl Hooks for Mod {
+         crystals::register(r);
+         jei::register(r);
+         puente::register(r);
++        fluidos::register(r);
+     }
+     fn screen_render_post(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenRenderPostEvent<'_>) { books::draw(host, event.draw, event.screen); }
+     fn screen_mouse_button_pressed_pre(&self, _host: &mut dyn ClientHost, event: &mut mod_api::ScreenMouseButtonPressedPreEvent<'_>) -> Flow { if books::click(event.screen, event.button) { Flow::Cancel } else { Flow::Continue } }
+diff --git a/src/smeltery.rs b/src/smeltery.rs
+index b3638c43..dd3b87c3 100644
+--- a/src/smeltery.rs
++++ b/src/smeltery.rs
+@@ -38,6 +38,8 @@ pub const KINDS: &[(&str, Kind)] = &[
+ ];
+ pub fn kind_of(id: &str) -> Option<Kind> { let id = id.strip_prefix("tconstruct:")?; KINDS.iter().find(|k| k.0 == id).map(|k| k.1) }
+ impl Kind {
++    /// ¿Guarda líquido al que se llega desde fuera? Grifos, calentador, vertedor y controladores no.
++    pub fn stores(self) -> bool { !matches!(self, Kind::Faucet | Kind::Heater | Kind::Chute | Kind::Smeltery | Kind::Foundry) }
+     /// Lo que cabe; en moldes y controladores depende de lo guardado (`cap`).
+     pub fn capacity(self, c: &Compound) -> i64 {
+         match self { Kind::Melter => 24 * sm::INGOT, Kind::Alloyer => 48 * sm::INGOT, Kind::Tank(n) => n, Kind::CastingTank => 4000, Kind::Channel => 40, Kind::Faucet => 90, _ => c.int("cap") }
+@@ -118,13 +120,15 @@ pub fn hold(host: &dyn Host, level: LevelRef, p: Pos, side: usize) -> Option<Hol
+     let tank = tank_of(kind, &data);
+     Some(Hold { at, kind, data, tank })
+ }
+-pub fn holds(host: &dyn Host, level: LevelRef, p: Pos) -> bool { machine(host, level, p).is_some_and(|(_, k)| !matches!(k, Kind::Faucet | Kind::Heater | Kind::Chute | Kind::Smeltery | Kind::Foundry)) }
+-fn save(host: &mut dyn ServerHost, h: &Hold, more: &[(&str, Tag)]) {
++pub fn holds(host: &dyn Host, level: LevelRef, p: Pos) -> bool { machine(host, level, p).is_some_and(|(_, k)| k.stores()) }
++fn save(host: &mut dyn ServerHost, h: &Hold, more: &[(&str, Tag)]) -> bool {
+     // se guarda sobre el depósito entero: `tank` puede ser la vista filtrada de un conducto
+     let mut c = h.data.clone();
+     for (k, v) in more { c.insert((*k).into(), v.clone()); }
+-    if let Err(e) = h.at.replace_data_quiet(host, c) { log::error!("depósito: {e:?}"); }
++    // si no se guardó no se ha movido nada: quien llama no debe dar el líquido por metido ni sacado
++    let done = h.at.replace_data_quiet(host, c).inspect_err(|e| log::error!("depósito: {e:?}")).unwrap_or(false);
+     let _ = h.at.sync(host);
++    done
+ }
+ /// Mete líquido por una cara; con `real` falso solo dice cuánto entraría.
+ pub fn fill(host: &mut dyn ServerHost, level: LevelRef, p: Pos, side: usize, f: &Fluid, real: bool) -> i64 {
+@@ -139,7 +143,7 @@ pub fn fill(host: &mut dyn ServerHost, level: LevelRef, p: Pos, side: usize, f:
+             }
+             let shown = made(host, &cast.made, input.as_ref(), f).and_then(|s| s.to_nbt(host)).unwrap_or_default();
+             let Some(data) = h.at.data(host) else { return 0 };
+-            save(host, &Hold { data, ..h }, &[(TANK, stack::fluids_tag(&[f.with(n)])), ("cap", Tag::Int(cast.amount as i32)), ("cool", Tag::Int(cast.time as i32)), ("timer", Tag::Int(0)), ("out", Tag::Compound(shown))]);
++            if !save(host, &Hold { data, ..h }, &[(TANK, stack::fluids_tag(&[f.with(n)])), ("cap", Tag::Int(cast.amount as i32)), ("cool", Tag::Int(cast.time as i32)), ("timer", Tag::Int(0)), ("out", Tag::Compound(shown))]) { return 0; }
+         }
+         return n;
+     }
+@@ -148,7 +152,7 @@ pub fn fill(host: &mut dyn ServerHost, level: LevelRef, p: Pos, side: usize, f:
+     let n = whole.fill(&f.with(f.amount.min(h.tank.fits(f))));
+     if real && n > 0 {
+         let lock = h.data.int("lock") as i32 + if h.kind == Kind::Channel { n as i32 } else { 0 };
+-        save(host, &h, &[(TANK, stack::fluids_tag(&whole.fluids)), ("lock", Tag::Int(lock))]);
++        if !save(host, &h, &[(TANK, stack::fluids_tag(&whole.fluids)), ("lock", Tag::Int(lock))]) { return 0; }
+     }
+     n
+ }
+@@ -162,7 +166,7 @@ pub fn drain(host: &mut dyn ServerHost, level: LevelRef, p: Pos, side: usize, f:
+     let Some(h) = hold(host, level, p, side) else { return 0 };
+     let mut whole = tank_of(h.kind, &h.data);
+     let n = whole.drain(f);
+-    if n > 0 { save(host, &h, &[(TANK, stack::fluids_tag(&whole.fluids))]); }
++    if n > 0 && !save(host, &h, &[(TANK, stack::fluids_tag(&whole.fluids))]) { return 0; }
+     n
+ }
+ 
+@@ -224,7 +228,7 @@ fn by_hand(host: &mut dyn ServerHost, c: &BlockClick<'_>, side: usize) -> Option
+     let mut whole = tank_of(h.kind, &h.data);
+     for f in &view.fluids { let was = h.tank.fluids.iter().find(|x| x.same(f)).map_or(0, |x| x.amount); if f.amount > was { whole.fill(&f.with(f.amount - was)); } }
+     for f in &h.tank.fluids { let now = view.fluids.iter().find(|x| x.same(f)).map_or(0, |x| x.amount); if now < f.amount { whole.drain(&f.with(f.amount - now)); } }
+-    save(host, &h, &[(TANK, stack::fluids_tag(&whole.fluids))]);
++    if !save(host, &h, &[(TANK, stack::fluids_tag(&whole.fluids))]) { return Some(false); }
+     sound(host, level, c.pos, snd, 1.0, 1.0);
+     swap_held(host, p, c, held, Some(left));
+     Some(true)
+@@ -598,7 +602,7 @@ fn made(host: &dyn Host, m: &Made, mold: Option<&ItemStack>, f: &Fluid) -> Optio
+     }
+ }
+ /// La receta que empieza con ese líquido; si el molde estaba en la salida, pasa a la entrada.
+-fn begin(host: &dyn Host, h: &Hold, table: bool, need: bool, f: &Fluid) -> Option<(Cast, Option<ItemStack>, bool)> {
++pub fn begin(host: &dyn Host, h: &Hold, table: bool, need: bool, f: &Fluid) -> Option<(Cast, Option<ItemStack>, bool)> {
+     let slot = |i| h.at.item_slot(host, i).ok().flatten();
+     let (a, b) = (slot(0), slot(1));
+     let moved = a.is_none() && b.is_some();
+@@ -1033,7 +1037,7 @@ impl MenuPart for Screen {
+             }
+         }
+         let t = stack::fluids_tag(&tank.fluids);
+-        match hold_fuel { Some(h) => save(host, &h, &[(TANK, t)]), None => { keep(&mut event.subject, vec![(TANK, t)]); let _ = n.me.sync(event.subject.host()); } }
++        match hold_fuel { Some(h) => { save(host, &h, &[(TANK, t)]); } None => { keep(&mut event.subject, vec![(TANK, t)]); let _ = n.me.sync(event.subject.host()); } }
+     }
+ }
+ /// La fundidora enseña también el hueco del calentador de debajo.
+diff --git a/sunrise-mod.toml b/sunrise-mod.toml
+index e41a637f..464308d8 100644
+--- a/sunrise-mod.toml
++++ b/sunrise-mod.toml
+@@ -1,6 +1,6 @@
+ id = "tconstruct"
+ name = "Tinkers' Construct"
+-version = "1.1.2"
++version = "1.1.3"
+ description = "Modular tools, the smeltery and slime islands: a Rust port of SlimeKnights' Tinkers' Construct."
+ authors = ["SlimeKnights", "mDiyo", "boni", "KnightMiner", "jadedcat"]
+ license = "MIT"
+-- 
+2.43.0
+

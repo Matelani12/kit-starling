@@ -78,6 +78,14 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
 - Límites: los metales desconocidos salen todos iguales; menas y brutos desconocidos, sin aspectos; en
   multijugador el cliente no vería los nuevos (deducido, sin probar).
 
+## Líquidos: Tinkers' 1.1.3 (Linux, 29-12-2026)
+- `parches/tconstruct-1.1.3-liquidos.patch`: se aplica con `git am` sobre la rama `tconstruct` (ecf81f9b),
+  que sigue en la 1.1.2.
+- Sus tanques, fundición y moldes ofrecen `FLUIDS`. Create y Enderstorage meten y sacan metal o lava con
+  cantidades exactas; rangedpumps llena un tanque de agua (copia de laboratorio con una receta corregida).
+- Mod de prueba: `pruebas/fluidos/prueba_tubo`. Android: OK, ACEPTADO, 0 símbolos faltan.
+- Antes de entregarlo: repetir grifos, canales, aleador y fundición de ladrillo abrasado (en marcha).
+
 ## Fase 2, decisiones (29-12-2026)
 
 - Tinkers' 1.1.1 ya funde y moldea metales ajenos por etiqueta `c:` (visto en el juego, en Linux).

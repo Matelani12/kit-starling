@@ -1,0 +1,13 @@
+[package]
+name = "mod-prueba_tubo"
+version = "1.0.0"
+edition = "2024"
+license = "CC0-1.0"
+
+[dependencies]
+sunrise-mod-api = { path = ".sunrise/sdk/api/crates/sunrise-mod-api" }
+serde_json = "1"
+log = "0.4"
+
+[lib]
+crate-type = ["dylib"]
