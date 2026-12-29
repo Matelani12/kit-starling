@@ -34,7 +34,9 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
 ## Falta del usuario
 
 - `.smod` de JEI (`jei_starling-26.3.4`) y de mods de otros autores: no se guardan aquí.
-- Fase 3: código de Thaumcraft (`thaumcraft-codigo-0.111.0.tgz` o posterior).
+- Fase 3: envió `thaumcraft-0.110.0_3.smod`, que ya lleva todo el código. En marcha (29-12-2026): los
+  objetos sin aspectos los reciben de `puente:receta` y `puente:familia`; la lista hecha a mano manda.
+  Se entrega como parche por si tiene una versión más nueva. No guardar ese código aquí sin preguntar.
 - Probar en el teléfono los `.smod` de cada fase.
 
 ## Confirmado en el teléfono del usuario
