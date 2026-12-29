@@ -1442,8 +1442,28 @@ impl Calculo<'_> {
     }
 }
 
+/// Un extra (experiencia, restos) que dan todos los miembros. Si solo cambia cuánto, el que menos da.
+fn extra_comun(extra: &Value, miembros: &[Miembro]) -> Option<Value> {
+    if miembros.iter().all(|m| m.fijas.contains(extra)) {
+        return Some(extra.clone());
+    }
+    let sin_cantidad = |v: &Value| {
+        let mut o = v.as_object()?.clone();
+        let n = o.remove("count").map_or(Some(1), |n| n.as_u64())?;
+        Some((o, n))
+    };
+    let (cual, _) = sin_cantidad(extra)?;
+    let suyos = miembros.iter().map(|m| {
+        let mut iguales = m.fijas.iter().filter_map(|f| Some((sin_cantidad(f).filter(|(o, _)| *o == cual)?.1, f)));
+        // Con dos iguales no se sabe cuál es cuál.
+        iguales.next().filter(|_| iguales.next().is_none())
+    });
+    let suyos: Vec<(u64, &Value)> = suyos.collect::<Option<_>>()?;
+    suyos.into_iter().min_by_key(|(n, _)| *n).filter(|(n, _)| *n > 0).map(|(_, f)| f.clone())
+}
+
 /// La receta del primer miembro con otra entrada y otras salidas. Las salidas fijas solo
-/// se copian si las tienen todos igual.
+/// se copian si las tienen todos, y nunca más de lo que da el que menos.
 fn copiar(primero: &Miembro, miembros: &[Miembro], entrada: &str, salidas: &BTreeMap<&Patron, String>) -> Value {
     fn poner(v: &mut Value, nueva: &str) {
         match v {
@@ -1479,7 +1499,7 @@ fn copiar(primero: &Miembro, miembros: &[Miembro], entrada: &str, salidas: &BTre
             _ => json!(item),
         });
     }
-    lista.extend(primero.fijas.iter().filter(|f| miembros.iter().all(|m| m.fijas.contains(f))).cloned());
+    lista.extend(primero.fijas.iter().filter_map(|f| extra_comun(f, miembros)));
     receta[campo] = if primero.cruda[campo].is_array() { Value::Array(lista) } else { lista.swap_remove(0) };
     // La experiencia no es material: la menor de la familia.
     if let Some(menor) = miembros.iter().filter_map(|m| m.otros.get("experience")?.as_f64()).min_by(f64::total_cmp) {

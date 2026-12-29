@@ -356,3 +356,19 @@ de objeto tiene su página. Código: `jei/conexiones.rs`, `jei/textos.rs`, `form
 - 45/45 de unidad, ANDROID OK, ACEPTADO, 0 símbolos faltan. Sin probar: dos jugadores a la vez; servidor de alquiler.
 - Guiones: `herramientas/servidor/` (`serv.sh` arranca; `entra.sh` mete un jugador). Traen lista blanca apagada y
   solo escuchan en 127.0.0.1.
+
+## Create 1.1.0 (del amigo) con el puente 0.8.2, en servidor dedicado (Linux, 29-12-2026)
+Con Tinkers', Thaumcraft, veta y los dos mods de aleaciones (todos recompilados con `herramientas/reales/union.py` y
+`build --update-lock`; Create, además, con `..` en `glue/states.rs:543` y el `sunrise =` de la 0.9.3).
+- 8 recetas calculadas, todas correctas, sin repetirse con `/reload`: estaño triturar, lavar, horno y alto horno; placas de
+  taumio y vacío en la prensa; y las 2 de los mods de aleaciones. Placa de estaño, no: saldría más barata.
+- Ruedas de verdad (`herramientas/servidor/ruedas.sh`): 1 estaño en bruto → 1 triturado, como el zinc y el hierro del juego.
+- La mezcladora de Create no recibe el bronce: solo tiene una aleación (latón) y hacen falta tres iguales para fiarse.
+- Sin probar: en el teléfono.
+
+## Puente 0.8.3: los extras de las recetas calculadas (29-12-2026)
+Al triturar estaño no salía la pepita de experiencia de Create: el oro da 2 y los demás 1, y al no coincidir se quitaba.
+Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`extra_comun`).
+- Ruedas en servidor, 8 piezas de cada: estaño 8 trituradas y 8 pepitas; zinc 8 y 7; hierro 8 y 4 (azar del 75 %).
+- 46/46 de unidad (se cambió a propósito la que fijaba el descarte); mismas 8 recetas con Create; mods reales 17 OK, 0 FALLO.
+  ANDROID OK, ACEPTADO, 0 símbolos faltan. Falta el teléfono.

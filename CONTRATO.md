@@ -209,7 +209,7 @@ para otro material cuando:
 - cada salida que depende del material es un objeto ya registrado por el mismo mod, o el
   representante de la etiqueta `c:` (preferencia del usuario, `minecraft`, orden de id);
 - todos los ejemplos coinciden en cantidades, azar y demás campos (la experiencia: la menor).
-  Las salidas extra que no coinciden (desperdicios, experiencia) no se copian;
+  Un extra (desperdicios, experiencia) se copia si lo dan todos; si solo cambia cuánto, el que menos (0.8.3);
 - ninguna receta de mesa u horno deja sacar de más, ni lo que saldría ya cuesta más material.
 
 Nunca inventa objetos. Ids `puente:calculada/<tipo>/<entrada>` (varias entradas, unidas con `__`).

@@ -264,11 +264,31 @@ fn familia_calcula_ida_y_vuelta() {
     assert_eq!(hechas.len(), 2);
     let ida = hechas.iter().find(|c| c.receta["type"] == "maq:triturar").unwrap();
     assert_eq!(ida.receta["ingredients"], json!(["#c:raw_materials/n"]));
-    // El resto no coincide entre los tres: no se copia.
-    assert_eq!(ida.receta["results"], json!([{"id": "maq:molido_n", "count": 1}]));
+    // El resto es el mismo en los tres, pero uno da 2: se copia el menor.
+    assert_eq!(ida.receta["results"], json!([{"id": "maq:molido_n", "count": 1}, {"id": "maq:resto", "count": 1, "chance": 0.5}]));
     let vuelta = hechas.iter().find(|c| c.receta["type"] == "minecraft:smelting").unwrap();
     assert_eq!(vuelta.receta["ingredient"], "maq:molido_n");
     assert_eq!(vuelta.receta["result"], json!({"id": "o:n_ingot"}));
+}
+
+#[test]
+fn extras_que_no_son_de_todos() {
+    let ida = |cambio: &dyn Fn(&mut Value)| {
+        let mut r = familia();
+        cambio(&mut r[4]["results"]); // el triturado de «c»
+        let (hechas, _) = calcular_de(&r, OBJETOS);
+        hechas.iter().find(|c| c.receta["type"] == "maq:triturar").unwrap().receta["results"].clone()
+    };
+    let solo = json!([{"id": "maq:molido_n", "count": 1}]);
+    assert_eq!(ida(&|r| r[1]["chance"] = json!(0.25)), solo); // otro azar
+    assert_eq!(ida(&|r| r[1]["id"] = json!("maq:otro")), solo); // otra cosa
+    assert_eq!(ida(&|r| { r.as_array_mut().unwrap().pop(); }), solo); // uno no lo da
+    assert_eq!(ida(&|r| r[1]["count"] = json!("dos")), solo); // no se entiende
+    let doble = |r: &mut Value| { let x = r[1].clone(); r.as_array_mut().unwrap().push(x); };
+    assert_eq!(ida(&doble), solo); // dos veces: no se sabe cuál
+    // Sin «count» es uno, igual que los demás.
+    let uno = ida(&|r| { r[1].as_object_mut().unwrap().remove("count"); });
+    assert_eq!(uno, json!([{"id": "maq:molido_n", "count": 1}, {"id": "maq:resto", "count": 1, "chance": 0.5}]));
 }
 
 #[test]
