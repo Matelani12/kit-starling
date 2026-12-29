@@ -73,3 +73,16 @@ el preferido sale de la lista de preferencia o, en empate, del nombre.
 
       {"mods": ["id"], "tipos": ["id:nombre"], "preferencia": ["id"],
        "entradas": [{"tipo": "puente:material", "id": "tin", "origen": "puente"}]}
+
+## Metal que nadie conocía (fase 2)
+
+El mod dueño del metal declara también su fluido y lo dice en `puente:material`:
+
+    {"items": ["m:lingote"],
+     "formas": {"nugget": "m:pepita", "ingot": "m:lingote", "storage_block": "m:bloque",
+                "raw_material": "m:bruto", "ore": "m:mena"},
+     "fundido": {"fluido": "m:lunarium_fundido", "temperatura": 700}}
+
+`formas` y `fundido` son opcionales, y sobran las formas que no existan. Las
+cantidades no se anuncian: las pone quien funde, para que nadie gane material.
+Un metal sin `fundido` y sin fluido conocido no se funde; no es un error.

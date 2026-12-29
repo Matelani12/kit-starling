@@ -40,3 +40,12 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
 
 - Fase 0 (0.1.0): 3 OK. Fase 1 (0.2.0): 17 OK, 0 FALLO, 29-12-2026. Capturas `pruebas/telefono-*`.
 - También se contiene allí el `panic` de otro mod, que era una duda abierta.
+
+## Fase 2, decisiones (29-12-2026)
+
+- Tinkers' 1.1.1 ya funde y moldea metales ajenos por etiqueta `c:` (visto en el juego, en Linux).
+- Tinkers' 1.1.2: quitar `serde` con `derive` (en Linux impide cargar otros mods a la vez),
+  elegir siempre el mismo objeto cuando dos mods tienen el mismo metal, y conectarse al
+  puente para la preferencia y los metales anunciados. Sin el puente debe funcionar igual.
+- Un metal desconocido trae su propio fluido (ver el final de `CONTRATO.md`).
+- El código de Tinkers' 1.1.2 se guarda aquí, en `entrega/`, como `.tgz`.
