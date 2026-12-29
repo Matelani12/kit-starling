@@ -1,0 +1,1 @@
+{"parent":"minecraft:recipes/root","rewards":{"recipes":["tconstruct:common/copper_platform"]},"criteria":{"has_bars":{"trigger":"minecraft:inventory_changed","conditions":{"items":[{"items":"#c:ingots/copper"}]}},"has_the_recipe":{"trigger":"minecraft:recipe_unlocked","conditions":{"recipes":"tconstruct:common/copper_platform"}}},"requirements":[["has_bars","has_the_recipe"]]}

@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","group":"tconstruct:rose_gold_block","pattern":["###","#*#","###"],"show_notification":true,"key":{"#":"#c:ingots/rose_gold","*":"tconstruct:rose_gold_ingot"},"result":{"id":"tconstruct:rose_gold_block"}}

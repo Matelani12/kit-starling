@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","group":"tconstruct:manyullyn_ingot","pattern":["###","#*#","###"],"show_notification":true,"key":{"#":"#c:nuggets/manyullyn","*":"tconstruct:manyullyn_nugget"},"result":{"id":"tconstruct:manyullyn_ingot"}}

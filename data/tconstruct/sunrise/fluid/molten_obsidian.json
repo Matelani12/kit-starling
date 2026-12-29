@@ -1,0 +1,1 @@
+{"temperature":1300,"density":2000,"viscosity":10000,"light_level":3,"sprite":"tconstruct:fluid/molten/stone/obsidian/still","world":{"tick_delay":30,"block":"tconstruct:molten_obsidian_fluid","drop_off":2}}

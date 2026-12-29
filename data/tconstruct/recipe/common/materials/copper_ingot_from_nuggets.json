@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","group":"tconstruct:copper_ingot","pattern":["###","#*#","###"],"show_notification":true,"key":{"#":"#c:nuggets/copper","*":"tconstruct:copper_nugget"},"result":{"id":"minecraft:copper_ingot"}}

@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"redstone","pattern":["B#B","#B#","B#B"],"show_notification":true,"key":{"#":"tconstruct:seared_brick","B":"#c:glass"},"result":{"id":"tconstruct:seared_ingot_gauge"}}

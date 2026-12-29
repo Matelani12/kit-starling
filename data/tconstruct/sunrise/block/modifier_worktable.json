@@ -1,0 +1,1 @@
+{"template":"minecraft:stone","properties":{"occludes":false},"state_properties":{"waterlogged":{"type":"boolean"},"facing":{"type":"enum","values":["north","south","west","east"]}},"default_state":{"waterlogged":"false","facing":"north"}}

@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"building","pattern":["III","IXI","###"],"show_notification":true,"key":{"#":"minecraft:smooth_basalt","I":"minecraft:iron_ingot","X":"minecraft:furnace"},"result":{"id":"minecraft:blast_furnace"}}

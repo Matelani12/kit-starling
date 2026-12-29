@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","group":"tconstruct:cobalt_block","pattern":["###","#*#","###"],"show_notification":true,"key":{"#":"#c:ingots/cobalt","*":"tconstruct:cobalt_ingot"},"result":{"id":"tconstruct:cobalt_block"}}

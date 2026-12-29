@@ -1,0 +1,1 @@
+{"temperature":1800,"density":2000,"viscosity":10000,"light_level":15,"sprite":"tconstruct:fluid/slime/fiery/still","world":{"tick_delay":30,"block":"tconstruct:fiery_liquid_fluid","drop_off":2}}

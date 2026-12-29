@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","group":"tconstruct:hepatizon_ingot","pattern":["###","#*#","###"],"show_notification":true,"key":{"#":"#c:nuggets/hepatizon","*":"tconstruct:hepatizon_nugget"},"result":{"id":"tconstruct:hepatizon_ingot"}}

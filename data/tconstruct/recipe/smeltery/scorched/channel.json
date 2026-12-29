@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"redstone","pattern":["# #","###"],"show_notification":true,"key":{"#":"tconstruct:scorched_brick"},"result":{"id":"tconstruct:scorched_channel","count":5}}

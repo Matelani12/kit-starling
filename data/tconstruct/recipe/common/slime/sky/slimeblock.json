@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"redstone","group":"slime_blocks","pattern":["###","###","###"],"show_notification":true,"key":{"#":"#c:slimeball/sky"},"result":{"id":"tconstruct:sky_slime"}}

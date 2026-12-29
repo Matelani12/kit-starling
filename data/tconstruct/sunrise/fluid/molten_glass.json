@@ -1,0 +1,1 @@
+{"temperature":1050,"density":2000,"viscosity":10000,"light_level":1,"sprite":"tconstruct:fluid/molten/glass/still","world":{"tick_delay":30,"block":"tconstruct:molten_glass_fluid","drop_off":2}}

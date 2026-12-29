@@ -1,0 +1,1 @@
+{"values":[{"id":"minecraft:player_attack","required":false},{"id":"minecraft:mob_attack","required":false},{"id":"minecraft:mob_attack_no_aggro","required":false},{"id":"minecraft:sting","required":false},"tconstruct:fluid_impact_melee","tconstruct:fluid_spike_melee"]}

@@ -1,0 +1,1 @@
+{"temperature":1500,"density":2000,"viscosity":10000,"light_level":6,"sprite":"tconstruct:fluid/molten/alloy/soulsteel/still","world":{"tick_delay":30,"block":"tconstruct:molten_soulsteel_fluid","drop_off":2}}

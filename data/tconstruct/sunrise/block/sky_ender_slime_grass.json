@@ -1,0 +1,1 @@
+{"template":"minecraft:dirt","properties":{"random_ticks":true,"hardness":2.0,"sounds":"minecraft:slime_block"},"state_properties":{"snowy":{"type":"boolean"}},"default_state":{"snowy":"false"}}

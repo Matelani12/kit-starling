@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","group":"sign","pattern":["###","###"," X "],"show_notification":true,"key":{"#":"tconstruct:enderbark_planks","X":"#c:rods/wooden"},"result":{"id":"tconstruct:enderbark_sign","count":3}}

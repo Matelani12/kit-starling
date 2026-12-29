@@ -1,0 +1,1 @@
+{"parent":"minecraft:recipes/root","rewards":{"recipes":["tconstruct:common/slime/lead"]},"criteria":{"has_slime_ball":{"trigger":"minecraft:inventory_changed","conditions":{"items":[{"items":"#c:slimeballs"}]}},"has_the_recipe":{"trigger":"minecraft:recipe_unlocked","conditions":{"recipes":"tconstruct:common/slime/lead"}}},"requirements":[["has_slime_ball","has_the_recipe"]]}

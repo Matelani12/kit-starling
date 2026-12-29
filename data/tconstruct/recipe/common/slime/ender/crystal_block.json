@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"building","group":"tconstruct:slime_crystal_block","pattern":["##","##"],"show_notification":true,"key":{"#":"tconstruct:ender_slime_crystal"},"result":{"id":"tconstruct:ender_slime_crystal_block"}}

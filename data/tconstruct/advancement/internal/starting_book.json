@@ -1,0 +1,1 @@
+{"rewards":{"loot":["tconstruct:gameplay/starting_book"]},"sends_telemetry_event":false,"criteria":{"tick":{"trigger":"minecraft:tick"}},"requirements":[["tick"]]}

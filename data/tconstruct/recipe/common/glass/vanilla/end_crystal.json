@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","pattern":["GGG","GEG","GTG"],"show_notification":true,"key":{"E":"minecraft:ender_eye","G":"#c:glass/colorless","T":"minecraft:ghast_tear"},"result":{"id":"minecraft:end_crystal"}}

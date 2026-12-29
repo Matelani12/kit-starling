@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","group":"tconstruct:knightmetal_block","pattern":["###","#*#","###"],"show_notification":true,"key":{"#":"#c:ingots/knightmetal","*":"tconstruct:knightmetal_ingot"},"result":{"id":"tconstruct:knightmetal_block"}}

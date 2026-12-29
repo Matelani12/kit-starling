@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","group":"tconstruct:raw_cobalt_block","pattern":["###","#*#","###"],"show_notification":true,"key":{"#":"#c:raw_materials/cobalt","*":"tconstruct:raw_cobalt"},"result":{"id":"tconstruct:raw_cobalt_block"}}

@@ -1,0 +1,1 @@
+{"parent":"minecraft:item/generated","textures":{"head":"tconstruct:item/tool/ammo/arrow_head","shaft":"tconstruct:item/tool/ammo/arrow_shaft","feather":"tconstruct:item/tool/ammo/arrow_feather"},"display":{"tconstruct:thrown":{"rotation":[0,0,90],"scale":[1,1,1],"translation":[2,-2,0]}}}

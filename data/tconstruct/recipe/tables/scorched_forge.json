@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","pattern":["sss","mtm","m m"],"show_notification":true,"key":{"m":"#tconstruct:anvil_metal","s":"#tconstruct:scorched_blocks","t":"tconstruct:tinker_station"},"result":{"id":"tconstruct:scorched_anvil","components":{"minecraft:item_name":{"translate":"block.tconstruct.tool_forge"}}}}

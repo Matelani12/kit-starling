@@ -1,0 +1,1 @@
+{"model":{"type":"tconstruct:tool","parts":[{"index":0,"mats":{"unknown":"tconstruct:item/m/tool/parts/ingot_tconstruct_unknown"}}],"tinted":{"0/":{"type":"minecraft:model","model":"tconstruct:item/m/tool/parts/ingot","tints":[{"type":"tconstruct:material","index":0}]}}}}

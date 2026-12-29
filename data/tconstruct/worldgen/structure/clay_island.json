@@ -1,0 +1,1 @@
+{"type":"tconstruct:island","biomes":"#tconstruct:islands/clay","spawn_overrides":{"monster":{"bounding_box":"full","spawns":[{"type":"minecraft:magma_cube","weight":1,"count":{"type":"minecraft:uniform","min_inclusive":2,"max_inclusive":4}}]}},"step":"surface_structures","island":"clay_island"}

@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"redstone","group":"wooden_door","pattern":["##","##","##"],"show_notification":true,"key":{"#":"tconstruct:skyroot_planks"},"result":{"id":"tconstruct:skyroot_door","count":3}}

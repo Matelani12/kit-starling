@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"building","pattern":["b b","b b","BBB"],"show_notification":true,"key":{"B":"#tconstruct:seared_bricks","b":"tconstruct:seared_brick"},"result":{"id":"tconstruct:seared_ladder","count":4}}

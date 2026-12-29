@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","group":"wooden_fence","pattern":["W#W","W#W"],"show_notification":true,"key":{"#":"#c:rods/wooden","W":"tconstruct:bloodshroom_planks"},"result":{"id":"tconstruct:bloodshroom_fence","count":3}}

@@ -1,0 +1,1 @@
+{"template":"minecraft:honeycomb_block","properties":{"hardness":1.5},"components":{"minecraft:food":{"nutrition":3,"saturation":2.4},"minecraft:consumable":{}}}

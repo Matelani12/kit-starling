@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"building","group":"tconstruct:stained_clear_glass","pattern":["###","#X#","###"],"show_notification":true,"key":{"#":"tconstruct:clear_glass","X":"#c:dyes/blue"},"result":{"id":"tconstruct:blue_clear_stained_glass","count":8}}

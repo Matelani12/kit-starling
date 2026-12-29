@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","group":"tconstruct:stained_clear_glass_pane","pattern":["###","#X#","###"],"show_notification":true,"key":{"#":"tconstruct:clear_glass_pane","X":"#c:dyes/gray"},"result":{"id":"tconstruct:gray_clear_stained_glass_pane","count":8}}

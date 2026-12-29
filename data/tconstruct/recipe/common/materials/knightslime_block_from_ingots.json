@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","group":"tconstruct:knightslime_block","pattern":["###","#*#","###"],"show_notification":true,"key":{"#":"#c:ingots/knightslime","*":"tconstruct:knightslime_ingot"},"result":{"id":"tconstruct:knightslime_block"}}

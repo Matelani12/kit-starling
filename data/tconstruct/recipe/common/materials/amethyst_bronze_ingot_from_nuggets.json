@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","group":"tconstruct:amethyst_bronze_ingot","pattern":["###","#*#","###"],"show_notification":true,"key":{"#":"#c:nuggets/amethyst_bronze","*":"tconstruct:amethyst_bronze_nugget"},"result":{"id":"tconstruct:amethyst_bronze_ingot"}}

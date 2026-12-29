@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"redstone","group":"wooden_trapdoor","pattern":["###","###"],"show_notification":true,"key":{"#":"tconstruct:bloodshroom_planks"},"result":{"id":"tconstruct:bloodshroom_trapdoor","count":2}}

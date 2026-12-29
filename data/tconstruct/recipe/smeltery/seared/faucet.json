@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"redstone","pattern":["# #"," # "],"show_notification":true,"key":{"#":"tconstruct:seared_brick"},"result":{"id":"tconstruct:seared_faucet","count":3}}

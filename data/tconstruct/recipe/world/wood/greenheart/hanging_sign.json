@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","group":"hanging_sign","pattern":["X X","###","###"],"show_notification":true,"key":{"#":"tconstruct:stripped_greenheart_log","X":"minecraft:iron_chain"},"result":{"id":"tconstruct:greenheart_hanging_sign","count":6}}

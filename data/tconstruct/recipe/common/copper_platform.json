@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","pattern":["#.#",". .","#.#"],"show_notification":true,"key":{"#":"#c:ingots/copper",".":"#c:nuggets/copper"},"result":{"id":"tconstruct:copper_platform","count":4}}

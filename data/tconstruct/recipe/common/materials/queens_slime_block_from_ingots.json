@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","group":"tconstruct:queens_slime_block","pattern":["###","#*#","###"],"show_notification":true,"key":{"#":"#c:ingots/queens_slime","*":"tconstruct:queens_slime_ingot"},"result":{"id":"tconstruct:queens_slime_block"}}

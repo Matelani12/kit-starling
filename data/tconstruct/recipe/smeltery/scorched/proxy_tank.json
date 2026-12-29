@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"redstone","pattern":["#G#","CGC","#G#"],"show_notification":true,"key":{"#":"tconstruct:scorched_brick","C":"tconstruct:obsidian_pane","G":"#c:gems/quartz"},"result":{"id":"tconstruct:scorched_proxy_tank"}}
