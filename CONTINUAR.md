@@ -16,6 +16,9 @@ quedó en el puente 0.4.0.
 | Thaumcraft | 0.110.1 | lo tiene el usuario; aquí solo `parches/` | OK (aspectos) |
 
 ### Sigue, en este orden
+0. **Aclarado por el usuario (29-12-2026):** no quiere conectar «sus» mods en concreto, sino que mods con mecánicas distintas
+   (maná, temperatura, presión, giro…) se conecten entre sí. Estudio y propuesta del puente 0.6.0 en `MECANICAS.md`;
+   va antes que lo demás, pendiente de su visto bueno.
 1. Fase 4, Twilight Forest: probado en Linux (abajo). El enlace Thaumcraft-Bosque «que ya existe» de `PLAN.md` **no está**
    en el código recibido (Bosque 4.17.2 y Thaumcraft 0.110.1): preguntado al usuario qué era. Falta el teléfono.
 2. Sin ver aún en el teléfono: Create triturando el estaño y una bomba en un tanque de Tinkers'.
