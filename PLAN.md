@@ -132,6 +132,19 @@ eso se comprueba con los mods de verdad.
   sigue igual sin el puente.
 - **Necesita:** código de Tinkers' (`tconstruct-...-codigo.tgz`).
 
+**Hallazgo (29-12, leyendo el código de Tinkers' 1.1.1, sin probar en el juego):**
+Tinkers' ya trae fluidos y recetas de fundir y moldear por etiqueta `c:` para
+estaño, plomo, plata, níquel, zinc, osmio, uranio, aluminio, bronce y otros
+(`src/gen/recipes.json`). Su `LEEME.md` dice que no hay integración con otros
+mods, así que hay que comprobar cuál de las dos cosas es cierta. Orden de trabajo:
+
+1. Probar Tinkers' 1.1.1 sin cambios con el estaño de `puente_prueba`.
+2. Si funciona, el puente solo aporta lo que falta: qué objeto sale cuando dos
+   mods tienen el mismo metal (hoy, `item_of` da el que representa a la etiqueta)
+   y los metales anunciados que Tinkers' no conoce.
+3. Un metal desconocido necesita un fluido: como se declaran al arrancar, se
+   estudia un fluido común con el metal guardado como dato, o que lo traiga su mod.
+
 ### Fase 3. Thaumcraft calcula aspectos solo
 - Sumar los aspectos de los ingredientes de cada receta, con límite y excepciones.
 - Evitar bucles (A hace B y B hace A) y respetar los aspectos puestos a mano.
