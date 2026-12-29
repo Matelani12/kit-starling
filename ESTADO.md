@@ -142,3 +142,25 @@ Siguiente: fase 1, según `CONTRATO.md` y `PLAN.md`.
 - La preferencia del usuario solo puede valer para mods que anuncian por el puente: las entradas
   por etiqueta salen con origen `puente`. Para los demás haría falta cambiar el núcleo.
 - Sin hacer: pasada a mano en supervivencia, mismo estaño en los dos órdenes.
+
+## Fase 2, paso 2 cerrado: Tinkers' 1.1.2 y puente 0.2.2 (29-12-2026)
+Sustituye al «A MEDIAS» de arriba: el usuario dio permiso y se terminó.
+- Corregido al compilar: `core::pick` chocaba con `stack::pick`; ahora se llama `represent`.
+- Dos fallos hallados jugando en supervivencia (ya venían de antes):
+  - `#c:glass` solo tenía el cristal de Tinkers' (en 26.3 el de vanilla es `c:glass_blocks`): no se podían
+    fabricar medidores, melter ni tanque. Arreglado en `bin/conv.py` y en `data/c/tags` (no se regeneró:
+    falta el clon del original).
+  - El calentador chamuscado no abría su pantalla: no se le podía poner combustible a mano.
+- En el juego, compilados por separado: 17 OK todos juntos; Tinkers' solo sin avisos; mismo estaño en dos
+  órdenes = mismo lingote y bloque (metales_prueba); preferencia, /reload y borrado, bien; puente 0.2.1
+  ignora la preferencia; lunarium y estaño 10/90/810; anuncios saboteados (22 ignorados); mundo de 1.1.1 abre.
+- Supervivencia (puente + metales_prueba + Tinkers'): de cero a lingote de cobre y de estaño con melter y
+  moldes de arena. Órdenes usadas: `tp`, `spreadplayers`, `execute ... run tp` (teletransporte, también para
+  recuperar objetos tras morir y ponerse sobre bloques), `time set day`, `locate biome` y un
+  `give metales_prueba:raw_tin 1` (ese estaño de prueba no aparece en el mundo). Hubo varias muertes del
+  guion (caída, ahogo, asfixia tras teletransporte).
+- El melter admite un solo fluido (como el original): con restos de cobre, el estaño no se funde hasta vaciarlo.
+- Pruebas de unidad: Tinkers' 26/26 (necesitan `/home/user/lab/tags.json`, de `bin/tagcheck.py`, y un enlace
+  `/home/user/tconstruct` al código), puente 7/7. Android: ANDROID OK, ACEPTADO, 0 símbolos faltan (los dos).
+- `entrega/`: `puente-0.2.2.smod` y `tconstruct-1.1.2.smod`. Capturas `pruebas/fase2c-*.png`.
+- Sin probar: fundición grande en supervivencia, moldes de oro, teléfono, servidor dedicado.
