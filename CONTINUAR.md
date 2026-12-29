@@ -50,6 +50,14 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
   `puente_prueba` no estaba instalado: las 17 pruebas no se repitieron con la 0.4.0 en el teléfono.
 - Por mejorar: `/puente porque` sin texto da el error rojo del juego; debería explicar cómo se usa.
 
+- 0.5.0 con Tinkers' 1.1.3 y Thaumcraft 0.110.1 (29-12-2026, capturas `pruebas/telefono-050-*`): carga y
+  funciona, con JEI, Create y `prueba_veta` puestos. 0 fallos anotados, 14 objetos conectados, 42 dudosos sin
+  tocar, 6 recetas calculadas, 33 etiquetas madre, 160 ms. `/puente porque` sin texto ya explica su uso.
+  Aspectos en objetos ajenos: estaño de la veta (Metallum 10), madera Skyroot (Herba 20), melter de Tinkers'.
+  El melter funde un lingote y la mesa saca un lingote. No se ve en las capturas: las recetas calculadas
+  usadas en máquinas de Create, tuberías con líquidos de Tinkers', ni las 17 pruebas.
+- Twilight Forest: el usuario dijo que lo mandaba el 29-12-2026, pero solo llegaron las 10 capturas.
+
 ## Mod de un amigo del usuario: Create (29-12-2026)
 - `create-mod-1_1_0.smod` (id `create`, 6.0.11-0.2.0, MIT): enviado por el usuario para probarlo con el
   puente. No se guarda aquí; si hace falta en otra sesión, pedirlo. Resultado (Linux): el paquete tal cual NO compila
@@ -68,14 +76,14 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
 - Puente 0.5.0 (hecho, Linux y Android OK; detalles en `ESTADO.md` y `CONTRATO.md`): polvos con material
   conocido, etiquetas madre, recetas de máquina calculadas por plantilla y ayuda en `/puente porque`.
   Con él, Create tritura, funde y lava el estaño ajeno igual que su zinc; se funden los polvos de Mekanism.
-  Falta el teléfono.
+  En el teléfono: carga y calcula (ver arriba).
 - Prueba conjunta (Linux): puente 0.5.0, Tinkers' 1.1.3, Thaumcraft 0.110.1 y los de prueba; y lo mismo con
   Create y Mekanism. 17 OK, dos órdenes, mundo de las versiones anteriores intacto, sin aspectos de más.
   Aviso sin aclarar al cargar: recetas con `c:nuggets|plates|storage_blocks/tin` «cannot be placed».
 
 ## Fase 3: Thaumcraft 0.110.1 (Linux, 29-12-2026)
 - `parches/thaumcraft-0.110.1-aspectos.patch`: se aplica con `git apply` sobre el paquete 0.110.0
-  descomprimido. Android: OK, ACEPTADO, 0 símbolos faltan. `.smod` enviado al usuario; falta su teléfono.
+  descomprimido. Android: OK, ACEPTADO, 0 símbolos faltan. Confirmado en su teléfono (ver arriba).
 - 225 objetos ganan aspectos con Tinkers' y los mods de prueba (65-280 ms); 358 con Create y Mekanism
   (337 ms). Mismo resultado en dos órdenes de carga; sin el puente, igual que antes. 192 pruebas de unidad.
 - El usuario corrige a mano en `sunrise-mods/thaumcraft-aspectos.json`; la lista calculada queda en
@@ -90,7 +98,7 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
   cantidades exactas; rangedpumps llena un tanque de agua (copia de laboratorio con una receta corregida).
 - Mod de prueba: `pruebas/fluidos/prueba_tubo`. Android: OK, ACEPTADO, 0 símbolos faltan.
 - Grifos, canales, aleador, fundición abrasada y mundo de la 1.1.2: igual que en la 1.1.2, sin pérdidas.
-- Enviados al usuario juntos: puente 0.5.0, Tinkers' 1.1.3 y Thaumcraft 0.110.1. Falta su teléfono.
+- Enviados al usuario juntos: puente 0.5.0, Tinkers' 1.1.3 y Thaumcraft 0.110.1. Cargan en su teléfono (ver arriba).
 
 ## Fase 2, decisiones (29-12-2026)
 
