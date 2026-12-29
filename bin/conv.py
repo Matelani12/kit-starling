@@ -785,6 +785,14 @@ for k in ('item', 'block'):
         if k == 'item' or a in ('stone', 'cobblestone', 'obsidian', 'sand/colorless', 'sand/red', 'gravel', 'netherrack'):
             p = f'data/c/tags/{k}/{a}.json'
             if not os.path.exists(f'{OUT}/{p}'): wr(p, {'values': [{'id': '#c:' + b, 'required': False}]})
+# `forge:glass` incluía el cristal de vanilla; en 26.3 es `c:glass_blocks`: se suma a lo del mod
+for k in ('item', 'block'):
+    for a in ('glass', 'glass/colorless', 'glass/tinted'):
+        p = f'{OUT}/data/c/tags/{k}/{a}.json'
+        if os.path.exists(p):
+            with open(p) as fh: vals = json.load(fh)['values']
+            v = {'id': '#c:glass_blocks' + a[5:], 'required': False}
+            if v not in vals: wr(f'data/c/tags/{k}/{a}.json', {'values': vals + [v]})
 for t, l in {'c/tags/item/storage_blocks/amethyst': ['amethyst_block'], 'c/tags/item/storage_blocks/quartz': ['quartz_block'], 'minecraft/tags/item/convertable_to_mud': ['dirt', 'coarse_dirt', 'rooted_dirt'],
              'minecraft/tags/item/music_discs': ['#c:music_discs'], 'minecraft/tags/item/trim_templates': sorted(n[:-5] for n in os.listdir(f'{VAN}/assets/minecraft/items') if n.endswith('_armor_trim_smithing_template.json'))}.items():
     if not os.path.exists(f'{OUT}/data/{t}.json'): wr(f'data/{t}.json', {'values': [v if v[0] == '#' else f'minecraft:{v}' for v in l]})

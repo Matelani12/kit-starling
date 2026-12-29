@@ -43,7 +43,7 @@ pub fn output_stack(host: &dyn Host, v: &Value, count: u32) -> Option<ItemStack>
     let id = Identifier::parse(id).ok()?;
     let key = if tag {
         let t = host.tags().key(&id)?;
-        match host.tags().items(t.typed()) { TagMembers::Members(v) => crate::core::pick(v.iter().filter_map(|k| Some((k.id(host)?.to_owned(), *k))))?.1, _ => return None }
+        match host.tags().items(t.typed()) { TagMembers::Members(v) => crate::core::represent(v.iter().filter_map(|k| Some((k.id(host)?.to_owned(), *k))))?.1, _ => return None }
     } else { host.item_key(&id)? };
     let mut s = ItemStack::of(key);
     s.set_count(count).ok()?;

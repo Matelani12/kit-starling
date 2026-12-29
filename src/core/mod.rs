@@ -22,7 +22,7 @@ pub fn prefer(mods: Vec<String>) { *PREFERRED.write().unwrap_or_else(std::sync::
 
 /// Cuál de los objetos de una etiqueta la representa, sin depender del orden de carga: el del mod que
 /// prefiere el usuario; si no, minecraft, tconstruct y por nombre. Los fluidos que corren, al final.
-pub fn pick<T>(all: impl IntoIterator<Item = (String, T)>) -> Option<(String, T)> {
+pub fn represent<T>(all: impl IntoIterator<Item = (String, T)>) -> Option<(String, T)> {
     let preferred = PREFERRED.read().unwrap_or_else(std::sync::PoisonError::into_inner);
     let rank = |id: &str| {
         let (space, name) = id.split_once(':').unwrap_or(("minecraft", id));

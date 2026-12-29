@@ -21,8 +21,17 @@ Es opcional. Con «JEI para Starling» instalado salen las recetas del mod (piez
 ## Con el mod Puente
 Es opcional. Si otro mod anuncia por el puente un metal que Tinkers' no conoce, con su propio fluido (que debe tener forma en el mundo, `world`), la fundidora y la fundición lo funden (pepita 10, lingote 90, bloque 810 mB; bruto y mena como el estaño) y se moldea en pepita y lingote con los moldes de siempre, y en bloque en la cuenca. No salen en JEI ni hay herramientas de ese metal. Los anuncios que no cuadran se ignoran y quedan en el registro.
 
+## Cuando dos mods traen el mismo metal
+Si varios mods tienen estaño (u otro metal), al moldear sale siempre el objeto del mismo mod, se carguen en el orden que se carguen: primero el de Minecraft, después el de Tinkers' y, si no, el del mod cuyo nombre va antes en el alfabeto.
+
+Para elegir otro hace falta el mod **Puente** 0.2.2 o posterior. Crea un archivo de texto llamado `puente-excepciones.json` dentro de la carpeta `sunrise-mods` del juego, con esto:
+
+    {"preferencia": ["id_del_mod"]}
+
+Puedes poner varios, del que más te gusta al que menos: `["mod_a", "mod_b"]`. Si el primero no tiene esa forma (por ejemplo, no tiene bloque), se usa el siguiente. Escribe `/reload` en el chat para que se aplique. Si borras el archivo y haces `/reload`, vuelve a lo de antes. Con un Puente más antiguo el archivo no cambia nada.
+
 ## Cambios
-- **1.1.2**: convive en Linux con otros mods (sin `serde` con `derive`); conexión con el mod Puente para metales nuevos.
+- **1.1.2**: convive en Linux con otros mods (sin `serde` con `derive`); conexión con el mod Puente para metales nuevos; el mismo metal de dos mods sale igual en cualquier orden y se puede elegir; arreglado que no se podía fabricar el melter ni el tanque con el cristal normal de Minecraft, y que el calentador no se abría para ponerle combustible.
 
 ## Teclas
 - **I**: cosas de las grebas (Shift: bolsillos; Control: cinturón; sola: correa de escudo o mesa de trabajo portátil).

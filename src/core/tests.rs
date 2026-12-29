@@ -386,8 +386,8 @@ fn announced_metals() {
 /// Qué objeto representa a una etiqueta: igual en cualquier orden de carga, y antes el mod preferido.
 #[test]
 fn pick_does_not_depend_on_order() {
-    use super::{pick, prefer};
-    let chosen = |ids: &[&str]| { let mut v: Vec<_> = ids.iter().map(|i| (i.to_string(), ())).collect(); let a = pick(v.clone()); v.reverse(); assert_eq!(a, pick(v)); a.map(|p| p.0) };
+    use super::{represent, prefer};
+    let chosen = |ids: &[&str]| { let mut v: Vec<_> = ids.iter().map(|i| (i.to_string(), ())).collect(); let a = represent(v.clone()); v.reverse(); assert_eq!(a, represent(v)); a.map(|p| p.0) };
     assert_eq!(chosen(&["zinc:tin", "alfa:tin"]).as_deref(), Some("alfa:tin"));
     assert_eq!(chosen(&["alfa:tin", "tconstruct:tin", "minecraft:tin"]).as_deref(), Some("minecraft:tin"));
     assert_eq!(chosen(&["tconstruct:flowing_molten_tin", "tconstruct:molten_tin"]).as_deref(), Some("tconstruct:molten_tin"));

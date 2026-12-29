@@ -1,6 +1,6 @@
 //! Herramientas dentro de un `ItemStack`: lo guardado en `minecraft:custom_data` y los componentes de vanilla
 //! que resultan de construirla (durabilidad, minado, atributos). Se rehacen solo al cambiar la herramienta.
-use crate::core::{pick, recipes, data::{base_material, Slots, DATA}, formula::leveling, short, smeltery::{Fluid, Vessel}, tool::{self, Built, Tags, Tool, TIERS}};
+use crate::core::{represent, recipes, data::{base_material, Slots, DATA}, formula::leveling, short, smeltery::{Fluid, Vessel}, tool::{self, Built, Tags, Tool, TIERS}};
 use crate::nbt::{self, Get};
 use mod_api::{Compound, Host, Identifier, ItemStack, JavaString, Tag};
 use serde_json::Value;
@@ -31,11 +31,11 @@ impl Tags for HostTags<'_> {
     }
     fn fluid_of(&self, tag: &str) -> Option<String> {
         let t = self.0.tags().key(&Identifier::parse(tag).ok()?)?;
-        match self.0.tags().fluids(t.typed()) { mod_api::TagMembers::Members(v) => pick(v.iter().filter_map(|k| Some((k.id(self.0)?.to_owned(), ())))).map(|p| p.0), _ => None }
+        match self.0.tags().fluids(t.typed()) { mod_api::TagMembers::Members(v) => represent(v.iter().filter_map(|k| Some((k.id(self.0)?.to_owned(), ())))).map(|p| p.0), _ => None }
     }
     fn item_of(&self, tag: &str) -> Option<String> {
         let t = self.0.tags().key(&Identifier::parse(tag).ok()?)?;
-        match self.0.tags().items(t.typed()) { mod_api::TagMembers::Members(v) => pick(v.iter().filter_map(|k| Some((k.id(self.0)?.to_owned(), ())))).map(|p| p.0), _ => None }
+        match self.0.tags().items(t.typed()) { mod_api::TagMembers::Members(v) => represent(v.iter().filter_map(|k| Some((k.id(self.0)?.to_owned(), ())))).map(|p| p.0), _ => None }
     }
 }
 /// Líquidos ↔ NBT.

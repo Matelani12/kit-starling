@@ -100,7 +100,7 @@ pub trait Tags {
     fn has(&self, item: &str, tag: &str) -> bool;
     /// El fluido `id` está en la etiqueta de fluidos.
     fn fluid(&self, _id: &str, _tag: &str) -> bool { false }
-    /// El fluido que representa a una etiqueta (el primero).
+    /// El fluido que representa a una etiqueta (ver `represent`).
     fn fluid_of(&self, _tag: &str) -> Option<String> { None }
     /// El objeto que representa a una etiqueta.
     fn item_of(&self, _tag: &str) -> Option<String> { None }

@@ -910,7 +910,7 @@ impl BlockPart for Smelt {
         let c = event.click;
         let formed = { let h: &dyn Host = match &host { HostSide::Server(h) => &**h, HostSide::Client(h) => &**h }; prop(h, event.state, "in_structure") != "false" };
         let machine = matches!(self.0, Kind::Melter | Kind::Alloyer | Kind::Smeltery | Kind::Foundry);
-        if machine && formed || matches!(self.0, Kind::Duct) { return crate::tables::open(host, c); }
+        if machine && formed || matches!(self.0, Kind::Duct | Kind::Heater) { return crate::tables::open(host, c); }
         if !(machine || matches!(self.0, Kind::Faucet | Kind::Channel | Kind::Cast { .. } | Kind::CastingTank)) { return None; }
         if let HostSide::Server(h) = host {
             let h = &mut *h;
