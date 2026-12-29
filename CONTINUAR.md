@@ -48,6 +48,10 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
   `puente_prueba` no estaba instalado: las 17 pruebas no se repitieron con la 0.4.0 en el teléfono.
 - Por mejorar: `/puente porque` sin texto da el error rojo del juego; debería explicar cómo se usa.
 
+## Mod de un amigo del usuario: Create (29-12-2026)
+- `create-mod-1_1_0.smod` (id `create`, 6.0.11-0.2.0, MIT): enviado por el usuario para probarlo con el
+  puente. No se guarda aquí; si hace falta en otra sesión, pedirlo. Resultado: pendiente.
+
 ## Fase 2, decisiones (29-12-2026)
 
 - Tinkers' 1.1.1 ya funde y moldea metales ajenos por etiqueta `c:` (visto en el juego, en Linux).
