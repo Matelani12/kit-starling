@@ -1,0 +1,1 @@
+{"type": "prueba_fundicion:prensa", "ingredients": [{"tag": "c:ingots/copper"}, {"item": "prueba_fundicion:molde"}], "result": {"id": "prueba_fundicion:placa_copper"}, "time": 60}

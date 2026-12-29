@@ -288,3 +288,18 @@ con `sunrise-launcher native-build --server-output`, que no está en el laborato
 
 Plantilla de la guía: añade una cantidad (`calma`), un suceso (`susto`) y una regla. Con el puente salen en `/puente mecanicas` y
 `/puente reglas`. Compila para Android.
+
+## Puente 0.7.0: recetas calculadas con varios ingredientes (29-12-2026)
+Código en `puente/src/auto/varias.rs`; mods de prueba en `pruebas/varias/`; guion `herramientas/formas/varias.sh`.
+
+- En el juego: `prueba_fundicion` tiene prensa (lingote + molde) y aleador; `prueba_mezcladora` hace 3 de sus 4 aleaciones; el
+  estaño es de `prueba_veta`. Salen justo dos recetas, la placa de estaño y el bronce de la mezcladora, y las máquinas las
+  reciben. Igual en dos órdenes de carga y tras `/reload`.
+- Con Tinkers', Thaumcraft y Twilight Forest: 17 OK, ninguna receta inventada, mismas conexiones que antes.
+- **Fallo hallado:** Starling lleva las etiquetas `c:` de los objetos del juego en su código y no salen como archivo. El puente
+  creía vacía `c:ingots/copper` si ningún mod la ampliaba. Corregido con `comunes.json`.
+- Unidad: 41 pasan. Una revisión del código dio 7 avisos (envoltorios que se callaban, salidas tomadas por entradas…): corregidos.
+- Laboratorio: para juntar mods compilados por separado, todos deben depender de `log` y `serde_json` si alguno lo hace, y el
+  primero también; si no, falta `sunrise_registry_shared`. En el teléfono los junta el propio Starling.
+
+Sin probar: el teléfono y máquinas de mods reales con varios ingredientes (Create no está en el laboratorio).

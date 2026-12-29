@@ -1,0 +1,1 @@
+{"type": "prueba_fundicion:aleador", "inputs": [{"tag": "c:ingots/gold", "count": 2}, {"tag": "c:ingots/iron", "count": 1}], "result": {"id": "prueba_fundicion:electro_ingot", "count": 3}, "energy": 200}

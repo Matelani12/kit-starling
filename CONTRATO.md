@@ -147,6 +147,9 @@ puente lee los objetos y bloques registrados, las etiquetas y las recetas de tod
 **suma** las etiquetas comunes que faltan. Nunca quita ni cambia una etiqueta y nunca toca
 un objeto de `minecraft`. Desde la 0.5.0 además calcula algunas recetas de máquinas (abajo).
 
+Desde la 0.7.0 el puente también conoce las etiquetas `c:` que Starling lleva en su código, sin archivo
+(`c:ingots/copper`…): `puente/src/auto/comunes.json`, que rehace `herramientas/comunes.py` si cambia la versión del juego.
+
 ### Qué hace falta para etiquetar
 
 El nombre solo **propone** y otra señal tiene que **confirmar**.
@@ -209,10 +212,22 @@ para otro material cuando:
   Las salidas extra que no coinciden (desperdicios, experiencia) no se copian;
 - ninguna receta de mesa u horno deja sacar de más, ni lo que saldría ya cuesta más material.
 
-Solo recetas de un ingrediente. Nunca inventa objetos. Ids `puente:calculada/<tipo>/<entrada>`.
+Nunca inventa objetos. Ids `puente:calculada/<tipo>/<entrada>` (varias entradas, unidas con `__`).
 Se apaga con `"tipos": ["puente:recetas_calculadas"]` (y con `puente:etiquetas`, todo).
 Ojo: si un mod apagó esa receta a propósito dejando un archivo sin `type`, el puente la
 calcula igual.
+
+**Con varios ingredientes (desde la 0.7.0)**, solo en máquinas de mods:
+
+- *Un material y algo fijo, o varias piezas del mismo material* (lingote + molde → placa): igual que arriba, con 3
+  materiales de ejemplo o más. Debe entrar al menos una etiqueta `c:`, y no puede haber ya una receta de esa máquina
+  que acepte todo lo mismo junto. Lo fijo (molde, líquido, energía) se copia tal cual.
+- *Aleaciones* (cobre + estaño → bronce): si dos tipos de máquina ya hacen **3 aleaciones o más** iguales, con las mismas
+  cantidades, y ninguna con lo mismo saca otra cosa, a cada una se le pasan las que solo tiene la otra. Se escriben como
+  lo hace la máquina que recibe (contando o repitiendo), sin usar más huecos de los que ya usa.
+- Se salta lo que no se entiende: envoltorios desconocidos, salidas por campos raros, azar en aleaciones, «probabilidad»
+  de más de 1, un material dentro de un líquido (`molten_tin`) o máquinas donde el tiempo o la energía cambian de una
+  aleación a otra.
 
 ### Verlo y apagarlo
 

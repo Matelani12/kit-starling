@@ -1,0 +1,1 @@
+{"type": "prueba_fundicion:prensa", "ingredients": [{"tag": "c:ingots/iron"}, {"item": "prueba_fundicion:molde"}], "result": {"id": "prueba_fundicion:placa_iron"}, "time": 60}

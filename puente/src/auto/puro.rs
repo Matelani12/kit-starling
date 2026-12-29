@@ -1129,6 +1129,41 @@ fn vale(formas: &Formas, objeto: &str, material: &str) -> Option<u64> {
     formas.get(objeto)?.iter().filter(|(_, _, m)| *m == material).map(|(c, p, _)| valor(c, p)).min()
 }
 
+/// Las recetas de mesa y horno, a mano por lo que dan.
+struct Indice<'a> {
+    por_salida: BTreeMap<&'a str, Vec<&'a (&'a str, Receta)>>,
+    por_material: BTreeMap<&'a str, Vec<&'a (&'a str, Receta)>>,
+}
+
+impl<'a> Indice<'a> {
+    fn nuevo(simples: &'a [(&'a str, Receta)], formas: &Formas<'a>) -> Indice<'a> {
+        let (mut por_salida, mut por_material) = (BTreeMap::<_, Vec<_>>::new(), BTreeMap::<_, Vec<&(&str, Receta)>>::new());
+        for r in simples {
+            por_salida.entry(r.1.salida.as_str()).or_default().push(r);
+            for (_, _, m) in formas.get(r.1.salida.as_str()).into_iter().flatten() {
+                let lista = por_material.entry(*m).or_default();
+                if !lista.iter().any(|x| std::ptr::eq(*x, r)) {
+                    lista.push(r);
+                }
+            }
+        }
+        Indice { por_salida, por_material }
+    }
+
+    /// Las que dan algo de este material, y las que dan justo lo que saldría.
+    fn para(&self, material: &str, salen: &[(&str, u64)]) -> Vec<&'a (&'a str, Receta)> {
+        let mut recetas = self.por_material.get(material).cloned().unwrap_or_default();
+        for (s, _) in salen {
+            for r in self.por_salida.get(s).into_iter().flatten() {
+                if !recetas.iter().any(|x| std::ptr::eq(*x, *r)) {
+                    recetas.push(r);
+                }
+            }
+        }
+        recetas
+    }
+}
+
 impl Calculo<'_> {
     fn leer<'b>(&self, id: &'b str, v: &'b Value, materiales: &BTreeSet<&str>, formas: &Formas) -> Option<(Clave, Miembro<'b>)> {
         if condicionada(v) || v.get("key").is_some() {
@@ -1293,17 +1328,7 @@ impl Calculo<'_> {
             .flatten()
             .collect();
         let simples: Vec<(&str, Receta)> = self.crudas.iter().filter_map(|(id, v)| Some((id.as_str(), leer_receta(v)?))).collect();
-        let mut por_salida: BTreeMap<&str, Vec<&(&str, Receta)>> = BTreeMap::new();
-        simples.iter().for_each(|r| por_salida.entry(r.1.salida.as_str()).or_default().push(r));
-        let mut por_material: BTreeMap<&str, Vec<&(&str, Receta)>> = BTreeMap::new();
-        for r in &simples {
-            for (_, _, m) in formas.get(r.1.salida.as_str()).into_iter().flatten() {
-                let lista = por_material.entry(m).or_default();
-                if !lista.iter().any(|x| std::ptr::eq(*x, r)) {
-                    lista.push(r);
-                }
-            }
-        }
+        let indice = Indice::nuevo(&simples, &formas);
         let (mut hechas, mut notas) = (BTreeMap::<String, Calculada>::new(), BTreeSet::new());
         let mut obtenidos: BTreeSet<String> = BTreeSet::new();
         // Lo que vale cada unidad de lo calculado, para lo que venga detrás.
@@ -1386,15 +1411,7 @@ impl Calculo<'_> {
                         .iter()
                         .map(|(p, resto)| (salidas[p].as_str(), resto.get("count").and_then(Value::as_u64).unwrap_or(1)))
                         .collect();
-                    // Las que dan algo de este material, y las que dan justo lo que saldría.
-                    let mut recetas = por_material.get(n.as_str()).cloned().unwrap_or_default();
-                    for (s, _) in &unidades {
-                        for r in por_salida.get(s).into_iter().flatten() {
-                            if !recetas.iter().any(|x| std::ptr::eq(*x, *r)) {
-                                recetas.push(r);
-                            }
-                        }
-                    }
+                    let recetas = indice.para(n, &unidades);
                     if let Some(razon) = self.ganancia(&formas, &recetas, n, &entran, &unidades, vale_entrada) {
                         notas.insert(format!("{tipo} con {entrada}: {razon}"));
                         continue;
@@ -1420,6 +1437,7 @@ impl Calculo<'_> {
             }
             obtenidos.extend(nuevos);
         }
+        varias::sumar(self, &formas, &indice, &mut hechas, &mut notas);
         (hechas.into_values().collect(), notas)
     }
 }
@@ -1469,6 +1487,9 @@ fn copiar(primero: &Miembro, miembros: &[Miembro], entrada: &str, salidas: &BTre
     }
     receta
 }
+
+#[path = "varias.rs"]
+mod varias;
 
 #[cfg(test)]
 #[path = "pruebas.rs"]

@@ -97,6 +97,13 @@ fn sin_carpeta(archivo: &Identifier, carpeta: &str) -> Option<String> {
     Some(format!("{ns}:{}", ruta.strip_prefix(carpeta)?.strip_prefix('/')?.strip_suffix(".json")?))
 }
 
+/// Las etiquetas comunes del propio juego. Starling las lleva en su código, sin archivo, y no
+/// las enseña antes de cargar: van aquí, por debajo de todas (las rehace `herramientas/comunes.py`).
+fn del_juego(registro: &str) -> BTreeMap<String, Vec<u8>> {
+    let todas: Value = serde_json::from_str(include_str!("comunes.json")).unwrap_or_default();
+    todas[registro].as_object().into_iter().flatten().map(|(t, v)| (t.clone(), json!({"values": v}).to_string().into_bytes())).collect()
+}
+
 fn etiquetas(host: &dyn ServerHost, registro: &str) -> puro::Etiquetas {
     let carpeta = format!("tags/{registro}");
     let mut copias = BTreeMap::new();
@@ -114,6 +121,9 @@ fn etiquetas(host: &dyn ServerHost, registro: &str) -> puro::Etiquetas {
             }
         }
     }
+    for (nombre, copia) in del_juego(registro) {
+        copias.entry(nombre).or_default().insert(0, copia);
+    }
     puro::resolver_etiquetas(&copias)
 }
 
@@ -126,14 +136,20 @@ fn etiquetas_comunes_de_bloques(host: &dyn ServerHost) -> puro::Etiquetas {
         .into_iter()
         .filter_map(|a| Some((sin_carpeta(&a, carpeta)?, a)))
         .collect();
-    let mut faltan: Vec<String> = archivos.keys().filter(|n| n.starts_with("c:")).cloned().collect();
+    let mut base = del_juego("block");
+    let mut faltan: Vec<String> = archivos.keys().chain(base.keys()).filter(|n| n.starts_with("c:")).cloned().collect();
     let mut copias = BTreeMap::new();
     while let Some(nombre) = faltan.pop() {
         if copias.contains_key(&nombre) {
             continue;
         }
-        let Some(archivo) = archivos.get(&nombre) else { continue };
-        let pila = host.resource_stack(PackType::ServerData, archivo);
+        let mut pila: Vec<Vec<u8>> = base.remove(&nombre).into_iter().collect();
+        if let Some(archivo) = archivos.get(&nombre) {
+            pila.extend(host.resource_stack(PackType::ServerData, archivo));
+        }
+        if pila.is_empty() {
+            continue;
+        }
         faltan.extend(pila.iter().flat_map(|c| puro::nombradas(c)));
         copias.insert(nombre, pila);
     }
