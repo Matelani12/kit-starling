@@ -6,7 +6,7 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
 
 ## Para quien continúe
 
-1. Lee `ESTADO.md` si existe (qué está hecho y el paso siguiente) y luego `PLAN.md`.
+1. Lee `ESTADO.md` si existe (qué está hecho y el paso siguiente) `CONTRATO.md` y luego `PLAN.md`.
    Si falta `ESTADO.md`, la fase 0 no llegó a guardarse: empieza por ella.
 2. Notas de memoria útiles, si la sesión las tiene: starling-forge-bridge,
    starling-test-kit, starling-android-check, starling-porting-pitfalls.

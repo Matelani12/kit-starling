@@ -59,3 +59,7 @@ Android y paquetes:
 - Prueba del usuario en su teléfono: instalar los dos .smod de `entrega/` (abrirlos con la app
   Starling, no copiarlos a sunrise-mods), Opciones > Mods > Compile y reiniciar; entrar a un
   mundo y anotar las líneas [Puente] (repetir con /puente_prueba). Si salen 3 OK, fase 1.
+
+## Fase 0 cerrada (29-12-2026)
+El usuario instaló los dos .smod en su teléfono: las tres pruebas dan OK (`pruebas/telefono-fase0.jpg`).
+Siguiente: fase 1, según `CONTRATO.md` y `PLAN.md`.
