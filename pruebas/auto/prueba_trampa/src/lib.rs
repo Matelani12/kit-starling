@@ -1,15 +1,8 @@
 //! Mod inventado: nombres que engañan. No conoce ningún otro mod.
-use mod_api::{Hooks, Registrar, RegistrationContext};
+use mod_api::Hooks;
 
 #[derive(Default)]
 struct Inventado;
 
 #[mod_api::sunrise_mod]
-impl Hooks for Inventado {
-    fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
-        r.register_recipe_type("prueba_trampa:pulir");
-        r.register_recipe_type("prueba_trampa:moler");
-        r.register_recipe_type("prueba_trampa:prensar");
-        r.register_recipe_type("prueba_trampa:lavar");
-    }
-}
+impl Hooks for Inventado {}

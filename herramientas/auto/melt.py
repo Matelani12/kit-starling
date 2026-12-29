@@ -1,8 +1,6 @@
 import sys; NOMBRE = sys.argv[1]; sys.argv = ['', NOMBRE]
-import os; AQUI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, AQUI)
-exec(open(AQUI + '/exp.py').read())
-LAB = os.environ.get('LAB', '/home/user/lab')
-def shot(name): g(f'screenshot {LAB}/logs/{name}.png')
+exec(open('/home/user/lab/fase2/exp.py').read())
+def shot(name): g(f'screenshot /home/user/puente-starling/pruebas/fase2g-{name}.png')
 g('close'); setup()
 TB, BA, NC, IC = 'tconstruct:seared_table', 'tconstruct:seared_basin', 'tconstruct:nugget_cast', 'tconstruct:ingot_cast'
 print('molde de lingote con oro:', melt('minecraft:gold_ingot'), end=' ')
