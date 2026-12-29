@@ -1,6 +1,6 @@
 id = "puente_prueba"
 name = "Puente: pruebas"
-version = "0.1.0"
+version = "0.2.0"
 description = "Examina el puente y escribe OK o FALLO en el chat."
 capabilities = ["registries"]
 authors = []

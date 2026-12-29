@@ -1,20 +1,34 @@
-//! Puente: publica un dato y dos funciones en un registro propio, y lee lo que
-//! dejan otros mods. No enlaza el código de ningún otro mod.
-use mod_api::{Hooks, HostRegistries, Registrar, RegistrationContext, RegistryKey, RegistryOptions, ServerHost, ServerStartedEvent, ServerStoppedEvent};
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+//! Puente: conecta mods nativos sin que ninguno enlace el código de otro.
+//! Aquí solo se une el juego con el núcleo (ver CONTRATO.md).
+mod material;
+mod nucleo;
 
-// Contrato v1: solo tipos de std, escritos igual en cada mod.
-/// (dato del puente, función de cálculo, qué dejó el mod con ese id)
-type Servicios = (
-    String,
-    Arc<dyn Fn(i64, i64) -> i64 + Send + Sync>,
-    Arc<dyn Fn(&str) -> Option<String> + Send + Sync>,
-);
-const SERVICIOS: RegistryKey<Servicios> = RegistryKey::new("puente:servicios_v1");
+use mod_api::{Command, CommandSource, Hooks, HostRegistries, Registrar, RegisterCommandsEvent, RegistrationContext, RegistryKey, RegistryOptions, ReloadContext, ServerHost, ServerStartedEvent, ServerStoppedEvent, TagsUpdateCause, TagsUpdatedEvent, Text};
+use nucleo::Puerta;
+use std::sync::Arc;
 
-const DATO: &str = "hola desde el puente";
-static RECIBIDO: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+const PUERTA: RegistryKey<Puerta> = RegistryKey::new("puente:puerta_v1");
+
+/// La puerta que cada mod deja en `<su id>:puerta_v1`.
+fn buscar_puertas(host: &mut dyn ServerHost) -> Vec<(String, Puerta)> {
+    let mut ids: Vec<String> = host.mods().ids().map(str::to_owned).collect();
+    ids.sort();
+    let mut puertas = Vec::new();
+    for id in ids {
+        if id == "puente" || !host.on(&id) {
+            continue;
+        }
+        let registro: &'static str = Box::leak(format!("{id}:puerta_v1").into_boxed_str());
+        let entrada = format!("{id}:puerta");
+        if let Some(puerta) = host
+            .registry(RegistryKey::<Puerta>::new(registro))
+            .and_then(|r| r.by_id(&entrada).map(|(_, p)| p.clone()))
+        {
+            puertas.push((id, puerta));
+        }
+    }
+    puertas
+}
 
 #[derive(Default)]
 struct Puente;
@@ -22,36 +36,46 @@ struct Puente;
 #[mod_api::sunrise_mod]
 impl Hooks for Puente {
     fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
-        r.declare_registry(SERVICIOS, RegistryOptions::new());
-        r.register_entry(
-            SERVICIOS,
-            "puente:principal",
-            (
-                DATO.to_owned(),
-                Arc::new(|a, b| a * 1000 + b),
-                Arc::new(|id: &str| RECIBIDO.lock().ok()?.get(id).cloned()),
-            ),
-        );
+        log::info!("puente: registrado");
+        r.declare_registry(PUERTA, RegistryOptions::new());
+        r.register_entry(PUERTA, "puente:puerta", Arc::new(nucleo::puerta));
     }
 
     fn server_started(&self, host: &mut dyn ServerHost, _: &mut ServerStartedEvent) {
-        let ids: Vec<String> = host.mods().ids().map(str::to_owned).collect();
-        let Ok(mut recibido) = RECIBIDO.lock() else { return };
-        recibido.clear();
-        for id in ids {
-            // Cada mod deja su anuncio en `<su id>:puente_v1`.
-            let nombre: &'static str = Box::leak(format!("{id}:puente_v1").into_boxed_str());
-            let Some(registro) = host.registry(RegistryKey::<String>::new(nombre)) else { continue };
-            if let Some((_, _, anuncio)) = registro.iter().next() {
-                log::info!("puente: anuncio de {id}: {anuncio}");
-                recibido.insert(id, anuncio.clone());
-            }
+        let mut proveedores = buscar_puertas(host);
+        proveedores.push(("puente".to_owned(), Arc::new(material::puerta)));
+        // El segundo se puede editar desde Archivos en el teléfono.
+        let archivos = vec![
+            host.config_dir().join("puente").join("excepciones.json"),
+            host.instance_dir().join("sunrise-mods").join("puente-excepciones.json"),
+        ];
+        nucleo::arrancar(host, proveedores, archivos);
+    }
+
+    fn tags_updated(&self, _: &dyn ReloadContext, event: &mut TagsUpdatedEvent) {
+        // Solo cuando carga el servidor; no cuando el cliente recibe sus etiquetas.
+        if matches!(event.cause, TagsUpdateCause::ServerDataLoad { .. }) {
+            nucleo::recargar();
         }
     }
 
     fn server_stopped(&self, _: &mut dyn ServerHost, _: &mut ServerStoppedEvent) {
-        if let Ok(mut recibido) = RECIBIDO.lock() {
-            recibido.clear();
-        }
+        nucleo::parar();
+    }
+
+    fn register_commands(&self, _: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
+        event.commands.push(Command::new("puente").executes(
+            |host: &mut dyn ServerHost, source: &CommandSource, _| {
+                if let CommandSource::Player { player, .. } = source {
+                    for linea in nucleo::informe() {
+                        log::info!("[puente] {linea}");
+                        if let Err(error) = player.tell(host, Text::literal(linea)) {
+                            log::warn!("puente: no se pudo escribir en el chat: {error:?}");
+                        }
+                    }
+                }
+                Ok(1)
+            },
+        ));
     }
 }

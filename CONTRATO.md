@@ -54,3 +54,20 @@ Antes de ese aviso no se piden datos.
 `puente:material` se obtiene de las etiquetas `c:` y de los anuncios. Usa la misma
 puerta que cualquier mod. Si dos mods ofrecen el mismo metal, se guardan los dos y
 el preferido sale de la lista de preferencia o, en empate, del nombre.
+
+## Aclaraciones de la versión 0.2.0 (añadidas al construir la fase 1)
+
+- Los nombres de operación y sus campos no cambian. `servicio` admite además
+  `origen` (opcional), para nombrar a los dos mods cuando no se entienden.
+- `avisar` no devuelve el aviso a quien lo envía (`origen`).
+- `puente:listo` se entrega a todos; solo se anota el fallo de quien lo escucha.
+- Si varios mods ofrecen el mismo servicio y firma, se usa el preferido.
+- `puente:material`: `id` es el nombre del metal (`tin`, como en `c:ingots/tin`) y
+  `valor` es `{items:[id de objeto]}` (las entradas por etiqueta llevan además `etiqueta`).
+  Las entradas del mismo `id` salen juntas, la preferida primero.
+- Excepciones: `config/puente/excepciones.json` y `sunrise-mods/puente-excepciones.json`
+  (este se ve desde Archivos en el teléfono); se suman. Se releen con `/reload`;
+  un mod apagado al entrar al mundo solo vuelve al entrar de nuevo.
+
+      {"mods": ["id"], "tipos": ["id:nombre"], "preferencia": ["id"],
+       "entradas": [{"tipo": "puente:material", "id": "tin", "origen": "puente"}]}

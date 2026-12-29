@@ -1,6 +1,6 @@
 [package]
 name = "mod-puente_prueba"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 
 [dependencies]
@@ -8,3 +8,4 @@ edition = "2024"
 # registry dependency is pinned in Cargo.lock by `cargo sunrise-mod build`.
 sunrise-mod-api = { path = ".sunrise/sdk/api/crates/sunrise-mod-api" }
 log = "0.4"
+serde_json = "1"

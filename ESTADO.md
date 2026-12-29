@@ -39,27 +39,54 @@
   preparar_android.sh.
 
 ## Cómo repetir (scripts en `herramientas/`, se copian a lab/scripts; env.sh a lab/)
-    lab/scripts/build.sh /home/user/puente-starling/puente puente
-    lab/scripts/build.sh /home/user/puente-starling/puente_prueba puente_prueba
+    for m in puente puente_prueba puente_prueba_b; do lab/scripts/build.sh $PWD/$m $m; done   # desde el repo
+    lab/scripts/preparar_apps.sh puente puente_prueba puente_prueba_b
     Xvfb :77 -screen 0 1280x720x24 &
-    lab/scripts/run.sh puente --world P1 --creative            # arrancar y salir (ctl.py ... quit)
-    lab/scripts/run.sh puente_prueba --world T1 --creative
-    lab/scripts/juntos.sh juntos --world T2 --creative
-    python3 lab/scripts/ctl.py lab/xdg/ctl.sock "command puente_prueba" "chat-log 10" "quit"
-
-Android y paquetes:
-
-    bash lab/scripts/preparar_android.sh                       # una vez
-    cp lab/build/puente/target/sunrise-mod/puente.smod entrega/puente-0.1.0.smod   # igual el otro
-    python3 -I lab/scripts/modcheck.py /home/user/lab entrega/*.smod
-    python3 lab/scripts/comprobar.py /home/user/lab entrega/puente-0.1.0.smod --build
-    python3 -I lab/scripts/simbolos.py lab/base-tpl lab/andr/out/*/libpuente*.so
-
-## Siguiente paso
-- Prueba del usuario en su teléfono: instalar los dos .smod de `entrega/` (abrirlos con la app
-  Starling, no copiarlos a sunrise-mods), Opciones > Mods > Compile y reiniciar; entrar a un
-  mundo y anotar las líneas [Puente] (repetir con /puente_prueba). Si salen 3 OK, fase 1.
+    MODS="puente puente_prueba puente_prueba_b" lab/scripts/partida.sh T1 W1 "command puente_prueba" "command puente"
+    # resultado: lab/logs/T1.puente.txt; el orden de MODS es el orden de carga
+    lab/scripts/unidad.sh; lab/scripts/nucleo_limpio.sh
+    bash lab/scripts/preparar_android.sh    # una vez
+    lab/scripts/android.sh                  # los tres .smod de entrega/
+    python3 -I lab/scripts/sabotaje.py $PWD lab/sab   # copias estropeadas (puente_sab, puente_prueba_b_sab)
 
 ## Fase 0 cerrada (29-12-2026)
 El usuario instaló los dos .smod en su teléfono: las tres pruebas dan OK (`pruebas/telefono-fase0.jpg`).
 Siguiente: fase 1, según `CONTRATO.md` y `PLAN.md`.
+
+# Fase 1
+
+## Paso 0 (experimentos en el juego, Linux, dos mods compilados por separado; lab/exp, lab/logs/jexp*)
+- (a) `host.registry` con otro tipo Rust y el mismo nombre: devuelve `None`, sin panic.
+- (b) `catch_unwind` contiene el panic de una clausura de otro mod; el juego sigue y la puerta
+  vuelve a responder.
+- (c) Un `Arc<dyn Fn>` guardado sigue valiendo tras `/reload` y tras salir y entrar al mundo
+  (los `static` del otro mod conservan su valor).
+- (d) Se leen con `std::fs` `config_dir()/...`, `instance_dir()/sunrise-mods/...` y `datapacks/`.
+  En Android, `config/` solo se ve en Archivos si la app tiene acceso a todo el almacenamiento;
+  `sunrise-mods/` se ve siempre (GameFolder.java). El puente lee los dos sitios.
+- Etiquetas: `tags().registry_tag_names/registry_tag("minecraft:item", ...)` dan las `c:ingots/*`.
+
+## Fase 1, versión 0.2.0: hecha y probada en Linux (29-12-2026)
+- Núcleo en `puente/src/nucleo/` (sin nombrar mecánicas ni mods), materiales en `material.rs`,
+  `/puente`, excepciones; `puente_prueba` (17 pruebas) y `puente_prueba_b`.
+- Pruebas de unidad 6/6; núcleo limpio.
+- En el juego, compilados por separado: 17 OK en los dos órdenes de carga (misma lista de metales),
+  al entrar, con el comando, tras `/reload` y tras salir y volver; puente solo; pruebas sin puente;
+  sin Pruebas B (5 OK); excepciones; anuncio roto (JSON, contrato 2.0, panic, error).
+- Con copias estropeadas, cada una de las 17 pruebas da FALLO al menos una vez.
+- Android: los tres ANDROID OK, ACEPTADO por las reglas del servidor, 0 símbolos faltan frente a
+  la base del mod plantilla. Paquetes 0.2.0 en `entrega/`. Capturas `pruebas/fase1-*.png`.
+
+## Sin probar / puntos débiles
+- Nada de 0.2.0 probado en un teléfono. Ni servidor dedicado ni varios jugadores.
+- Un mod con la puerta de otro tipo Rust no se ve y tampoco se avisa.
+- El límite de 8 solo cuenta llamadas que pasan por el puente, por hilo. Una puerta que no
+  vuelve (bucle propio) cuelga el juego: no se puede cortar.
+- Los avisos y datos van en el hilo que llama; no hay cola.
+- `puente_prueba` añade dos objetos (se llaman como el lingote de hierro); al quitarlo, un mundo
+  donde se usó avisará de mods que faltan.
+
+## Siguiente paso
+- El usuario instala los tres .smod 0.2.0 de `entrega/` (abrirlos con la app Starling, quitar los
+  0.1.0), Compile y reiniciar, entrar a un mundo: deben salir 17 OK. `/puente` para el informe.
+- Después, fase 2 (`PLAN.md`).

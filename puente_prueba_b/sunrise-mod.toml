@@ -1,0 +1,12 @@
+id = "puente_prueba_b"
+name = "Puente: pruebas B"
+version = "0.2.0"
+description = "Segundo mod de prueba: ofrece cosas que otro lee por el puente."
+capabilities = ["registries"]
+authors = []
+# A native mod: Rust in src/, compiled by `cargo sunrise-mod build` against the game build [native] pins, beside data/ and assets/.
+side = "both"
+
+[native]
+game = "26.3"
+sunrise = "e8f7d1528fd3384287110e52b62f770e0bae0df6"
