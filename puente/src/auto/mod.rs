@@ -12,6 +12,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
 pub const ETIQUETAS: &str = "puente:etiquetas";
+const POLVOS: &str = "puente:polvos";
+const CALCULADAS: &str = "puente:recetas_calculadas";
+/// Las recetas propias: nunca sirven de prueba en la carga siguiente.
+const PREFIJO: &str = "puente:calculada/";
 const FAMILIA: &str = "puente:familia";
 const RECETA: &str = "puente:receta";
 const MAQUINA: &str = "puente:maquina";
@@ -22,6 +26,8 @@ struct Visto {
     recetas: BTreeMap<String, Value>,
     objetos: BTreeSet<String>,
     apagado: bool,
+    calculadas: Vec<puro::Calculada>,
+    notas: BTreeSet<String>,
     ms: u128,
 }
 
@@ -121,6 +127,7 @@ fn recetas(host: &dyn ServerHost) -> (BTreeMap<String, Value>, usize) {
             }
         }
     }
+    crudas.retain(|id, _| !id.starts_with(PREFIJO));
     let total = crudas.len();
     let leidas: BTreeMap<String, Value> =
         crudas.into_iter().filter_map(|(id, b)| Some((id, serde_json::from_slice(&b).ok()?))).collect();
@@ -152,20 +159,47 @@ pub fn calcular(host: &dyn ServerHost) -> Vec<(String, Vec<u8>)> {
     let pruebas: Vec<puro::Receta> = todas.values().filter_map(puro::leer_receta).collect();
     let (mods, etiquetas_fuera, objetos_fuera) = exc.apagados();
     let apagado = puro::Apagado { mods, etiquetas: etiquetas_fuera, objetos: objetos_fuera };
-    let mundo = puro::Mundo { objetos: &objetos, bloques: &bloques, etiquetas: &de_objetos, recetas: &pruebas };
+    let de_bloques = etiquetas(host, "block");
+    let mundo = puro::Mundo {
+        objetos: &objetos,
+        bloques: &bloques,
+        etiquetas: &de_objetos,
+        recetas: &pruebas,
+        crudas: &todas,
+        etiquetas_de_bloques: &de_bloques,
+        polvos: !exc.apaga_tipo(POLVOS),
+    };
     let resultado = puro::analizar(&mundo, &apagado);
-    let archivos = puro::archivos(&resultado);
+    let mut archivos = puro::archivos(&resultado);
+    let (mut calculadas, mut notas) = (Vec::new(), BTreeSet::new());
+    if !exc.apaga_tipo(CALCULADAS) {
+        let mut juntas = de_objetos.clone();
+        for c in &resultado.conexiones {
+            juntas.entry(c.etiqueta.clone()).or_default().insert(c.objeto.clone());
+        }
+        (calculadas, notas) = puro::Calculo {
+            crudas: &todas,
+            objetos: &objetos,
+            etiquetas: &juntas,
+            preferencia: exc.preferencia(),
+            apagado: &apagado,
+        }
+        .calcular();
+        archivos.extend(calculadas.iter().map(|c| (format!("recipe/{}", c.id), c.receta.to_string())));
+    }
     let ms = (inicio.elapsed().as_micros() + u128::from(US_LEYENDO.swap(0, Ordering::Relaxed))) / 1000;
     log::info!(
-        "puente: conexión automática: {} objetos etiquetados, {} dudosos sin tocar, {} archivos, en {ms} ms ({} objetos, {} recetas, {} ilegibles)",
+        "puente: conexión automática: {} objetos etiquetados, {} recetas calculadas, {} etiquetas madre, {} dudosos sin tocar, {} archivos, en {ms} ms ({} objetos, {} recetas, {} ilegibles)",
         resultado.conexiones.len(),
+        calculadas.len(),
+        resultado.padres.len(),
         resultado.descartados.len(),
         archivos.len(),
         objetos.len(),
         todas.len(),
         rotas,
     );
-    *visto() = Some(Visto { resultado, recetas: todas, objetos, apagado: false, ms });
+    *visto() = Some(Visto { resultado, recetas: todas, objetos, apagado: false, calculadas, notas, ms });
     informar_en_archivo(host);
     archivos.into_iter().map(|(ruta, texto)| (ruta, texto.into_bytes())).collect()
 }
@@ -174,12 +208,22 @@ fn linea(c: &puro::Conexion) -> String {
     format!("{} → {} ({})", c.objeto, c.etiqueta, c.motivo)
 }
 
+fn linea_de_receta(c: &puro::Calculada) -> String {
+    format!("{} ({})", c.id, c.motivo)
+}
+
 /// El informe completo, en un archivo que se puede abrir desde el teléfono.
 fn informar_en_archivo(host: &dyn ServerHost) {
     let Some(texto) = visto().as_ref().map(|v| {
         let mut t = resumen_de(v).join("\n");
         t.push_str("\n\nEtiquetas añadidas:\n");
         v.resultado.conexiones.iter().for_each(|c| t.push_str(&format!("{}\n", linea(c))));
+        t.push_str("\nEtiquetas madre completadas:\n");
+        v.resultado.padres.iter().for_each(|(reg, madre, hija)| t.push_str(&format!("{hija} → {madre} ({reg})\n")));
+        t.push_str("\nRecetas calculadas:\n");
+        v.calculadas.iter().for_each(|c| t.push_str(&format!("{}\n", linea_de_receta(c))));
+        t.push_str("\nRecetas que no se calcularon:\n");
+        v.notas.iter().for_each(|n| t.push_str(&format!("{n}\n")));
         t.push_str("\nSin tocar:\n");
         v.resultado.descartados.iter().for_each(|(o, r)| t.push_str(&format!("{o}: {r}\n")));
         t
@@ -200,14 +244,24 @@ fn resumen_de(v: &Visto) -> Vec<String> {
     let mods: BTreeSet<&str> = v.resultado.conexiones.iter().map(|c| puro::espacio(&c.objeto)).collect();
     vec![
         format!(
-            "Conexión automática: {} objetos de {} mods; {} dudosos sin tocar ({} ms)",
-            v.resultado.conexiones.len(),
-            mods.len(),
+            "Conexión automática: {} de {}; {} dudosos sin tocar ({} ms)",
+            contar(v.resultado.conexiones.len(), "objeto", "objetos"),
+            contar(mods.len(), "mod", "mods"),
             v.resultado.descartados.len(),
             v.ms
         ),
+        format!("Recetas calculadas: {}; etiquetas madre: {}", v.calculadas.len(), v.resultado.padres.len()),
         "Detalle: /puente auto · /puente porque <objeto>".to_owned(),
     ]
+}
+
+fn contar(n: usize, uno: &str, varios: &str) -> String {
+    format!("{n} {}", if n == 1 { uno } else { varios })
+}
+
+/// `/puente porque` sin nada detrás.
+pub fn ayuda_de_porque() -> Vec<String> {
+    vec!["Uso: /puente porque <parte del id>. Ejemplo: /puente porque dust".to_owned()]
 }
 
 /// Las líneas cortas para `/puente`.
@@ -225,6 +279,7 @@ pub fn lista() -> Vec<String> {
     if todas.len() > TOPE {
         lineas.push(format!("… y {} más en sunrise-mods/puente-conexiones.txt", todas.len() - TOPE));
     }
+    lineas.extend(v.calculadas.iter().take(TOPE).map(linea_de_receta));
     lineas.extend(resumen_de(v));
     lineas
 }
@@ -236,6 +291,8 @@ pub fn porque(texto: &str) -> Vec<String> {
     let Some(v) = guard.as_ref() else { return vec!["Aún no hay datos.".to_owned()] };
     let mut lineas: Vec<String> = v.resultado.conexiones.iter().filter(|c| c.objeto.contains(texto)).map(linea).collect();
     lineas.extend(v.resultado.descartados.iter().filter(|(o, _)| o.contains(texto)).map(|(o, r)| format!("{o}: sin tocar, {r}")));
+    lineas.extend(v.calculadas.iter().filter(|c| c.motivo.contains(texto) || c.id.contains(texto)).map(linea_de_receta));
+    lineas.extend(v.notas.iter().filter(|n| n.contains(texto)).cloned());
     if lineas.is_empty() {
         lineas.push(format!("Nada añadido ni descartado con «{texto}»: ya venía etiquetado o su nombre no dice qué es."));
     }

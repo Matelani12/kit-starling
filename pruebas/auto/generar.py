@@ -8,13 +8,18 @@ def poner(ruta, dato):
     with open(ruta, 'w') as f:
         f.write(dato if isinstance(dato, str) else json.dumps(dato, ensure_ascii=False) + '\n')
 
-def mod(ident, nombre, desc, objetos, bloques, recetas, etiquetas_vacias=()):
+def mod(ident, nombre, desc, objetos, bloques, recetas, etiquetas_vacias=(), etiquetas=(), tipos=()):
     """objetos/bloques: {id: (modelo vanilla, nombre)}"""
     d = f'{R}/{ident}'
     shutil.rmtree(d, ignore_errors=True)
     poner(f'{d}/sunrise-mod.toml', f'id = "{ident}"\nname = "{nombre}"\nversion = "1.0.0"\ndescription = "{desc}"\ncapabilities = ["registries"]\nauthors = []\nside = "both"\n\n[native]\ngame = "26.3"\nsunrise = "e8f7d1528fd3384287110e52b62f770e0bae0df6"\n')
     poner(f'{d}/Cargo.toml', f'[package]\nname = "mod-{ident}"\nversion = "1.0.0"\nedition = "2024"\n\n[dependencies]\nsunrise-mod-api = {{ path = ".sunrise/sdk/api/crates/sunrise-mod-api" }}\n\n[lib]\ncrate-type = ["dylib"]\n')
-    poner(f'{d}/src/lib.rs', f'//! Mod inventado: {desc} No conoce ningún otro mod.\nuse mod_api::Hooks;\n\n#[derive(Default)]\nstruct Inventado;\n\n#[mod_api::sunrise_mod]\nimpl Hooks for Inventado {{}}\n')
+    usa, cuerpo = 'use mod_api::Hooks;', '{}'
+    if tipos:
+        usa = 'use mod_api::{Hooks, Registrar, RegistrationContext};'
+        lineas = ''.join(f'        r.register_recipe_type("{ident}:{x}");\n' for x in tipos)
+        cuerpo = '{\n    fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {\n' + lineas + '    }\n}'
+    poner(f'{d}/src/lib.rs', f'//! Mod inventado: {desc} No conoce ningún otro mod.\n{usa}\n\n#[derive(Default)]\nstruct Inventado;\n\n#[mod_api::sunrise_mod]\nimpl Hooks for Inventado {cuerpo}\n')
     idioma = {}
     for n, (modelo, texto) in objetos.items():
         poner(f'{d}/data/{ident}/sunrise/item/{n}.json', {'template': 'minecraft:stick'})
@@ -35,6 +40,9 @@ def mod(ident, nombre, desc, objetos, bloques, recetas, etiquetas_vacias=()):
     for t in etiquetas_vacias:
         ns, ruta = t.split(':')
         poner(f'{d}/data/{ns}/tags/item/{ruta}.json', {'values': []})
+    for t, valores in dict(etiquetas).items():
+        ns, ruta = t.split(':')
+        poner(f'{d}/data/{ns}/tags/item/{ruta}.json', {'values': valores})
 
 def sin_forma(entradas, salida, n=1):
     return {'type': 'minecraft:crafting_shapeless', 'ingredients': entradas, 'result': {'id': salida, 'count': n}}
@@ -79,8 +87,31 @@ mod(b, 'Prueba: taller', 'recetas normales con etiquetas comunes.',
 c = 'prueba_trampa'
 azar = horno(f'{c}:raw_mythril', f'{c}:mythril_ingot')
 azar['result']['chance'] = 0.5
+# Trampas de polvos (lingote conocido, pero dan de más) y de familias de máquina.
+extra_objetos = {'cobalto_ingot': ('iron_ingot', 'Lingote de cobalto'), 'cobalto_dust': ('gunpowder', 'Polvo que la máquina dobla'),
+                 'niquel_ingot': ('iron_ingot', 'Lingote de níquel'), 'niquel_dust': ('sugar', 'Polvo que sale de arena')}
+extra_etiquetas = {'c:ingots/cobalto': [f'{c}:cobalto_ingot'], 'c:ingots/niquel': [f'{c}:niquel_ingot']}
+for m in ('alfa', 'beta', 'gamma', 'delta'):
+    extra_objetos[f'raw_{m}'] = ('raw_iron', f'{m} en bruto')
+    extra_objetos[f'molido_{m}'] = ('gunpowder', f'{m} molido')
+    extra_etiquetas[f'c:raw_materials/{m}'] = [f'{c}:raw_{m}']
+for m in ('alfa', 'beta', 'gamma'):
+    extra_objetos[f'disco_{m}'] = ('paper', f'Disco de {m}')
+
+def maquina(tipo, m, salida, n=1):
+    return {'type': f'{c}:{tipo}', 'ingredients': [f'#c:raw_materials/{m}'], 'results': [{'id': f'{c}:{salida}', 'count': n}]}
+
+trampas = {'cobalto_doble': {'type': f'{c}:pulir', 'ingredients': ['#c:ingots/cobalto'], 'results': [{'id': f'{c}:cobalto_dust', 'count': 2}]},
+           'niquel_de_arena': {'type': f'{c}:pulir', 'ingredients': ['minecraft:sand'], 'results': [{'id': f'{c}:niquel_dust'}]}}
+# Familia que no se pone de acuerdo, familia de dos y familia sin objeto para el cuarto.
+for m, n in (('alfa', 1), ('beta', 2), ('gamma', 1)):
+    trampas[f'moler_{m}'] = maquina('moler', m, f'molido_{m}', n)
+    trampas[f'prensar_{m}'] = maquina('prensar', m, f'disco_{m}')
+for m in ('alfa', 'beta'):
+    trampas[f'lavar_{m}'] = maquina('lavar', m, f'molido_{m}')
+
 mod(c, 'Prueba: trampas', 'nombres que engañan.',
-    {'lead': ('lead', 'Correa'), 'copper_golem_ingot': ('copper_ingot', 'Lingote de gólem (adorno)'),
+    {**extra_objetos, 'lead': ('lead', 'Correa'), 'copper_golem_ingot': ('copper_ingot', 'Lingote de gólem (adorno)'),
      'gadget_ingot': ('gold_ingot', 'Lingote de artilugio'), 'raw_gadget': ('raw_gold', 'Artilugio en bruto'),
      'raw_mythril': ('raw_copper', 'Mitrilo en bruto'), 'mythril_ingot': ('netherite_ingot', 'Lingote de mitrilo'),
      'iron_dust': ('glowstone_dust', 'Polvo que sale doble'), 'bronce_nugget': ('gold_nugget', 'Pepita de cuatro'),
@@ -100,5 +131,6 @@ mod(c, 'Prueba: trampas', 'nombres que engañan.',
      'bronce_pepitas': sin_forma([f'{c}:bronce_ingot'], f'{c}:bronce_nugget', 4),
      'mena': sin_forma(['minecraft:gold_ingot', 'minecraft:stone'], f'{c}:gold_ore'),
      'mena_fundir': horno(f'{c}:gold_ore', 'minecraft:gold_ingot'),
-     'cana': sin_forma(['minecraft:stick', 'minecraft:string'], f'{c}:fishing_rod')})
+     'cana': sin_forma(['minecraft:stick', 'minecraft:string'], f'{c}:fishing_rod'), **trampas},
+    etiquetas=extra_etiquetas, tipos=('pulir', 'moler', 'prensar', 'lavar'))
 print('hecho')
