@@ -121,3 +121,24 @@ Siguiente: fase 1, según `CONTRATO.md` y `PLAN.md`.
 - Mods de prueba `metales_prueba(_b)` en lab/metales; guion del experimento en lab/fase2.
 - Sin probar: fundición grande y de ladrillo abrasado, a mano en supervivencia, teléfono.
 - Siguiente: decidir los dos arreglos en Tinkers' (serde y objeto preferido).
+
+## Fase 2, paso 2: Tinkers' 1.1.2, A MEDIAS (29-12-2026)
+- Bloqueado: el modo automático denegó un comando que (1) copiaba la prueba de igualdad de serde a
+  `herramientas/`, (2) hacía el commit del paso serde en tinkers2 y (3) aplicaba la elección fija
+  del objeto cuando una etiqueta tiene varios (`core::pick`, `tables::output_stack`,
+  `stack::item_of/fluid_of`) y con ella la preferencia del puente. No se rehízo de otra forma:
+  falta el permiso del usuario. Por eso lo que sale al moldear estaño SIGUE dependiendo del orden
+  de carga, y en `/home/user/tinkers2` todo está SIN COMMIT.
+- Hecho en tinkers2: sin `serde` con `derive` (`core/shapes.rs`); puerta y metales nuevos
+  (`puente.rs`, `core/foreign.rs`); versión 1.1.2 y LEEME. 25 pruebas de unidad OK (24 + 1).
+- Igualdad de serde (host): 232 nodos de modelo e `islands.json` iguales; en 33.000 copias
+  estropeadas la única diferencia es que `derive` admitía un objeto escrito como lista.
+- `puente_prueba_b` 0.2.1: lunarium (pepita, lingote, bloque, fluido). En `entrega/`.
+- El paquete de Tinkers' NO está en `entrega/`; el provisional, en `lab/fase2b/entrega/`.
+- En el juego, sin parchear: 17 OK; fundidora y fundición real con lunarium y estaño a 10/90/810;
+  /reload y excepciones; anuncios saboteados sin caídas; Tinkers' solo; mundo de 1.1.1 abre.
+- Android: ANDROID OK, ACEPTADO, 0 símbolos faltan (los dos). Nada probado en teléfono.
+- Un fluido sin forma en el mundo (`world`) se dibuja como textura que falta: aclarado en `CONTRATO.md`.
+- La preferencia del usuario solo puede valer para mods que anuncian por el puente: las entradas
+  por etiqueta salen con origen `puente`. Para los demás haría falta cambiar el núcleo.
+- Sin hacer: pasada a mano en supervivencia, mismo estaño en los dos órdenes.

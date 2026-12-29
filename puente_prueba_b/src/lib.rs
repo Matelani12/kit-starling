@@ -47,7 +47,12 @@ fn datos(tipo: &str) -> Result<String, String> {
     let lista = match tipo {
         TEMPERATURA => json!([{"id": "horno", "valor": {"grados": GRADOS.load(Ordering::SeqCst)}}]),
         "puente:material" => json!([
-            {"id": "lunarium", "valor": {"items": ["puente_prueba_b:lingote_lunarium"]}},
+            // Un metal que nadie conocía: trae sus objetos y su fluido. Las cantidades las pone quien funde.
+            {"id": "lunarium", "valor": {
+                "items": ["puente_prueba_b:lingote_lunarium"],
+                "formas": {"nugget": "puente_prueba_b:pepita_lunarium", "ingot": "puente_prueba_b:lingote_lunarium", "storage_block": "puente_prueba_b:bloque_lunarium"},
+                "fundido": {"fluido": "puente_prueba_b:lunarium_fundido", "temperatura": 700},
+            }},
             {"id": "cobalto", "valor": {"items": ["puente_prueba_b:lingote_cobalto"]}},
         ]),
         // Estropeado a propósito.

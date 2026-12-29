@@ -1,6 +1,6 @@
 id = "puente_prueba_b"
 name = "Puente: pruebas B"
-version = "0.2.0"
+version = "0.2.1"
 description = "Segundo mod de prueba: ofrece cosas que otro lee por el puente."
 capabilities = ["registries"]
 authors = []

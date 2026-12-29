@@ -86,3 +86,8 @@ El mod dueño del metal declara también su fluido y lo dice en `puente:material
 `formas` y `fundido` son opcionales, y sobran las formas que no existan. Las
 cantidades no se anuncian: las pone quien funde, para que nadie gane material.
 Un metal sin `fundido` y sin fluido conocido no se funde; no es un error.
+
+El fluido debe tener forma en el mundo (`"world"` en `data/<mod>/sunrise/fluid/<nombre>.json`;
+puede ir con `"bucket": false`). Sin ella el juego no tiene con qué dibujarlo dentro de un
+tanque y sale la textura de «falta» (visto en el juego). Objetos y fluido deben ser del mod
+que los anuncia.
