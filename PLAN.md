@@ -183,6 +183,19 @@ debe preguntar algo: al puente, o a las etiquetas, recetas y capacidades normale
 Falta averiguar si el puente puede añadir él mismo recetas o etiquetas al cargar, para que lleguen
 también a los mods que no lo conocen.
 
+Averiguado en la fase 2J: **sí puede** añadir recetas y etiquetas al cargar
+(`data_pack_files`), y llegan a mods que no lo conocen.
+
+Diseño (puente 0.4.0):
+1. **Etiquetas comunes que faltan.** Si un objeto se llama como un lingote, pepita, bloque, mineral
+   crudo, mena, polvo, placa, vara, gema, tablón o tronco **y** una receta, una etiqueta antigua
+   (`forge:`) u otra señal lo confirma, el puente lo suma a su etiqueta `c:` o de Minecraft. Así
+   las recetas normales de otro mod lo aceptan. Nunca quita ni cambia etiquetas.
+2. **Datos generales** por la puerta: familias de objetos, recetas y máquinas, con la señal usada.
+3. **Nada de recetas de máquinas inventadas**: el puente no sabe qué sería justo y podría regalar
+   material. Solo equivalencias.
+4. Todo sale en `/puente` con su motivo y se puede apagar en las excepciones.
+
 Terminado cuando: dos mods inventados, compilados por separado y que no conocen el puente, se
 complementan sin cambiar el puente; y un mod ajeno real, sin modificar, aporta datos correctos.
 Medir también los falsos emparejamientos con el juego base y todos los mods del laboratorio.
