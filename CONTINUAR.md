@@ -1,31 +1,36 @@
 # Cómo continuar en otra sesión
 
-Para el usuario: abre una sesión nueva con `kit-starling`, rama `claude/kind-hawking-z41ptz`, adjunta las
-capturas, el `.smod` de Twilight Forest y el de Thaumcraft 0.110.1, y escribe:
+Para el usuario: abre una sesión nueva con `kit-starling`, rama `claude/ecstatic-hawking-ntf72y`, adjunta el
+`.smod` de Twilight Forest y el de Thaumcraft 0.110.1, y escribe:
 
-> Lee CONTINUAR.md (rama claude/kind-hawking-z41ptz) y sigue con el mod puente. Te mando las capturas del
-> 0.5.0 y mi Twilight Forest.
+> Lee CONTINUAR.md (rama claude/ecstatic-hawking-ntf72y) y sigue con el mod puente. Te mando mi Twilight Forest.
 
-## Estado al 29-12-2026: 88 de 100
-Todo lo nuevo está en la rama `claude/kind-hawking-z41ptz`; `main` se quedó en el puente 0.4.0.
+## Estado al 29-12-2026
+Todo lo nuevo está en la rama `claude/ecstatic-hawking-ntf72y` (incluye `claude/kind-hawking-z41ptz`); `main` se
+quedó en el puente 0.4.0.
 
 | Pieza | Versión | Dónde está | Teléfono |
 |---|---|---|---|
-| Puente | 0.5.0 | `puente/`, `entrega/` | sin probar |
-| Tinkers' | 1.1.3 | `entrega/`; código = rama `tconstruct` (1.1.2) + `parches/` | sin probar |
-| Thaumcraft | 0.110.1 | lo tiene el usuario; aquí solo `parches/` | sin probar |
-
-Las tres se enviaron juntas al usuario y pasaron las pruebas en Linux y la comprobación de Android.
+| Puente | 0.5.0 | `puente/`, `entrega/` | OK |
+| Tinkers' | 1.1.3 | `entrega/`; código = rama `tconstruct` (1.1.2) + `parches/` | OK, menos bombas y tuberías |
+| Thaumcraft | 0.110.1 | lo tiene el usuario; aquí solo `parches/` | OK (aspectos) |
 
 ### Sigue, en este orden
-1. Revisar la prueba del teléfono. Se le pidió: `/puente` (0.5.0, 0 fallos), `/puente porque`, lingote de
-   estaño con Metallum 10, fundir y verter con el grifo y, si le carga, Create triturando el estaño de la
-   veta o una bomba en un tanque de Tinkers'. Corregir lo que falle.
-2. Aclarar el aviso «recipe cannot be placed» de las recetas de estaño (abajo).
-3. Fase 4: Twilight Forest (pedir su `.smod`). Ver `PLAN.md`.
-4. Guía para otros autores (fase 5 de `PLAN.md`).
-5. Mejoras posibles: aspectos para menas y metales en bruto; recetas calculadas con más de un ingrediente;
+1. Fase 4: Twilight Forest. **Falta su `.smod`**: el usuario lo anunció, pero solo llegaron las capturas.
+   Ver `PLAN.md`. Pedir también Thaumcraft 0.110.1.
+2. Sin ver aún en el teléfono: Create triturando el estaño y una bomba en un tanque de Tinkers'.
+3. Mejoras posibles: aspectos para menas y metales en bruto; recetas calculadas con más de un ingrediente;
    JEI con las recetas calculadas; multijugador y servidor dedicado (nada probado).
+
+### Hecho en la última sesión
+- Teléfono, puente 0.5.0 con Tinkers' 1.1.3 y Thaumcraft 0.110.1 (capturas `pruebas/telefono-050-*`): 0 fallos, 14
+  objetos de 2 mods, 42 dudosos, 6 recetas calculadas (Create: estaño, taumio y vacío), 33 madres, 160 ms;
+  estaño con Metallum 10; fundir y moldear bien.
+- Aviso «recipe cannot be placed»: inofensivo. Starling lee las recetas al arrancar, antes de pedir archivos
+  a los mods (`world_rest_common.rs`), y otra vez al abrir el mundo, ya con los del puente
+  (`world_entry_server.rs`). En Linux sale solo al arrancar; ni al abrir el mundo ni con `/reload`.
+- Fase 5: `guia/GUIA.md` y `guia/plantilla/` (mod `mi_mod`). En Linux compila, el puente la acepta, lee
+  materiales y también arranca sin el puente. Sin probar: Android y que otro mod llame a su función `sumar`.
 
 ### Para empezar
 - Lee después `ESTADO.md` (detalles, solo lo que haga falta) y `CONTRATO.md`.
@@ -80,15 +85,14 @@ Las tres se enviaron juntas al usuario y pasaron las pruebas en Linux y la compr
 - Puente 0.5.0 (hecho, Linux y Android OK; detalles en `ESTADO.md` y `CONTRATO.md`): polvos con material
   conocido, etiquetas madre, recetas de máquina calculadas por plantilla y ayuda en `/puente porque`.
   Con él, Create tritura, funde y lava el estaño ajeno igual que su zinc; se funden los polvos de Mekanism.
-  Falta el teléfono.
+  En el teléfono: OK (arriba).
 - Prueba conjunta (Linux): puente 0.5.0, Tinkers' 1.1.3, Thaumcraft 0.110.1 y los de prueba; y lo mismo con
   Create y Mekanism. 17 OK, dos órdenes, mundo de las versiones anteriores intacto, sin aspectos de más.
-  Aviso al cargar: «ingredient has no placement candidates; recipe cannot be placed: #c:plates/tin» (y
-  nuggets, storage_blocks). Causa sin aclarar; quizá el libro de recetas no las rellena solo.
+  El aviso «recipe cannot be placed» de esa prueba es inofensivo (causa arriba).
 
 ## Fase 3: Thaumcraft 0.110.1 (Linux, 29-12-2026)
 - `parches/thaumcraft-0.110.1-aspectos.patch`: se aplica con `git apply` sobre el paquete 0.110.0
-  descomprimido. Android: OK, ACEPTADO, 0 símbolos faltan. `.smod` enviado al usuario; falta su teléfono.
+  descomprimido. Android: OK, ACEPTADO, 0 símbolos faltan. En el teléfono: OK.
 - 225 objetos ganan aspectos con Tinkers' y los mods de prueba (65-280 ms); 358 con Create y Mekanism
   (337 ms). Mismo resultado en dos órdenes de carga; sin el puente, igual que antes. 192 pruebas de unidad.
 - El usuario corrige a mano en `sunrise-mods/thaumcraft-aspectos.json`; la lista calculada queda en
@@ -103,7 +107,7 @@ Las tres se enviaron juntas al usuario y pasaron las pruebas en Linux y la compr
   cantidades exactas; rangedpumps llena un tanque de agua (copia de laboratorio con una receta corregida).
 - Mod de prueba: `pruebas/fluidos/prueba_tubo`. Android: OK, ACEPTADO, 0 símbolos faltan.
 - Grifos, canales, aleador, fundición abrasada y mundo de la 1.1.2: igual que en la 1.1.2, sin pérdidas.
-- Enviados al usuario juntos: puente 0.5.0, Tinkers' 1.1.3 y Thaumcraft 0.110.1. Falta su teléfono.
+- Enviados al usuario juntos: puente 0.5.0, Tinkers' 1.1.3 y Thaumcraft 0.110.1; vistos en su teléfono.
 
 ## Fase 2, decisiones (29-12-2026)
 
