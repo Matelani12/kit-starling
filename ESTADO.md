@@ -19,6 +19,14 @@
 - puente declara `puente:servicios_v1`; el mod de prueba declara `puente_prueba:puente_v1`.
   Cada uno lee el registro del otro, sin dependencias.
 
+## Android y paquetes
+- `comprobar.py --build`: los dos, por separado, ANDROID OK (lab/logs/and-*.log).
+- `modcheck.py` (mod-builds dbc2953): los dos ACEPTADO; una copia con un crate inventado, RECHAZADO.
+- `simbolos.py`: contra una base Android compilada con el mod plantilla, faltan 0 símbolos.
+  Contra el APK oficial no sirve comparar: nuestra base local tiene otros hashes (hasta std).
+- Paquetes en `entrega/`.
+- NADA probado en un teléfono.
+
 ## Problemas abiertos
 - El JSON de la versión que publica Mojang hoy no es el fijado: usar el de `manifest_sha1`
   de research-lock.json (minecraft.py ya lo hace).
@@ -26,6 +34,9 @@
   lab/starling/Cargo.lock a la ruta que indica el error y repetir.
 - libsunrise_patch.so sale distinto en cada compilación; al juntar se usa el del primero
   (probado en los dos órdenes).
+
+- La build Android sin red pide `wasip1`: hacer antes el cargo fetch que ya incluye
+  preparar_android.sh.
 
 ## Cómo repetir (scripts en `herramientas/`, se copian a lab/scripts; env.sh a lab/)
     lab/scripts/build.sh /home/user/puente-starling/puente puente
@@ -36,5 +47,15 @@
     lab/scripts/juntos.sh juntos --world T2 --creative
     python3 lab/scripts/ctl.py lab/xdg/ctl.sock "command puente_prueba" "chat-log 10" "quit"
 
+Android y paquetes:
+
+    bash lab/scripts/preparar_android.sh                       # una vez
+    cp lab/build/puente/target/sunrise-mod/puente.smod entrega/puente-0.1.0.smod   # igual el otro
+    python3 -I lab/scripts/modcheck.py /home/user/lab entrega/*.smod
+    python3 lab/scripts/comprobar.py /home/user/lab entrega/puente-0.1.0.smod --build
+    python3 -I lab/scripts/simbolos.py lab/base-tpl lab/andr/out/*/libpuente*.so
+
 ## Siguiente paso
-- Comprobación de Android (lab/scripts/preparar_android.sh, en curso), mod_lib.check y empaquetar.
+- Prueba del usuario en su teléfono: instalar los dos .smod de `entrega/` (abrirlos con la app
+  Starling, no copiarlos a sunrise-mods), Opciones > Mods > Compile y reiniciar; entrar a un
+  mundo y anotar las líneas [Puente] (repetir con /puente_prueba). Si salen 3 OK, fase 1.

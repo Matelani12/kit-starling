@@ -16,6 +16,7 @@ if [ ! -f "$A/src/functions.json" ]; then
 fi
 cd "$A/src"
 cargo fetch -q || true
+RUSTC_BOOTSTRAP=1 cargo fetch -q --manifest-path "$(rustc --print sysroot)/lib/rustlib/src/rust/library/Cargo.toml" || true
 [ -x target/host-tools/release/sunrise-android-patch ] || \
   CARGO_TARGET_DIR=$PWD/target/host-tools cargo build --release -q -p sunrise-native-build --bin sunrise-android-patch
 echo READY
