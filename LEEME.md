@@ -18,12 +18,18 @@ Port a Rust nativo de Tinkers' Construct 3.12.1 (SlimeKnights, licencia MIT, Min
 ## Con JEI
 Es opcional. Con «JEI para Starling» instalado salen las recetas del mod (piezas, estación, modificadores, fundición, moldes, aleaciones…) y el botón «+» coloca los ingredientes. Deja apagado el JEI que trae Starling.
 
+## Con el mod Puente
+Es opcional. Si otro mod anuncia por el puente un metal que Tinkers' no conoce, con su propio fluido (que debe tener forma en el mundo, `world`), la fundidora y la fundición lo funden (pepita 10, lingote 90, bloque 810 mB; bruto y mena como el estaño) y se moldea en pepita y lingote con los moldes de siempre, y en bloque en la cuenca. No salen en JEI ni hay herramientas de ese metal. Los anuncios que no cuadran se ignoran y quedan en el registro.
+
+## Cambios
+- **1.1.2**: convive en Linux con otros mods (sin `serde` con `derive`); conexión con el mod Puente para metales nuevos.
+
 ## Teclas
 - **I**: cosas de las grebas (Shift: bolsillos; Control: cinturón; sola: correa de escudo o mesa de trabajo portátil).
 - **Z**: casco (Shift: bolsillos; sola: cambia de mapa o mira con el catalejo; agachado con cráneo de creeper: autodestrucción). En el inventario, clic derecho con el cursor vacío abre los bolsillos de una herramienta.
 
 ## Qué es distinto del original
-- Aparte de JEI, no hay integración con otros mods (metales ajenos…). 16 materiales que solo existían con otros mods no están.
+- Con otros mods: los metales que ya conoce (estaño, plomo…) se funden y moldean por las etiquetas `c:`. Con el mod **Puente** instalado, también los metales nuevos que otro mod anuncie (ver abajo). 16 materiales que solo existían con otros mods no están.
 - Limos: usan el limo de vanilla con otro aspecto; no llevan armadura; los terracubos no salen en el agua y el saqueo no aumenta su botín.
 - Árboles sin raíces ni adornos especiales del original.
 - Las mangas solo aceptan los objetos arrojadizos del mod. El carcaj se abre agachado + atacar.

@@ -1,12 +1,11 @@
 [package]
 name = "tconstruct"
-version = "1.1.1"
+version = "1.1.2"
 edition = "2024"
 license = "MIT"
 
 [dependencies]
 sunrise-mod-api = { path = ".sunrise/sdk/api/crates/sunrise-mod-api" }
-serde = { version = "1", features = ["derive"] }
 # sin opciones: una que el juego no usa recompila sus librerías y el teléfono no abre ningún mod
 serde_json = "1"
 log = "0.4"

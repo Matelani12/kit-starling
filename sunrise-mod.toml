@@ -1,6 +1,6 @@
 id = "tconstruct"
 name = "Tinkers' Construct"
-version = "1.1.1"
+version = "1.1.2"
 description = "Modular tools, the smeltery and slime islands: a Rust port of SlimeKnights' Tinkers' Construct."
 authors = ["SlimeKnights", "mDiyo", "boni", "KnightMiner", "jadedcat"]
 license = "MIT"

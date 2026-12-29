@@ -12,6 +12,7 @@ mod jei;
 mod jei_api;
 mod models;
 mod nbt;
+mod puente;
 mod ranged_client;
 mod screens;
 mod slimes;
@@ -78,6 +79,7 @@ impl Hooks for Mod {
         books::register(r);
         crystals::register(r);
         jei::register(r);
+        puente::register(r);
     }
     fn screen_render_post(&self, host: &dyn ClientHost, event: &mut mod_api::ScreenRenderPostEvent<'_>) { books::draw(host, event.draw, event.screen); }
     fn screen_mouse_button_pressed_pre(&self, _host: &mut dyn ClientHost, event: &mut mod_api::ScreenMouseButtonPressedPreEvent<'_>) -> Flow { if books::click(event.screen, event.button) { Flow::Cancel } else { Flow::Continue } }
@@ -85,7 +87,7 @@ impl Hooks for Mod {
     fn screen_init_post(&self, _host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) { screens::init(event); }
     fn screen_mouse_scrolled_pre(&self, _host: &mut dyn ClientHost, event: &mut ScreenMouseScrolledPreEvent<'_>) -> Flow { if books::wheel(event.screen, event.scroll[1]) || screens::wheel(event) || smeltery_client::wheel(event.screen.menu, event.screen.mouse, event.scroll[1]) { Flow::Cancel } else { Flow::Continue } }
     fn screen_exclusion_areas(&self, _host: &dyn ClientHost, event: &mut ScreenExclusionAreasEvent<'_>) { screens::areas(event); event.areas.extend(smeltery_client::area(event.screen.menu)); }
-    fn server_stopped(&self, _host: &mut dyn ServerHost, _event: &mut mod_api::ServerStoppedEvent) { treasure::stopped(); world::forget(); slimes::forget(); gadgets::forget(); smeltery::forget(); effects::stopped(); effects::worn::stopped(); }
+    fn server_stopped(&self, _host: &mut dyn ServerHost, _event: &mut mod_api::ServerStoppedEvent) { treasure::stopped(); world::forget(); slimes::forget(); gadgets::forget(); smeltery::forget(); puente::stopped(); effects::stopped(); effects::worn::stopped(); }
     fn menu_links(&self, host: &mut dyn ServerHost, event: &mut MenuLinksEvent<'_>) { tables::links(host, event); smeltery::links(host, event); }
 
     fn register_item_models(&self, _cx: &RegistrationContext, event: &mut RegisterItemModelsEvent<'_>) { models::register(event); }
@@ -110,7 +112,7 @@ impl Hooks for Mod {
     }
 
     // ---- efectos de las herramientas en el juego
-    fn tags_updated(&self, _context: &dyn mod_api::ReloadContext, _event: &mut mod_api::TagsUpdatedEvent) { effects::forget_facts(); }
+    fn tags_updated(&self, _context: &dyn mod_api::ReloadContext, _event: &mut mod_api::TagsUpdatedEvent) { effects::forget_facts(); puente::reloaded(); }
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut mod_api::ServerTickEvent<'_>) {
         if !matches!(event.phase, mod_api::ServerTickPhase::ServerTickEnd { .. }) { return; }
         effects::facts(host);
@@ -119,6 +121,7 @@ impl Hooks for Mod {
         effects::flush(host);
         effects::armor::forget_mobs(host);
         gadgets::tick(host);
+        puente::tick(host);
         inventory::tick(host);
         treasure::server_tick();
     }

@@ -120,7 +120,7 @@ pub const SMELTERY: Rate = Rate(12, 8);
 pub const FOUNDRY: Rate = Rate(9, 4);
 pub const BYPRODUCT: Rate = Rate(3, 4);
 impl Rate {
-    fn apply(self, kind: &str, n: i64) -> i64 { match kind { "metal" => n * self.0 / 9, "gem" => n * self.1 / 4, _ => n } }
+    pub(super) fn apply(self, kind: &str, n: i64) -> i64 { match kind { "metal" => n * self.0 / 9, "gem" => n * self.1 / 4, _ => n } }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -173,7 +173,7 @@ pub fn melt(i: &Item, rate: Rate, tags: &dyn Tags) -> Option<Melt> {
             return Some(Melt { temperature, time, output, byproducts });
         }
     }
-    None
+    super::foreign::melt(i, rate)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -277,6 +277,8 @@ pub enum Made {
     Filled(Vessel),
     /// Poción (`minecraft:potion`, flecha…) con lo que diga el líquido.
     Potion(&'static str),
+    /// Un objeto de un metal anunciado por el puente.
+    Id(String),
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cast { pub amount: i64, pub time: i64, pub consumed: bool, pub switch: bool, pub made: Made }
@@ -297,6 +299,8 @@ fn part_ok(part: &str, m: &str) -> bool { short(part).starts_with("fake_") || st
 
 /// Qué se moldea al verter ese líquido con ese molde. `table`: mesa; si no, cuenca.
 pub fn cast(table: bool, mold: Option<&Item>, f: &Fluid, tags: &dyn Tags) -> Option<Cast> {
+    // un fluido anunciado no aparece en ninguna receta: solo da sus propias formas
+    if let Some(c) = super::foreign::cast(table, mold, f, tags) { return Some(c); }
     let empty = Item::default();
     let m = mold.unwrap_or(&empty);
     let on = |t: &'static str, b: &'static str| if table { t } else { b };

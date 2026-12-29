@@ -239,6 +239,7 @@ fn melts() -> MutexGuard<'static, HashMap<(i64, String), Option<Arc<Melt>>>> { M
 static SIGNAL: LazyLock<Mutex<HashMap<(String, Pos), i32>>> = LazyLock::new(Default::default);
 fn signals() -> MutexGuard<'static, HashMap<(String, Pos), i32>> { SIGNAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner) }
 pub fn forget() { melts().clear(); signals().clear(); }
+pub fn forget_melts() { melts().clear(); }
 fn melt(host: &dyn Host, s: &ItemStack, rate: Rate) -> Option<Arc<Melt>> {
     let i = stack::item(host, s)?;
     let plain = i.tool.is_none() && i.material.is_none() && i.damage == 0 && i.fluid.is_none();
@@ -592,6 +593,7 @@ fn made(host: &dyn Host, m: &Made, mold: Option<&ItemStack>, f: &Fluid) -> Optio
         Made::Tool { tool, damage } => { let mut s = mold?.clone().with_count(1); stack::write(host, &mut s, tool); s.set_damage((*damage).max(0) as u32); Some(s) }
         Made::Copy => Some(mold?.clone().with_count(1)),
         Made::Filled(v) => stack::vessel(host, mold?, v, f),
+        Made::Id(id) => of(id),
         Made::Potion(id) => { let mut s = of(id)?; if let Some(p) = &f.potion { stack::set_potion(&mut s, p); } Some(s) }
     }
 }

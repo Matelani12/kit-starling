@@ -318,3 +318,67 @@ mod worktable {
         assert!(result(&f, &b, &[it("tconstruct:sky_slime_crystal", 1), it("minecraft:lapis_lazuli", 9)], "tconstruct:sharpness", &T).is_err());
     }
 }
+
+/// Metales anunciados por el puente: cantidades y tiempos como los del estaño, y anuncios estropeados.
+#[test]
+fn announced_metals() {
+    use super::{foreign, recipes::Item, smeltery::{self as sm, Fluid}};
+    struct W;
+    impl Tags for W {
+        fn has(&self, item: &str, tag: &str) -> bool { T.has(item, tag) }
+        fn fluid(&self, id: &str, tag: &str) -> bool { id == "m:copy" && tag == "c:molten_tin" || T.fluid(id, tag) }
+        fn fluid_of(&self, tag: &str) -> Option<String> { T.fluid_of(tag) }
+        fn item_of(&self, tag: &str) -> Option<String> { T.item_of(tag) }
+    }
+    impl foreign::World for W {
+        fn item(&self, id: &str) -> bool { !id.ends_with("missing") }
+        fn has_fluid(&self, id: &str) -> bool { !id.ends_with("missing") }
+    }
+    let entry = |id: &str, value: serde_json::Value| json!({"origen": "m", "id": id, "valor": value});
+    let good = |n: &str| json!({"items": [format!("m:{n}_ingot")], "formas": {"nugget": format!("m:{n}_nugget"), "ingot": format!("m:{n}_ingot"), "storage_block": format!("m:{n}_block"), "raw_material": format!("m:{n}_raw"), "ore": format!("m:{n}_ore")}, "fundido": {"fluido": format!("m:{n}"), "temperatura": 225}});
+    let bad = |fluid: &str, t: serde_json::Value| json!({"items": ["m:x"], "fundido": {"fluido": fluid, "temperatura": t}});
+    let mut log = vec![];
+    let metals = foreign::read(&[
+        entry("lunarium", good("lunarium")),
+        entry("tin", good("tin2")),
+        entry("hot", bad("m:hot", json!(1_000_000))),
+        entry("text", bad("m:text", json!("700"))),
+        entry("nofluid", bad("m:missing", json!(500))),
+        entry("stolen", bad("minecraft:lava", json!(500))),
+        entry("tincopy", bad("m:copy", json!(500))),
+        entry("iron_copy", json!({"items": ["minecraft:iron_ingot", "other:thing", "m:missing", 7], "fundido": {"fluido": "m:ironcopy", "temperatura": 500}})),
+        entry("twin_a", json!({"items": ["m:shared"], "fundido": {"fluido": "m:a", "temperatura": 500}})),
+        entry("twin_b", json!({"items": ["m:shared"], "fundido": {"fluido": "m:b", "temperatura": 500}})),
+        entry("same_a", json!({"items": ["m:sa"], "fundido": {"fluido": "m:one", "temperatura": 500}})),
+        entry("same_b", json!({"items": ["m:sb"], "fundido": {"fluido": "m:one", "temperatura": 500}})),
+        entry("two_forms", json!({"formas": {"nugget": "m:t", "storage_block": "m:t"}, "fundido": {"fluido": "m:t", "temperatura": 500}})),
+        entry("junk", json!(3)),
+        json!({"origen": "puente", "id": "tagged", "valor": {"items": ["minecraft:iron_ingot"]}}),
+        entry("tagged", json!({"fundido": {"fluido": "m:tagged", "temperatura": 500}})),
+    ], &W, &mut log);
+    let names: Vec<&str> = metals.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["iron_copy", "lunarium", "tagged", "twin_a", "twin_b", "two_forms"], "{log:?}");
+    for m in &metals { if m.name != "lunarium" { assert!(m.inputs.is_empty(), "{m:?} {log:?}"); } }
+    assert!(log.iter().any(|l| l.contains("minecraft:iron_ingot ya se funde")), "{log:?}");
+    foreign::set(metals);
+    // contra las recetas de estaño del mod, que están a 225 grados
+    for (mine, tin) in [("nugget", "nugget"), ("ingot", "ingot"), ("block", "block"), ("raw", "raw"), ("ore", "ore_singular")] {
+        let r = &super::data::DATA.recipes[if matches!(mine, "raw" | "ore") { "tconstruct:ore_melting" } else { "tconstruct:melting" }][format!("smeltery/melting/metal/tin/{tin}").as_str()];
+        for rate in [sm::MELTER, sm::SMELTERY] {
+            let got = sm::melt(&Item { id: format!("m:lunarium_{mine}"), count: 1, ..Default::default() }, rate, &T).unwrap();
+            let base = r["result"]["amount"].as_i64().unwrap();
+            let want = if r["rate"] == "metal" { base * rate.0 / 9 } else { base };
+            assert_eq!((got.output.amount, got.time, got.temperature), (want, r["time"].as_i64().unwrap(), 225), "{mine}");
+        }
+    }
+    let f = Fluid::new("m:lunarium", 810);
+    let mold = |id: &str| Item { id: id.into(), count: 1, ..Default::default() };
+    for (cast, amount, time, consumed) in [("tconstruct:ingot_cast", 90, 39, false), ("tconstruct:nugget_cast", 10, 13, false), ("tconstruct:ingot_sand_cast", 90, 39, true), ("tconstruct:nugget_red_sand_cast", 10, 13, true)] {
+        let c = sm::cast(true, Some(&mold(cast)), &f, &T).unwrap_or_else(|| panic!("{cast}"));
+        assert_eq!((c.amount, c.time, c.consumed), (amount, time, consumed), "{cast}");
+    }
+    let block = sm::cast(false, None, &f, &T).unwrap();
+    assert_eq!((block.amount, block.time), (810, 117));
+    assert!(sm::cast(true, None, &f, &T).is_none());
+    foreign::set(vec![]);
+}

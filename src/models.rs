@@ -1,23 +1,8 @@
 //! Dibujo de herramientas y piezas: una capa por parte, según el material guardado en el objeto.
-use crate::core::{data::DATA, recipes, short};
+use crate::core::{data::DATA, recipes, short, shapes::{self, Draw, Node, Over}};
 use crate::stack;
 use mod_api::{Identifier, ItemModelChildren, ItemModelLayer, ItemStack, ItemTransformMode, RegisterItemModelsEvent, RegisterItemTintSourcesEvent, Tag};
-use serde::Deserialize;
-use std::collections::{HashMap, HashSet};
-
-#[derive(Deserialize, Default)]
-struct PartNode { #[serde(default = "none")] index: i64, #[serde(default)] mats: HashMap<String, String> }
-fn none() -> i64 { -1 }
-#[derive(Deserialize, Default)]
-struct Node { #[serde(default)] parts: Vec<PartNode>, #[serde(default)] mods: HashMap<String, String>, #[serde(default)] tinted: serde_json::Map<String, serde_json::Value>, #[serde(default)] draw: Draw }
-
-/// Un dibujo encima de las piezas: `k` fijo, o uno de `m` según lo que diga `pick`.
-#[derive(Deserialize, Default, Clone)]
-struct Over { #[serde(default)] k: String, #[serde(default)] pick: String, #[serde(default)] m: HashMap<String, String>, #[serde(default)] tank: String, #[serde(default, rename = "if")] when: Option<(Vec<String>, usize, bool)> }
-#[derive(Deserialize, Default, Clone)]
-struct First { #[serde(default)] r#mod: String, l: Vec<Over> }
-#[derive(Deserialize, Default, Clone)]
-struct Draw { #[serde(default)] first: Vec<First>, #[serde(default)] mods: HashMap<String, Vec<Over>> }
+use std::collections::HashSet;
 
 struct Bound { draw: Draw, parts: Vec<(i64, HashSet<String>, HashSet<String>)>, mods: HashSet<String> }
 
@@ -102,7 +87,7 @@ fn state(host: &dyn mod_api::ClientHost, input: &mod_api::ItemModelUpdateInput<'
 pub fn register(event: &mut RegisterItemModelsEvent<'_>) {
     event.register(Identifier::parse("tconstruct:tool").unwrap(), |config, children| {
         let raw: mod_api::serde_json::Value = config.decode()?;
-        let node: Node = serde_json::from_str(&raw.to_string()).map_err(|e| e.to_string())?;
+        let node: Node = shapes::from_str(&raw.to_string())?;
         children.add_object("tinted")?;
         let bound = bind(&node, children)?;
         // los estados (rota, cargando…) son nodos completos del mismo tipo

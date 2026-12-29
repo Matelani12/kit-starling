@@ -183,6 +183,7 @@ fn amount(host: &dyn Host, id: Option<&str>, mut n: i64) -> Vec<Text> {
     let tags = stack::HostTags(host);
     let units: &[(&str, i64)] = match id {
         None => &[("ingot", INGOT)],
+        Some(id) if crate::core::foreign::is_fluid(id) => &[("block", 810), ("ingot", 90), ("nugget", 10)],
         Some(id) => [
             ("metal", &[("block", 810), ("ingot", 90), ("nugget", 10)][..]), ("gem_large", &[("block", 900), ("gem", 100), ("shard", 25)]), ("gem_small", &[("block", 400), ("gem", 100), ("shard", 25)]),
             ("slime", &[("block", 2250), ("slimeball", 250), ("drop", 50)]), ("glass", &[("block", 1000), ("pane", 250)]), ("clay", &[("block", 1000), ("brick", 250)]), ("bottle", &[("bucket", 1000), ("bottle", 250), ("drop", 50)]),

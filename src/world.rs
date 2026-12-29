@@ -1,12 +1,11 @@
 //! El mundo: islas de limo, árboles y hongos, hierba, enredaderas, brotes de cristal y limos propios.
-use crate::{core::short, effects::lock, nbt::{self, Get}};
+use crate::{core::{short, shapes::{self, Islands}}, effects::lock, nbt::{self, Get}};
 use mod_api::{
     BlockMetadata, BlockPart, BlockPos, BlockState, BlockUpdateFlags, BoundingBox, Compound, DatapackField, DatapackFieldKind, DatapackValue, FeatureContext, FeatureError, FeatureType, Flow,
     FoundStructure, GenerationContext, HeightmapType, LevelHost, LevelSide, LevelWriteHost, PieceContext, Registrar, ServerHost, StructureError, StructurePiece, StructureType, Tag, TagKey,
 };
 use mod_api::{HostBlockStates as _, HostSide, InteractionResult};
-use serde::Deserialize;
-use std::{collections::{BTreeMap, HashMap, HashSet}, sync::{Arc, LazyLock, Mutex}};
+use std::{collections::{HashMap, HashSet}, sync::{Arc, LazyLock, Mutex}};
 
 type Pos = [i32; 3];
 const SIDES: [(&str, Pos); 4] = [("north", [0, 0, -1]), ("south", [0, 0, 1]), ("west", [-1, 0, 0]), ("east", [1, 0, 0])];
@@ -68,13 +67,7 @@ fn grow_vine<A: Area>(a: &mut A, p: Pos, s: BlockState) -> bool {
 }
 
 // ------------------------------------------------------------------ islas
-#[derive(Deserialize)]
-struct Shape { size: Pos, blocks: String }
-#[derive(Deserialize)]
-struct Kind { sea: bool, palettes: Vec<HashMap<char, String>>, trees: Vec<(String, i32)>, grasses: Vec<(String, i32)>, vines: Option<String> }
-#[derive(Deserialize)]
-struct Islands { shapes: Vec<Shape>, kinds: BTreeMap<String, Kind> }
-static ISLANDS: LazyLock<Islands> = LazyLock::new(|| serde_json::from_str(include_str!("gen/islands.json")).expect("islas"));
+static ISLANDS: LazyLock<Islands> = LazyLock::new(|| shapes::from_str(include_str!("gen/islands.json")).expect("islas"));
 /// (posición en el molde, letra)
 static CELLS: LazyLock<Vec<Vec<(Pos, char)>>> = LazyLock::new(|| ISLANDS.shapes.iter().map(|s| {
     let ([w, _, d], mut i, mut n, mut out) = (s.size, 0, 0, vec![]);

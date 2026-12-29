@@ -1,8 +1,10 @@
 //! Núcleo de Tinkers' Construct sin tocar el juego: datos, fórmulas y cálculo de herramientas.
 //! Interpreta los mismos JSON del mod original (src/gen, los escribe bin/conv.py).
 pub mod data;
+pub mod foreign;
 pub mod formula;
 pub mod recipes;
+pub mod shapes;
 pub mod smeltery;
 pub mod tool;
 pub mod worktable;
