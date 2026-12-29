@@ -145,6 +145,26 @@ mods, así que hay que comprobar cuál de las dos cosas es cierta. Orden de trab
 3. Un metal desconocido necesita un fluido: como se declaran al arrancar, se
    estudia un fluido común con el metal guardado como dato, o que lo traiga su mod.
 
+### Fase 2J. JEI entiende mods nuevos sin cambiar (idea del usuario; ver AUTOMATICO.md)
+
+El ideal del usuario: un mod como JEI se complementa con cualquier mod nuevo sin
+que nadie lo modifique. El puente traduce.
+
+- "JEI para Starling" busca en cada mod el registro `<id>:jei_plugin_v1`. El puente
+  publica uno solo, con las recetas que cualquier mod le entregue.
+- Con el JEI que trae Starling no se puede así: exige compilar los mods juntos.
+- Las recetas se publican en un registro de datos que también lea el cliente, porque
+  JEI vive en la pantalla y la puerta del puente solo existe en el servidor.
+- Señales, de más a menos fiable: lo que el mod declara, capacidad del bloque,
+  etiqueta `c:`, receta normal, receta JSON de tipo desconocido, nombre con
+  comprobación. El nombre solo nunca basta: `minecraft:lead` es la rienda, no plomo.
+- Lo deducido se marca como tal, y las excepciones pueden apagarlo.
+- Orden: 1) recetas declaradas y complemento de JEI; 2) recetas JSON de tipos
+  desconocidos; 3) nombre con comprobación; 4) multijugador.
+- **Listo cuando:** un mod inventado, que JEI y el puente no conocen, muestra sus
+  recetas en JEI sin cambiar ninguno de los dos.
+- **Necesita:** "JEI para Starling" (`.smod` y, si existe, su código).
+
 ### Fase 3. Thaumcraft calcula aspectos solo
 - Sumar los aspectos de los ingredientes de cada receta, con límite y excepciones.
 - Evitar bucles (A hace B y B hace A) y respetar los aspectos puestos a mano.
