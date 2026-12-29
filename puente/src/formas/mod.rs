@@ -509,6 +509,43 @@ pub fn resumen(host: &mut dyn ServerHost) -> Vec<String> {
     ]
 }
 
+/// Lo que JEI enseña de las conexiones: las reglas en marcha y cuánto vale cada objeto.
+pub fn para_pantalla(host: &mut dyn ServerHost) -> Result<String, String> {
+    /// Más no caben cómodamente en la pantalla ni en la red.
+    const OBJETOS: usize = 5000;
+    let t = todo(host)?;
+    // Lo que tiene nombre en el juego va marcado: lo traduce la pantalla, que sabe su idioma.
+    let titulo = |clase: &str, n: &str| match n.split_once(':') {
+        Some(("fluido" | "objeto", _)) if clase.is_empty() => format!("⟦{n}⟧"),
+        _ if clase.is_empty() => {
+            let otro = t.sucesos.get(n).or_else(|| t.valores.get(n).map(|(titulo, _)| titulo));
+            otro.cloned().unwrap_or_else(|| t.titulo(n))
+        }
+        _ if matches!(clase, "efecto" | "objeto" | "bloque" | "criatura") && !n.contains('*') => format!("⟦{clase}:{n}⟧"),
+        _ => n.to_owned(),
+    };
+    let reglas: Vec<Value> = t
+        .reglas
+        .iter()
+        .filter_map(|p| Some((&p.nombre, p.en_marcha()?)))
+        .map(|(nombre, r)| {
+            let [entra, sale] = r.cosas().map(|v| v.into_iter().map(|(clase, id, n)| json!([clase, id, n])).collect::<Vec<_>>());
+            json!({"id": nombre, "texto": r.explicar_con(&titulo), "entra": entra, "sale": sale})
+        })
+        .collect();
+    let mut quedan = OBJETOS;
+    let valores: Vec<Value> = t
+        .valores
+        .iter()
+        .map(|(nombre, (titulo, tabla))| {
+            let tabla: BTreeMap<&String, &i64> = tabla.iter().take(quedan).collect();
+            quedan -= tabla.len();
+            json!({"id": nombre, "titulo": titulo, "tabla": tabla})
+        })
+        .collect();
+    Ok(json!({"reglas": reglas, "valores": valores}).to_string())
+}
+
 pub fn mecanicas(host: &mut dyn ServerHost) -> Vec<String> {
     let t = match todo(host) {
         Ok(t) => t,

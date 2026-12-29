@@ -326,4 +326,16 @@ Encargo del usuario sobre su «JEI para Starling» 26.3.4 (MIT). En el repositor
   trocitos de rueda. Por eso la ficha nunca tapa el inventario y la llave abre los ajustes completos.
 - Linux: ficha, recetas, atrás, catalejo, mods, filtro y ajustes, con ratón simulado (`pruebas/linux-jei-*.png`). 52 pruebas de unidad.
   ANDROID OK, ACEPTADO, 0 símbolos faltan.
-- Sin probar: dedos de verdad en el teléfono. El catalejo no puede leer lo tomado en creativo (avisa).
+- El usuario lo probó en su teléfono: «funciona bien». El catalejo no puede leer lo tomado en creativo (avisa).
+
+## Puente 0.8.0: las conexiones se ven en JEI (29-12-2026)
+Antes las reglas solo se leían en el chat. Ahora «usos» del conversor las enseña, con nombres traducidos, y cada valor
+de objeto tiene su página. Código: `jei/conexiones.rs`, `jei/textos.rs`, `formas::para_pantalla`.
+- El servidor lo manda por el canal opcional `puente:conexiones`, a trozos, al entrar (`player_logged_in`) y en cada
+  `/reload` (`datapack_sync`). En `datapack_sync` de la entrada el jugador aún no está puesto (`StaleEpoch`): por eso las dos.
+- JEI lo lee al llegar las recetas, justo después. Una regla puesta desde el chat no sale en JEI hasta `/reload` o volver a entrar.
+- Linux: 44/44 de unidad; núcleo limpio; 6 reglas y 25 valores vistos; anfitrión e invitado, igual (30 más con 5
+  reglas); apagado, desaparecen y las reglas siguen; `/reload` no las duplica. Capturas `pruebas/linux-080-jei-*`.
+- Mods reales (Tinkers', Thaumcraft, Bosque): 17 OK, 0 FALLO y las mismas cuentas que la 0.7.1 con los mismos mods. ANDROID OK, ACEPTADO, 0 símbolos faltan.
+- Desde un objeto que gasta una regla (carbón) se llega a ella.
+- Sin probar: teléfono; un invitado sin el puente; mundo con más de 5000 valores.

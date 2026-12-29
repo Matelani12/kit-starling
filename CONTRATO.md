@@ -308,6 +308,11 @@ En `data/<mod>/puente/reglas/*.json` (de un mod o datapack) o en `sunrise-mods/p
 - Si falta un mod, la regla espera. Si está mal escrita, `/puente reglas` dice por qué.
 - Se rechazan las conversiones que al dar la vuelta regalan recursos. Una regla no se dispara a sí misma.
 
+**En JEI (0.8.0).** «Usos» del conversor enseña cada regla en marcha con el nombre que puso su mod; el objeto o
+líquido que gasta o da una regla también lleva a ella, y cada `puente:valor_objeto` tiene su página «Valor: …». No hay
+que declarar nada: sale de los `nombre` de las formas. Se pone al día al entrar al mundo y con `/reload`. Se apaga con
+`{"tipos": ["puente:conexiones"]}` en las excepciones.
+
 Órdenes: `/puente mecanicas`, `/puente reglas`; con permisos, `/puente une <suceso> <cosa> <cantidad>`,
 `/puente convierte <de> <a> <gasta> <da>` y `/puente quita <n>`. Se apagan todas con
 `{"tipos": ["puente:regla"]}` en las excepciones. Ejemplos completos: `pruebas/formas/`.

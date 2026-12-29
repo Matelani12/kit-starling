@@ -11,19 +11,20 @@ quedó en el puente 0.4.0.
 
 | Pieza | Versión | Dónde está | Teléfono |
 |---|---|---|---|
-| Puente | 0.7.1 | `puente/`, `entrega/` | falta la 0.7.1 con JEI (0.7.0 OK, lo dijo el usuario) |
+| Puente | 0.8.0 | `puente/`, `entrega/` | falta la 0.8.0 (0.7.1 OK, lo dijo el usuario) |
 | Mods inventados | 1.0.0 | `pruebas/formas/`, `entrega/prueba_{magia,clima,maquinas,reglas}` | OK (lo dijo el usuario) |
 | Tinkers' | 1.1.3 | `entrega/`; código = rama `tconstruct` (1.1.2) + `parches/` | OK, menos bombas y tuberías |
 | Thaumcraft | 0.110.1 | lo tiene el usuario; aquí solo `parches/` | OK (aspectos) |
 
 ### Sigue, en este orden
+0. **Puente 0.8.0**: las reglas y los valores se ven en JEI (`ESTADO.md`, al final). Falta el teléfono.
 0. **Puente 0.7.0**: recetas calculadas con varios ingredientes (`ESTADO.md`, al final). Probado por el usuario en su teléfono.
    **Puente 0.6.0.** El usuario quiere que mods con mecánicas distintas (maná, temperatura, presión…) se
    conecten entre sí, no «sus» mods en concreto. Hecho con formas comunes y reglas en datos: `CONTRATO.md`, «Formas
    comunes»; estudio en `MECANICAS.md`; pruebas en `ESTADO.md`. Probado por el usuario en su teléfono.
-   **JEI táctil 26.3.5**: `ESTADO.md`, al final; cambios en `jei/`. Falta que el usuario lo pruebe con los dedos.
+   **JEI táctil 26.3.5**: `ESTADO.md`, al final; cambios en `jei/`. Probado por el usuario en su teléfono: «funciona bien».
 1. Fase 4, Twilight Forest: probado en Linux (abajo). El enlace Thaumcraft-Bosque «que ya existe» de `PLAN.md` **no está**
-   en el código recibido (Bosque 4.17.2 y Thaumcraft 0.110.1): preguntado al usuario qué era. Probado por el usuario en su teléfono.
+   en el código recibido (Bosque 4.17.2 y Thaumcraft 0.110.1): preguntado al usuario qué era. Falta el teléfono.
 2. Sin ver aún en el teléfono: Create triturando el estaño y una bomba en un tanque de Tinkers'.
 3. Mejoras posibles: aspectos para menas y metales en bruto;
    servidor dedicado (falta `sunrise-launcher`; la red local ya va bien).

@@ -60,6 +60,7 @@ impl Hooks for Puente {
         r.declare_registry(PUERTA, RegistryOptions::new());
         r.register_entry(PUERTA, "puente:puerta", Arc::new(nucleo::puerta));
         jei::publicar(r);
+        jei::conexiones::registrar(r);
         formas::conversor::registrar(r);
     }
 
@@ -111,11 +112,19 @@ impl Hooks for Puente {
 
     /// La pantalla de cada jugador (y lo que viva en ella, como JEI) no ve lo que se añade al
     /// cargar el mundo: se pide que le lleguen los tipos con recetas calculadas.
-    fn datapack_sync(&self, _: &mut dyn ServerHost, event: &mut mod_api::DatapackSyncEvent<'_>) {
+    fn datapack_sync(&self, host: &mut dyn ServerHost, event: &mut mod_api::DatapackSyncEvent<'_>) {
         for tipo in auto::tipos_calculados() {
             if !event.recipe_types.contains(&tipo) {
                 event.recipe_types.push(tipo);
             }
+        }
+        jei::conexiones::enviar(host, event.player);
+    }
+
+    /// Al entrar, `datapack_sync` llega antes de que al jugador se le pueda mandar nada.
+    fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut mod_api::PlayerLoggedInEvent<'_>) {
+        if let Some(jugador) = host.players().server_players().into_iter().find(|j| j.uuid() == event.player) {
+            jei::conexiones::enviar(host, jugador);
         }
     }
 

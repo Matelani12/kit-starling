@@ -293,14 +293,14 @@ impl Cuanto {
         x.is_finite().then(|| x.clamp(-(TOPE as f64), TOPE as f64) as i64)
     }
 
-    fn explicar(&self, signo: bool) -> String {
+    fn explicar(&self, signo: bool, nombre: &Nombrar) -> String {
         match self {
             Cuanto::Fijo(n) if signo && *n > 0 => format!("+{n}"),
             Cuanto::Fijo(n) => n.to_string(),
             Cuanto::Campo { campo, por } if *por == 1.0 => format!("«{campo}»"),
             Cuanto::Campo { campo, por } => format!("{por} por «{campo}»"),
-            Cuanto::Valor { valor, de, por } if *por == 1.0 => format!("lo que vale «{de}» en {valor}"),
-            Cuanto::Valor { valor, de, por } => format!("{por} por lo que vale «{de}» en {valor}"),
+            Cuanto::Valor { valor, de, por } if *por == 1.0 => format!("lo que vale «{de}» en {}", nombre("", valor)),
+            Cuanto::Valor { valor, de, por } => format!("{por} por lo que vale «{de}» en {}", nombre("", valor)),
         }
     }
 }
@@ -313,6 +313,8 @@ fn encaja(patron: &str, texto: &str) -> bool {
 fn dentro<T: PartialOrd + Copy>(n: T, min: Option<T>, max: Option<T>) -> bool {
     min.is_none_or(|m| n >= m) && max.is_none_or(|m| n <= m)
 }
+
+type Nombrar<'a> = dyn Fn(&str, &str) -> String + 'a;
 
 impl Condicion {
     /// Lo que se sabe solo con el suceso. `Entre` se mira aparte.
@@ -330,7 +332,7 @@ impl Condicion {
         dentro(n, min, max)
     }
 
-    fn explicar(&self) -> String {
+    fn explicar(&self, nombre: &Nombrar) -> String {
         let rango = |min: Option<String>, max: Option<String>| match (min, max) {
             (Some(a), Some(b)) => format!("está entre {a} y {b}"),
             (Some(a), None) => format!("es {a} o más"),
@@ -338,9 +340,9 @@ impl Condicion {
             _ => String::new(),
         };
         match self {
-            Condicion::Texto { campo, patrones } => format!("«{campo}» es {}", patrones.join(" o ")),
+            Condicion::Texto { campo, patrones } => format!("«{campo}» es {}", patrones.iter().map(|p| nombre(campo, p)).collect::<Vec<_>>().join(" o ")),
             Condicion::Numero { campo, min, max } => format!("«{campo}» {}", rango(min.map(|n| n.to_string()), max.map(|n| n.to_string()))),
-            Condicion::Entre { que, min, max } => format!("{que} {}", rango(min.map(|n| n.to_string()), max.map(|n| n.to_string()))),
+            Condicion::Entre { que, min, max } => format!("{} {}", nombre("", que), rango(min.map(|n| n.to_string()), max.map(|n| n.to_string()))),
         }
     }
 }
@@ -355,21 +357,61 @@ impl Conversion {
 impl Regla {
     /// La regla dicha con palabras.
     pub fn explicar(&self) -> String {
+        self.explicar_con(&|_, id| id.to_owned())
+    }
+
+    /// Lo mismo, llamando a cada cosa como diga `nombre`, que recibe su clase (vacía en cantidades
+    /// y sucesos; `efecto`, o el campo del suceso) y su id.
+    pub fn explicar_con(&self, nombre: &Nombrar) -> String {
         match self {
-            Regla::Conversion(c) => format!("El conversor cambia {} de {} por {} de {}", c.da.0, c.de, c.da.1, c.a),
+            Regla::Conversion(c) => format!("El conversor cambia {} de {} por {} de {}", c.da.0, nombre("", &c.de), c.da.1, nombre("", &c.a)),
             Regla::Reaccion(r) => {
                 let mut t = match &r.cuando {
-                    Cuando::Suceso(s) => format!("Al ocurrir {s}"),
+                    Cuando::Suceso(s) => format!("Al ocurrir {}", nombre("", s)),
                     Cuando::CadaSegundos(1) => "Cada segundo".to_owned(),
                     Cuando::CadaSegundos(n) => format!("Cada {n} segundos"),
                 };
                 if !r.si.is_empty() {
-                    t += &format!(", si {}", r.si.iter().map(Condicion::explicar).collect::<Vec<_>>().join(" y "));
+                    t += &format!(", si {}", r.si.iter().map(|c| c.explicar(nombre)).collect::<Vec<_>>().join(" y "));
                 }
-                let mut hace: Vec<String> = r.paga.iter().map(|(q, c)| format!("gasta {} de {q}", c.explicar(false))).collect();
-                hace.extend(r.suma.iter().map(|(q, c)| format!("{q} {}", c.explicar(true))));
-                hace.extend(r.efectos.iter().map(|e| format!("da {} {} s", e.id, e.segundos)));
+                let mut hace: Vec<String> = r.paga.iter().map(|(q, c)| format!("gasta {} de {}", c.explicar(false, nombre), nombre("", q))).collect();
+                hace.extend(r.suma.iter().map(|(q, c)| format!("{} {}", nombre("", q), c.explicar(true, nombre))));
+                hace.extend(r.efectos.iter().map(|e| format!("da {} {} s", nombre("efecto", &e.id), e.segundos)));
                 format!("{t}: {}", hace.join(", "))
+            }
+        }
+    }
+
+    /// Los objetos y líquidos que se pueden señalar: lo que entra y lo que sale, como
+    /// (`item` o `fluido`, id, cuánto).
+    pub fn cosas(&self) -> [Vec<(&'static str, &str, i64)>; 2] {
+        fn cosa(que: &str, n: i64) -> Option<(&'static str, &str, i64)> {
+            match que.split_once(':')? {
+                ("fluido", id) => Some(("fluido", id, n)),
+                ("objeto", id) => Some(("item", id, n)),
+                _ => None,
+            }
+        }
+        match self {
+            Regla::Conversion(c) => [cosa(&c.de, c.da.0).into_iter().collect(), cosa(&c.a, c.da.1).into_iter().collect()],
+            Regla::Reaccion(r) => {
+                let (mut entra, mut sale) = (Vec::new(), Vec::new());
+                for c in &r.si {
+                    if let Condicion::Texto { campo, patrones } = c
+                        && matches!(campo.as_str(), "objeto" | "bloque")
+                    {
+                        entra.extend(patrones.iter().filter(|p| !p.contains('*')).map(|p| ("item", p.as_str(), 1)));
+                    }
+                }
+                let fijo = |c: &Cuanto| if let Cuanto::Fijo(n) = c { *n } else { 1 };
+                entra.extend(r.paga.iter().filter_map(|(q, c)| cosa(q, fijo(c))));
+                for (q, c) in &r.suma {
+                    let n = fijo(c);
+                    if let Some(x) = cosa(q, n.abs()) {
+                        if n < 0 { entra.push(x) } else { sale.push(x) }
+                    }
+                }
+                [entra, sale]
             }
         }
     }

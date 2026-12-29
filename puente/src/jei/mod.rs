@@ -1,7 +1,9 @@
 //! Módulo aparte, fuera del núcleo: un solo complemento de JEI, `puente:jei_plugin_v1`,
 //! que enseña las recetas que cualquier mod deja en `<su id>:recetas_v1` (CONTRATO.md).
 //! Sin JEI no hace nada. No nombra ningún mod ni ninguna mecánica.
+pub mod conexiones;
 mod datos;
+mod textos;
 mod tipos;
 
 use crate::nucleo::puro::{Entrada, Excepciones};
@@ -311,6 +313,7 @@ fn recoger(host: &dyn ClientHost) -> Recogido {
         let cargas = lista.into_iter().map(|(id, r)| (Some(id), Arc::new(r) as Carga));
         recetas.push((tipo, cargas.collect()));
     }
+    conexiones::anadir(host, &excepciones(host), &mut categorias, &mut recetas, &mut estaciones);
     (
         [Vec::new(), Vec::new()],
         (Vec::new(), Vec::new()),
