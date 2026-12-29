@@ -11,7 +11,7 @@ quedó en el puente 0.4.0.
 
 | Pieza | Versión | Dónde está | Teléfono |
 |---|---|---|---|
-| Puente | 0.8.1 | `puente/`, `entrega/` | falta la 0.8.1 (0.8.0 OK, lo dijo el usuario) |
+| Puente | 0.8.2 | `puente/`, `entrega/` | falta la 0.8.2 (0.8.0 OK, lo dijo el usuario) |
 | Mods inventados | 1.0.0 | `pruebas/formas/`, `entrega/prueba_{magia,clima,maquinas,reglas}` | OK (lo dijo el usuario) |
 | Tinkers' | 1.1.3 | `entrega/`; código = rama `tconstruct` (1.1.2) + `parches/` | OK, menos bombas y tuberías |
 | Thaumcraft | 0.110.1 | lo tiene el usuario; aquí solo `parches/` | OK (aspectos) |
@@ -27,7 +27,7 @@ quedó en el puente 0.4.0.
    en el código recibido (Bosque 4.17.2 y Thaumcraft 0.110.1): preguntado al usuario qué era. Falta el teléfono.
 2. Sin ver aún en el teléfono: Create triturando el estaño y una bomba en un tanque de Tinkers'.
 3. Mejoras posibles: aspectos de Thaumcraft para menas y brutos (el puente ya da valor a las suyas, 0.8.1; Thaumcraft usa su propio cálculo);
-   servidor dedicado (falta `sunrise-launcher`; la red local ya va bien).
+   el servidor dedicado ya va (`ESTADO.md`, al final).
 
 ### Hecho en la última sesión
 - Teléfono, puente 0.5.0 con Tinkers' 1.1.3 y Thaumcraft 0.110.1 (capturas `pruebas/telefono-050-*`): 0 fallos, 14

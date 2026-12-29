@@ -34,9 +34,14 @@ fn buscar_puertas(host: &mut dyn ServerHost) -> Vec<(String, Puerta)> {
 }
 
 fn decir(host: &mut dyn ServerHost, source: &CommandSource, lineas: Vec<String>) {
-    let CommandSource::Player { player, .. } = source else { return };
+    // Un bloque de comandos llenaría el registro.
+    if !matches!(source, CommandSource::Player { .. } | CommandSource::Console { .. }) {
+        return;
+    }
     for linea in lineas {
+        // La consola de un servidor lee el registro: con esto ya tiene su respuesta.
         log::info!("[puente] {linea}");
+        let CommandSource::Player { player, .. } = source else { continue };
         if let Err(error) = player.tell(host, Text::literal(linea)) {
             log::warn!("puente: no se pudo escribir en el chat: {error:?}");
         }

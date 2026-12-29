@@ -283,8 +283,7 @@ Multijugador en red local (`herramientas/formas/red.sh`, dos juegos en Linux): e
 por separado; solo gana quien rompe; el conversor funciona y le habla al invitado; sin permisos no puede crear reglas. También
 con Tinkers', Thaumcraft y Twilight Forest: 0 fallos. Todos deben llevar los mismos mods: lo exige Starling.
 
-Servidor dedicado: sin probar. El juego arranca con `--dedicated`, pero no carga el código de los mods; hace falta exportarlo
-con `sunrise-launcher native-build --server-output`, que no está en el laboratorio.
+Servidor dedicado: funciona desde la 0.8.2 y no necesita `sunrise-launcher` (abajo, al final).
 
 Plantilla de la guía: añade una cantidad (`calma`), un suceso (`susto`) y una regla. Con el puente salen en `/puente mecanicas` y
 `/puente reglas`. Compila para Android.
@@ -347,3 +346,13 @@ de objeto tiene su página. Código: `jei/conexiones.rs`, `jei/textos.rs`, `form
 - Mods reales: 17 OK, 0 FALLO, mismas cuentas que la 0.8.0. ANDROID OK, ACEPTADO, 0 símbolos faltan.
 - Límite: una mena que al picarla da varias unidades (lapislázuli) vale como una, que es lo que da el horno.
 - Los aspectos de Thaumcraft no cambian: los calcula él, no el puente. Falta el teléfono.
+
+## Puente 0.8.2: servidor dedicado (29-12-2026)
+`sunrise-client --dedicated` carga los mods tal cual; lo anotado antes (que hacía falta exportarlo) era falso.
+- Arreglado: la consola del servidor no recibía respuesta a `/puente …`. Ahora sí (bloques de comandos, no).
+- Visto en Linux con un jugador que entra por red: reglas, valores y JEI le llegan; 17 OK, 0 FALLO; la consola pone y
+  quita reglas; un jugador sin permisos no puede.
+- Con Tinkers', Thaumcraft y Bosque: 14 objetos y 18 etiquetas madre, como en un jugador.
+- 45/45 de unidad, ANDROID OK, ACEPTADO, 0 símbolos faltan. Sin probar: dos jugadores a la vez; servidor de alquiler.
+- Guiones: `herramientas/servidor/` (`serv.sh` arranca; `entra.sh` mete un jugador). Traen lista blanca apagada y
+  solo escuchan en 127.0.0.1.
