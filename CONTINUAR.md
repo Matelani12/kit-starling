@@ -1,7 +1,7 @@
 # Cómo continuar en otra sesión
 
 Para el usuario: abre una sesión nueva con `kit-starling`, rama `claude/ecstatic-hawking-ntf72y`, adjunta el
-`.smod` de Twilight Forest y el de Thaumcraft 0.110.1, y escribe:
+código de Twilight Forest 4.17.2 (`.tgz`) y el `.smod` de Thaumcraft 0.110.1, y escribe:
 
 > Lee CONTINUAR.md (rama claude/ecstatic-hawking-ntf72y) y sigue con el mod puente. Te mando mi Twilight Forest.
 
@@ -16,8 +16,8 @@ quedó en el puente 0.4.0.
 | Thaumcraft | 0.110.1 | lo tiene el usuario; aquí solo `parches/` | OK (aspectos) |
 
 ### Sigue, en este orden
-1. Fase 4: Twilight Forest. **Falta su `.smod`**: el usuario lo anunció, pero solo llegaron las capturas.
-   Ver `PLAN.md`. Pedir también Thaumcraft 0.110.1.
+1. Fase 4, Twilight Forest: probado en Linux (abajo). El enlace Thaumcraft-Bosque «que ya existe» de `PLAN.md` **no está**
+   en el código recibido (Bosque 4.17.2 y Thaumcraft 0.110.1): preguntado al usuario qué era. Falta el teléfono.
 2. Sin ver aún en el teléfono: Create triturando el estaño y una bomba en un tanque de Tinkers'.
 3. Mejoras posibles: aspectos para menas y metales en bruto; recetas calculadas con más de un ingrediente;
    JEI con las recetas calculadas; multijugador y servidor dedicado (nada probado).
@@ -31,6 +31,18 @@ quedó en el puente 0.4.0.
   (`world_entry_server.rs`). En Linux sale solo al arrancar; ni al abrir el mundo ni con `/reload`.
 - Fase 5: `guia/GUIA.md` y `guia/plantilla/` (mod `mi_mod`). En Linux compila, el puente la acepta, lee
   materiales y también arranca sin el puente. Sin probar: Android y que otro mod llame a su función `sumar`.
+
+### Fase 4: Twilight Forest 4.17.2 (Linux, 29-12-2026)
+- El usuario envió el código (`.tgz`, no se guarda aquí). Compila sin cambios. Con puente 0.5.0, Tinkers' 1.1.3 y
+  Thaumcraft 0.110.1 carga en los dos órdenes: 17 OK, 0 FALLO, mismos resultados.
+- Aspectos: 273 objetos del Bosque los ganan; todos los metales salen iguales (metallum 10), sin carácter propio.
+- Tinkers' funde ya sus metales: madera de hierro → hierro; hojacero ↔ hojacero; ardiente ↔ ardiente (250 mB, gasta un
+  lingote de hierro); caballero → lingote y bloque de caballero **de Tinkers'**. Los dos últimos piden más calor que la lava
+  (1300 y 1500): probados con sangre ardiente (`blazing_blood`).
+- Regla del usuario cumplida: 0 menas, cristales y troncos de Thaumcraft en dos zonas de 128x128 del Bosque; en el mundo
+  normal, el mismo recuento da miles. Sus biomas no están en `is_overworld`, que es donde Thaumcraft genera.
+- Fallo menor del Bosque (no del puente): se salta `parrot_imitations.json` («unknown sound»); los loros no imitan a sus monstruos.
+- Guiones: `herramientas/bosque/` (van en `lab/scripts/auto/`). Captura: `pruebas/fase4-bosque.png`.
 
 ### Para empezar
 - Lee después `ESTADO.md` (detalles, solo lo que haga falta) y `CONTRATO.md`.
