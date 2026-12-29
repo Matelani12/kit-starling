@@ -234,7 +234,7 @@ fn mods() -> Value {
         rechazados.insert(id.clone(), "apagado por las excepciones".to_owned());
     }
     let rechazados: Vec<Value> = rechazados.into_iter().map(|(m, motivo)| json!({"mod": m, "motivo": motivo})).collect();
-    json!({"aceptados": aceptados, "rechazados": rechazados, "incidentes": e.incidentes, "archivos": e.fallos_de_archivo})
+    json!({"aceptados": aceptados, "rechazados": rechazados, "incidentes": e.incidentes, "archivos": e.fallos_de_archivo, "preferencia": e.exc.preferencia()})
 }
 
 fn datos(host: &mut dyn ServerHost, tipo: &str, pedida: Version) -> Result<String, String> {

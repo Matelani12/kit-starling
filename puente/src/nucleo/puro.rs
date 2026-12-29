@@ -165,6 +165,11 @@ impl Excepciones {
         Ok(())
     }
 
+    /// Los mods que el usuario prefiere, en orden.
+    pub fn preferencia(&self) -> &[String] {
+        &self.preferencia
+    }
+
     pub fn apaga_mod(&self, id: &str) -> bool {
         self.mods.contains(id)
     }

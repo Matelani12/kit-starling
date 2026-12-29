@@ -74,6 +74,9 @@ el preferido sale de la lista de preferencia o, en empate, del nombre.
       {"mods": ["id"], "tipos": ["id:nombre"], "preferencia": ["id"],
        "entradas": [{"tipo": "puente:material", "id": "tin", "origen": "puente"}]}
 
+- Desde la 0.2.2, `mods` responde también `preferencia`: los ids que el usuario puso en sus
+  excepciones. Sirve para elegir entre objetos que solo tienen etiqueta, sin anuncio.
+
 ## Metal que nadie conocía (fase 2)
 
 El mod dueño del metal declara también su fluido y lo dice en `puente:material`:

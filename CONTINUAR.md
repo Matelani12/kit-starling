@@ -51,3 +51,6 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
 - El código de Tinkers' 1.1.2 se guarda aquí, en `entrega/`, como `.tgz`.
 - El usuario confirma (29-12-2026) que Tinkers' 1.1.1 le carga bien en el teléfono junto a
   otros mods: el choque de `serde` se ha visto solo en Linux.
+- El código de Tinkers' 1.1.2 está en la rama `tconstruct` de este repositorio (primer commit:
+  la 1.1.1 que envió el usuario).
+- El mod preferido sale de `preferencia` en las excepciones del puente (0.2.2).
