@@ -1,5 +1,6 @@
-//! Módulo de materiales, fuera del núcleo: ofrece `puente:material` a partir de
-//! las etiquetas `c:ingots/<metal>`. Entra por la misma puerta que un mod.
+//! Lo que el propio puente ofrece, por la misma puerta que un mod y fuera del núcleo:
+//! `puente:material` a partir de las etiquetas `c:ingots/<metal>`, y lo de `auto` y `formas`.
+use crate::formas;
 use mod_api::{Identifier, ServerHost, TagMembers};
 use serde_json::{Value, json};
 
@@ -12,20 +13,30 @@ pub fn puerta(host: &mut dyn ServerHost, op: &str, entrada: &str) -> Result<Stri
             "contrato": [1, 0], "mod": "puente", "version": env!("CARGO_PKG_VERSION"),
             "datos": std::iter::once(TIPO)
                 .chain(crate::auto::TIPOS)
+                .chain(formas::puro::FORMAS)
                 .map(|t| json!({"tipo": t, "version": [1, 0]}))
                 .collect::<Vec<_>>(),
+            "servicios": formas::anuncio_de_servicios(),
+            "escucha": [formas::puro::SUCESO],
         })
         .to_string()),
         "datos" => {
             let tipo = serde_json::from_str::<Value>(entrada).ok().and_then(|v| v["tipo"].as_str().map(str::to_owned));
-            let entradas = match tipo.as_deref().and_then(crate::auto::datos) {
+            let entradas = match tipo.as_deref().and_then(|t| crate::auto::datos(t).or_else(|| formas::datos(t))) {
                 Some(entradas) => entradas,
                 None => metales(host)?,
             };
             Ok(Value::Array(entradas).to_string())
         }
-        "aviso" => Ok("{}".to_owned()),
-        _ => Err(format!("el módulo de materiales no conoce «{op}»")),
+        "servicio" => {
+            let v: Value = serde_json::from_str(entrada).map_err(|e| e.to_string())?;
+            formas::servicio(host, v["nombre"].as_str().unwrap_or(""), &v["args"])
+        }
+        "aviso" => {
+            let v: Value = serde_json::from_str(entrada).map_err(|e| e.to_string())?;
+            formas::aviso(host, &v).map(|()| "{}".to_owned())
+        }
+        _ => Err(format!("el puente como mod no conoce «{op}»")),
     }
 }
 

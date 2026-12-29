@@ -25,6 +25,7 @@ struct Visto {
     resultado: puro::Resultado,
     recetas: BTreeMap<String, Value>,
     objetos: BTreeSet<String>,
+    etiquetas: puro::Etiquetas,
     apagado: bool,
     calculadas: Vec<puro::Calculada>,
     notas: BTreeSet<String>,
@@ -44,7 +45,7 @@ pub fn parar() {
 // Al pedir los archivos (`data_pack_files`), la lectura normal del juego aún ve la
 // carga anterior: un datapack del mundo nuevo saldría una recarga tarde. Los lectores
 // de recarga sí ven la carga nueva (una copia por nombre, la que gana).
-type Nuevos = Mutex<BTreeMap<String, Vec<u8>>>;
+pub type Nuevos = Mutex<BTreeMap<String, Vec<u8>>>;
 static RECETAS_NUEVAS: Nuevos = Mutex::new(BTreeMap::new());
 static ETIQUETAS_NUEVAS: Nuevos = Mutex::new(BTreeMap::new());
 
@@ -65,7 +66,11 @@ impl ServerReloadListener for Lector {
 }
 
 pub fn escuchar_recargas(event: &mut AddServerReloadListenersEvent<'_>) {
-    for (nombre, carpeta, destino) in [("puente:recetas", "recipe", &RECETAS_NUEVAS), ("puente:etiquetas", "tags/item", &ETIQUETAS_NUEVAS)] {
+    for (nombre, carpeta, destino) in [
+        ("puente:recetas", "recipe", &RECETAS_NUEVAS),
+        ("puente:etiquetas", "tags/item", &ETIQUETAS_NUEVAS),
+        ("puente:reglas", crate::formas::CARPETA, &crate::formas::REGLAS_NUEVAS),
+    ] {
         let (Ok(id), Ok(convertidor)) = (Identifier::parse(nombre), FileToIdConverter::json(carpeta)) else { continue };
         if let Err(error) = event.listeners.add_listener(id, convertidor, Arc::new(Lector(destino))) {
             log::warn!("puente: no se pudo leer {carpeta} al recargar: {error:?}");
@@ -73,7 +78,7 @@ pub fn escuchar_recargas(event: &mut AddServerReloadListenersEvent<'_>) {
     }
 }
 
-fn nuevos(de: &Nuevos) -> BTreeMap<String, Vec<u8>> {
+pub fn nuevos(de: &Nuevos) -> BTreeMap<String, Vec<u8>> {
     de.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
@@ -222,7 +227,7 @@ pub fn calcular(host: &dyn ServerHost) -> Vec<(String, Vec<u8>)> {
         todas.len(),
         rotas,
     );
-    *visto() = Some(Visto { resultado, recetas: todas, objetos, apagado: false, calculadas, notas, ms });
+    *visto() = Some(Visto { resultado, recetas: todas, objetos, etiquetas: de_objetos, apagado: false, calculadas, notas, ms });
     informar_en_archivo(host);
     archivos.into_iter().map(|(ruta, texto)| (ruta, texto.into_bytes())).collect()
 }
@@ -321,6 +326,30 @@ pub fn porque(texto: &str) -> Vec<String> {
     }
     lineas.truncate(20);
     lineas
+}
+
+/// Las recetas de mesa y horno que se entienden del todo, con sus etiquetas abiertas.
+pub fn recetas_que_se_entienden() -> Vec<crate::formas::puro::Receta> {
+    let guard = visto();
+    let Some(v) = guard.as_ref() else { return Vec::new() };
+    let abrir = |ingrediente: BTreeSet<String>| -> BTreeSet<String> {
+        ingrediente
+            .into_iter()
+            .flat_map(|o| match o.strip_prefix('#') {
+                Some(t) => v.etiquetas.get(t).cloned().unwrap_or_default(),
+                None => [o].into(),
+            })
+            .collect()
+    };
+    v.recetas
+        .values()
+        .filter_map(puro::leer_receta)
+        .map(|r| crate::formas::puro::Receta {
+            entradas: r.entradas.into_iter().map(|(i, n)| (abrir(i), i64::from(n))).collect(),
+            salida: r.salida,
+            cantidad: i64::from(r.cantidad),
+        })
+        .collect()
 }
 
 /// Lo que se anuncia como datos del puente, además de lo de otros módulos.

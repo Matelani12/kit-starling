@@ -179,6 +179,22 @@ pub fn parar() {
     e.olvidar_todo();
 }
 
+/// Hasta cuándo vale lo que se haya leído de esos tipos; nada si aún no se puede leer.
+pub fn generacion(tipos: &[&str]) -> Option<u64> {
+    let e = estado();
+    e.listo.then(|| tipos.iter().map(|t| e.generacion(t)).max().unwrap_or(e.base))
+}
+
+/// Si el usuario apagó ese tipo.
+pub fn apagado(tipo: &str) -> bool {
+    estado().exc.apaga_tipo(tipo)
+}
+
+/// Un fallo que contar en `/puente`.
+pub fn anotar(linea: String) {
+    estado().anotar(linea);
+}
+
 /// La puerta `puente:puerta`.
 pub fn puerta(host: &mut dyn ServerHost, op: &str, entrada: &str) -> Result<String, String> {
     // Lo que esta petición provoque comparte una sola cuenta de llamadas.

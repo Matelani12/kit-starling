@@ -1,11 +1,12 @@
 //! Puente: conecta mods nativos sin que ninguno enlace el código de otro.
 //! Aquí solo se une el juego con el núcleo (ver CONTRATO.md).
 mod auto;
+mod formas;
 mod jei;
 mod material;
 mod nucleo;
 
-use mod_api::{AddServerReloadListenersEvent, Command, CommandArgumentValue, CommandSource, DataPackFilesEvent, Hooks, HostRegistries, Registrar, RegisterCommandsEvent, RegistrationContext, RegistryKey, RegistryOptions, ReloadContext, ServerHost, ServerStartedEvent, ServerStoppedEvent, TagsUpdateCause, TagsUpdatedEvent, Text};
+use mod_api::{AddServerReloadListenersEvent, Command, CommandArgumentValue, CommandInvocation, CommandSource, DataPackFilesEvent, Hooks, HostRegistries, HostSide, ItemCraftedEvent, LivingDeathPostEvent, LivingEntityUseItemFinishEvent, PlayerDestroyedBlockEvent, Registrar, RegisterCommandsEvent, RegistrationContext, RegistryKey, RegistryOptions, ReloadContext, ServerHost, ServerStartedEvent, ServerStoppedEvent, ServerTickEvent, ServerTickPhase, TagsUpdateCause, TagsUpdatedEvent, Text};
 use nucleo::Puerta;
 use std::sync::Arc;
 
@@ -42,6 +43,13 @@ fn decir(host: &mut dyn ServerHost, source: &CommandSource, lineas: Vec<String>)
     }
 }
 
+fn argumento(command: &CommandInvocation, nombre: &str) -> String {
+    match command.argument(nombre) {
+        Some(CommandArgumentValue::String(t)) => t.clone(),
+        _ => String::new(),
+    }
+}
+
 #[derive(Default)]
 struct Puente;
 
@@ -52,6 +60,7 @@ impl Hooks for Puente {
         r.declare_registry(PUERTA, RegistryOptions::new());
         r.register_entry(PUERTA, "puente:puerta", Arc::new(nucleo::puerta));
         jei::publicar(r);
+        formas::conversor::registrar(r);
     }
 
     fn server_started(&self, host: &mut dyn ServerHost, _: &mut ServerStartedEvent) {
@@ -79,12 +88,36 @@ impl Hooks for Puente {
     fn server_stopped(&self, _: &mut dyn ServerHost, _: &mut ServerStoppedEvent) {
         nucleo::parar();
         auto::parar();
+        formas::parar();
+    }
+
+    fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
+        if matches!(event.phase, ServerTickPhase::ServerTickStart { world_running: true }) {
+            formas::pulso(host);
+        }
+    }
+
+    fn living_death_post(&self, host: &mut dyn ServerHost, event: &mut LivingDeathPostEvent<'_>) {
+        formas::juego::muerte(host, event);
+    }
+
+    fn player_destroyed_block(&self, host: HostSide, event: &mut PlayerDestroyedBlockEvent) {
+        formas::juego::rotura(host, event);
+    }
+
+    fn living_entity_use_item_finish(&self, host: HostSide, event: &mut LivingEntityUseItemFinishEvent<'_>) {
+        formas::juego::consumo(host, event);
+    }
+
+    fn item_crafted(&self, host: &mut dyn ServerHost, event: &mut ItemCraftedEvent<'_>) {
+        formas::juego::fabricado(host, event);
     }
 
     fn register_commands(&self, _: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
         event.commands.push(Command::new("puente").executes(|host: &mut dyn ServerHost, source: &CommandSource, _| {
             let mut lineas = nucleo::informe();
             lineas.extend(auto::resumen());
+            lineas.extend(formas::resumen(host));
             decir(host, source, lineas);
             Ok(1)
         }));
@@ -98,11 +131,40 @@ impl Hooks for Puente {
         }));
         event.commands.push(Command::new("puente porque <objeto:text>").executes(
             |host: &mut dyn ServerHost, source: &CommandSource, command| {
-                let texto = match command.argument("objeto") {
-                    Some(CommandArgumentValue::String(t)) => t.clone(),
-                    _ => String::new(),
+                decir(host, source, auto::porque(&argumento(command, "objeto")));
+                Ok(1)
+            },
+        ));
+        event.commands.push(Command::new("puente mecanicas").executes(|host: &mut dyn ServerHost, source: &CommandSource, _| {
+            let lineas = formas::mecanicas(host);
+            decir(host, source, lineas);
+            Ok(1)
+        }));
+        event.commands.push(Command::new("puente reglas").executes(|host: &mut dyn ServerHost, source: &CommandSource, _| {
+            let lineas = formas::reglas(host);
+            decir(host, source, lineas);
+            Ok(1)
+        }));
+        // Cambiar las reglas cambia el mundo de todos: pide permiso de trucos.
+        type Escribe = fn(&str) -> Result<serde_json::Value, String>;
+        let escribir: [(&str, Escribe); 2] =
+            [("puente une <orden:text>", formas::puro::escribir_une), ("puente convierte <orden:text>", formas::puro::escribir_convierte)];
+        for (uso, escribe) in escribir {
+            event.commands.push(Command::op(uso, 2).executes(move |host: &mut dyn ServerHost, source: &CommandSource, command: &CommandInvocation| {
+                let orden = argumento(command, "orden");
+                let lineas = formas::editar(host, |archivo| formas::puro::anadir(archivo, escribe(&orden)?));
+                decir(host, source, lineas);
+                Ok(1)
+            }));
+        }
+        event.commands.push(Command::op("puente quita <numero:integer>", 2).executes(
+            |host: &mut dyn ServerHost, source: &CommandSource, command: &CommandInvocation| {
+                let n = match command.argument("numero") {
+                    Some(CommandArgumentValue::Integer(n)) => usize::try_from(*n).unwrap_or(0),
+                    _ => 0,
                 };
-                decir(host, source, auto::porque(&texto));
+                let lineas = formas::editar(host, |archivo| formas::puro::quitar(archivo, n));
+                decir(host, source, lineas);
                 Ok(1)
             },
         ));
