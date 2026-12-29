@@ -49,3 +49,5 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
   puente para la preferencia y los metales anunciados. Sin el puente debe funcionar igual.
 - Un metal desconocido trae su propio fluido (ver el final de `CONTRATO.md`).
 - El código de Tinkers' 1.1.2 se guarda aquí, en `entrega/`, como `.tgz`.
+- El usuario confirma (29-12-2026) que Tinkers' 1.1.1 le carga bien en el teléfono junto a
+  otros mods: el choque de `serde` se ha visto solo en Linux.
