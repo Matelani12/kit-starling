@@ -205,7 +205,7 @@ Medir también los falsos emparejamientos con el juego base y todos los mods del
 - Evitar bucles (A hace B y B hace A) y respetar los aspectos puestos a mano.
 - Calcularlo una vez al cargar, para no frenar el teléfono.
 - **Listo cuando:** los objetos de Tinkers' y del mod de prueba tienen aspectos razonables.
-- **Necesita:** código de Thaumcraft (`thaumcraft-codigo-0.111.0.tgz` o posterior).
+- **Hecho en Linux** (Thaumcraft 0.110.1, sobre la 0.110.0); falta el teléfono. Ver `CONTINUAR.md`.
 
 ### Fase 4. Twilight Forest y demás
 - Pasar al puente el enlace Thaumcraft-Twilight Forest que ya existe.

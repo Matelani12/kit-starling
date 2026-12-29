@@ -1,20 +1,43 @@
 # Cómo continuar en otra sesión
 
-Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escribe:
+Para el usuario: abre una sesión nueva con `kit-starling`, rama `claude/kind-hawking-z41ptz`, adjunta las
+capturas, el `.smod` de Twilight Forest y el de Thaumcraft 0.110.1, y escribe:
 
-> Lee CONTINUAR.md y sigue con el mod puente. Usa las skills context-efficiency y
-> delegate-reading, y Graphify.
+> Lee CONTINUAR.md (rama claude/kind-hawking-z41ptz) y sigue con el mod puente. Te mando las capturas del
+> 0.5.0 y mi Twilight Forest.
 
-## Para quien continúe
+## Estado al 29-12-2026: 88 de 100
+Todo lo nuevo está en la rama `claude/kind-hawking-z41ptz`; `main` se quedó en el puente 0.4.0.
 
-1. Lee `ESTADO.md` si existe (qué está hecho y el paso siguiente) `CONTRATO.md` y luego `PLAN.md`.
-   Si falta `ESTADO.md`, la fase 0 no llegó a guardarse: empieza por ella.
-2. Notas de memoria útiles, si la sesión las tiene: starling-forge-bridge,
-   starling-test-kit, starling-android-check, starling-porting-pitfalls.
-3. El laboratorio (Starling v0.9.3, juego, NDK) no se guarda: hay que montarlo.
+| Pieza | Versión | Dónde está | Teléfono |
+|---|---|---|---|
+| Puente | 0.5.0 | `puente/`, `entrega/` | sin probar |
+| Tinkers' | 1.1.3 | `entrega/`; código = rama `tconstruct` (1.1.2) + `parches/` | sin probar |
+| Thaumcraft | 0.110.1 | lo tiene el usuario; aquí solo `parches/` | sin probar |
+
+Las tres se enviaron juntas al usuario y pasaron las pruebas en Linux y la comprobación de Android.
+
+### Sigue, en este orden
+1. Revisar la prueba del teléfono. Se le pidió: `/puente` (0.5.0, 0 fallos), `/puente porque`, lingote de
+   estaño con Metallum 10, fundir y verter con el grifo y, si le carga, Create triturando el estaño de la
+   veta o una bomba en un tanque de Tinkers'. Corregir lo que falle.
+2. Aclarar el aviso «recipe cannot be placed» de las recetas de estaño (abajo).
+3. Fase 4: Twilight Forest (pedir su `.smod`). Ver `PLAN.md`.
+4. Guía para otros autores (fase 5 de `PLAN.md`).
+5. Mejoras posibles: aspectos para menas y metales en bruto; recetas calculadas con más de un ingrediente;
+   JEI con las recetas calculadas; multijugador y servidor dedicado (nada probado).
+
+### Para empezar
+- Lee después `ESTADO.md` (detalles, solo lo que haga falta) y `CONTRATO.md`.
+- El laboratorio no se guarda: `herramientas/montar.sh` (en segundo plano, más de una hora) y `herramientas/ANDROID.md`.
+- Vigilar el disco (`df -h /home`) y no hacer `git commit -a` mientras un agente edita el repositorio.
+- Preguntar al usuario antes de subir a `main` o a `tconstruct`.
+- Mods reales para probar: catálogo https://horizon-rust.github.io/horizon-mods/index.json; se convierten con
+  `herramientas/reales/`. No guardarlos aquí, ni tampoco Create o Thaumcraft: pedirlos si hacen falta.
+- Guiones: `herramientas/fluidos/` (Tinkers') y `herramientas/conjunta/` (los tres mods); llevan rutas del
+  laboratorio de esa sesión y habrá que ajustarlas.
 
 ## Decisiones tomadas con el usuario
-
 - Conectar los mods con registros compartidos, sin enlazar el código de otro mod.
 - `puente_prueba` es idea del usuario: examina el puente y escribe OK o FALLO en el chat.
 - Reparto: el modelo principal diseña y revisa; un agente Sonnet escribe y prueba;
@@ -25,19 +48,9 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
 - Responder en español, con palabras sencillas.
 
 ## Herramientas que el usuario quiere usar
-
-- Graphify: `uv tool install graphifyy`, luego `graphify update <carpeta>`.
-- Skills context-efficiency y delegate-reading, de
-  github.com/faizanOckto/claude-token-skills (revisadas el 28-12-2026, commit 8a66947:
-  solo texto). Ya están en `.claude/skills/` de este repositorio.
-
-## Falta del usuario
-
-- `.smod` de JEI (`jei_starling-26.3.4`) y de mods de otros autores: no se guardan aquí.
-- Fase 3: envió `thaumcraft-0.110.0_3.smod`, que ya lleva todo el código. En marcha (29-12-2026): los
-  objetos sin aspectos los reciben de `puente:receta` y `puente:familia`; la lista hecha a mano manda.
-  El usuario confirma que la 0.110.0 es su versión más nueva: la 0.110.1 sale de ella. No guardar ese código aquí sin preguntar.
-- Probar en el teléfono los `.smod` de cada fase.
+- Graphify: `uv tool install graphifyy`; `graphify update <carpeta>`, luego `query`, `affected` y `explain` con
+  `--graph`. Borrar `graphify-out/` de `puente/` antes de empaquetar: se cuela en el `.smod`.
+- Skills context-efficiency y delegate-reading: en `.claude/skills/`.
 
 ## Confirmado en el teléfono del usuario
 
@@ -48,17 +61,16 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
   funciona. 8 objetos conectados, 31 dudosos sin tocar, 0 fallos, 55 ms. La junta del taller se fabrica
   con el estaño de la veta; un lingote se funde en Tinkers' y vuelve a salir 1 a 1.
   `puente_prueba` no estaba instalado: las 17 pruebas no se repitieron con la 0.4.0 en el teléfono.
-- Por mejorar: `/puente porque` sin texto da el error rojo del juego; debería explicar cómo se usa.
 
 ## Mod de un amigo del usuario: Create (29-12-2026)
 - `create-mod-1_1_0.smod` (id `create`, 6.0.11-0.2.0, MIT): enviado por el usuario para probarlo con el
   puente. No se guarda aquí; si hace falta en otra sesión, pedirlo. Resultado (Linux): el paquete tal cual NO compila
   contra 0.9.3 (`src/glue/states.rs:543`, falta el campo `rotation`; en copia de laboratorio se añadió `..`).
-  Así carga con el puente; zinc y latón se funden y vuelven 1 a 1 en Tinkers'; el molino no toca el estaño ajeno.
+  Así carga con el puente; zinc y latón se funden y vuelven 1 a 1 en Tinkers'; con el puente 0.5.0 tritura, lava y funde también el estaño ajeno.
 - Leído en su código: 515 de sus 1.884 archivos de receta están apagados por el propio mod (condición
   `mod_loaded: create_horizon_left_out`); entre ellos, los de metales de otros mods. Pide `FLUIDS` a los
-  bloques vecinos: sus tuberías deberían ver los tanques de Tinkers' 1.1.3 (sin probar).
-- Graphify: `graphify update <carpeta>`, luego `query`, `affected` y `explain` con `--graph`.
+  bloques vecinos: sus tuberías mueven metal de los tanques de Tinkers' 1.1.3 (visto en Linux).
+- Al usuario le compila en el teléfono por separado; se le dio un mensaje para avisar al autor.
 
 ## Puente 0.4.0 con mods reales (Linux, 29-12-2026)
 - 11 mods de otros autores + Create + Tinkers' cargan juntos (copias de laboratorio convertidas; ninguno
@@ -71,7 +83,8 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
   Falta el teléfono.
 - Prueba conjunta (Linux): puente 0.5.0, Tinkers' 1.1.3, Thaumcraft 0.110.1 y los de prueba; y lo mismo con
   Create y Mekanism. 17 OK, dos órdenes, mundo de las versiones anteriores intacto, sin aspectos de más.
-  Aviso sin aclarar al cargar: recetas con `c:nuggets|plates|storage_blocks/tin` «cannot be placed».
+  Aviso al cargar: «ingredient has no placement candidates; recipe cannot be placed: #c:plates/tin» (y
+  nuggets, storage_blocks). Causa sin aclarar; quizá el libro de recetas no las rellena solo.
 
 ## Fase 3: Thaumcraft 0.110.1 (Linux, 29-12-2026)
 - `parches/thaumcraft-0.110.1-aspectos.patch`: se aplica con `git apply` sobre el paquete 0.110.0
@@ -101,19 +114,9 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
 - Un metal desconocido trae su propio fluido (ver el final de `CONTRATO.md`).
 - El usuario confirma (29-12-2026) que Tinkers' 1.1.1 le carga bien en el teléfono junto a
   otros mods: el choque de `serde` se ha visto solo en Linux.
-- El código de Tinkers' 1.1.2 está en la rama `tconstruct` de este repositorio (primer commit:
+- El código de Tinkers' 1.1.2 (sin la 1.1.3) está en la rama `tconstruct` de este repositorio (primer commit:
   la 1.1.1 que envió el usuario).
 - El mod preferido sale de `preferencia` en las excepciones del puente (0.2.2).
-
-## Estado al 29-12-2026 (escrito con el puente 0.4.0; lo nuevo está arriba)
-- Hecho en Linux: núcleo, metales, Tinkers' 1.1.2, JEI (0.3.0) y conexión automática (0.4.0).
-- Probado por el usuario en el teléfono (ver arriba; `puente_prueba(_b)` sin confirmar con la 0.4.0): puente 0.4.0, Tinkers' 1.1.2,
-  `puente_prueba`, `puente_prueba_b`, `prueba_veta` y `prueba_taller`.
-- Sigue: 1) corregir lo que falle en el teléfono; 2) probar con mods reales de otros autores (en curso;
-  ya no hay que pedir `.smod`: catálogo https://horizon-rust.github.io/horizon-mods/index.json, se
-  convierten con `mod_lib.py` de starling-client/mod-builds; no guardarlos aquí); 3) fluidos entre mods (Tinkers' no ofrece `FLUIDS`); 4) Thaumcraft
-  (pedir su código, 0.111.0 o posterior); 5) Twilight Forest; 6) guía para autores.
-- El orden lo pidió el usuario: el puente es para todos los mods, no solo los suyos.
 
 ## Cómo quiere trabajar el usuario
 - Juega en un teléfono Android y puede que no programe: español, corto y sencillo, sin jerga.
@@ -121,14 +124,14 @@ Para el usuario: abre una sesión nueva con el repositorio `kit-starling` y escr
   mods usan la API de mods de Starling: el puente lee de ahí. Los nombres solo proponen.
 - Quiere que se usen las skills y Graphify "sin limitarse", agentes con modelos más baratos para
   gastar menos, y que se le avise cuando convenga cambiar de sesión (guardando todo antes).
-- A veces pregunta "del 1 al 100": responder con un número y qué falta. El último fue 70.
-- Dio permiso general para el proyecto **en la sesión anterior**. Consultar siempre antes de borrar
+- A veces pregunta "del 1 al 100": responder con un número y qué falta. El último fue 88.
+- Dio permiso general para el proyecto en cada sesión hasta ahora. Consultar siempre antes de borrar
   archivos suyos, publicar o usar sus cuentas. Su correo es privado.
 - Sus mods de Twilight Forest y Telekinesis son de uso personal. El Twilight Forest no debe llevar
   biomas, árboles ni menas de Thaumcraft.
 
 ## Encargos a los agentes (lo que funcionó)
-Uno cada vez, con: objetivo, archivos que leer, pruebas dentro del juego, "nunca debilitar una prueba",
+Hasta tres a la vez funcionó (con nombres y carpetas propios, y vigilando memoria y disco), con: objetivo, archivos que leer, pruebas dentro del juego, "nunca debilitar una prueba",
 `cargo sunrise-mod` solo en copias, parar solo sus procesos, commits locales sin push ni nombre de
 modelo, nada del juego en el repo, informe corto. La sesión principal revisa el código, mira las
 capturas y hace el push.
