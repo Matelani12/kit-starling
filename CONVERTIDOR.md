@@ -38,7 +38,7 @@ No traduce código: máquinas, menús, criaturas y mixins se quedan fuera. Dise�
 - **En el juego (Linux), los dos a la vez:** 264 de 264 colocados y con nombre, sin errores. Vistos en captura 5 de los
   bloques nuevos de Macaw's y 16 estados de Beautify. A mano: puerta doble y persianas se abren y cierran; la valla
   metálica no se suelta sin pico; el candelabro alumbra. Sin probar: teléfono y varios jugadores.
-- **Límites (son código del mod):** las vallas metálicas no cambian al apilarse; no se puede poner flores en celosías y macetas ni elegir
+- **Límites (son código del mod):** no se puede poner flores en celosías y macetas ni elegir
   cuadro o libros; las lámparas no se apagan (por eso salen encendidas); nada cuelga del techo al colocarlo.
 - Las formas salen de las cajas del modelo: aproximadas si hay giros raros o más de 10 cajas.
 - Solo dos mods probados, los dos de decoración. Siguiente: más comportamientos, en Rust.
@@ -53,3 +53,11 @@ pieza a pieza; lo que faltaba es que cada pieza elija sola su parte y bisagra y 
   18) fueron bien. Parece cosa de la prueba (tocar antes de llegar), sin confirmar.
 - Android: compila para arm64 (`comprobar.py --build`, rama del puente) y `modcheck.py` lo acepta. Falta el teléfono.
 - Distinto del original: tope de 1024 hojas por toque. Sin probar: teléfono, varios jugadores, pistón, sonido.
+
+## Segundo: las vallas apilables (30-12-2026)
+`comportamientos/valla_apilable.rs`, portado de `MetalFence` y `MetalFenceMiddle` (MIT). Parte `top` sin otra igual
+encima; `middle` (si la tiene) con otra encima y debajo; si no, `bottom`. Se une a toda valla, muro y puerta de valla.
+- En el juego (Linux): 14 de 14, con tres alturas, quitando la de arriba, quitando la de abajo y reponiéndola. A mano,
+  2 vallas distintas en tres alturas. Se une a valla de roble, muro, las dos clases de puerta, otra valla metálica y
+  piedra; no a hojas, cristal ni antorcha. Tras salir y entrar, igual. Las 18 puertas siguen bien.
+- Android: compila para arm64. Distinto del original: admite agua dentro. Sin probar: teléfono y varios jugadores.
