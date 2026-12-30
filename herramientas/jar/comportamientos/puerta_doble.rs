@@ -3,7 +3,7 @@
 //! Portado de `DoubleGate` de Macaw's Fences and Walls (Sketch Macaw, licencia MIT). Sirve para cualquier
 //! bloque con `facing`, `hinge` (left, right), `open` y una propiedad de parte con `bottom` y `top`.
 use mod_api::{
-    BlockKey, BlockPart, BlockState, BlockUpdateFlags, Direction, Host, HostSide, InteractionResult, LevelHost, LevelRef, LevelSide,
+    BlockKey, BlockMetadata, BlockPart, BlockState, BlockUpdateFlags, Direction, Host, HostBlockStates, HostSide, InteractionResult, LevelHost, LevelRef, LevelSide,
     LevelTicksHost, PlacementSource, ServerHost, SetPlacedByEvent, SoundSource, StateForPlacementEvent, UpdateShapeEvent, UseItemOnEvent,
 };
 use std::collections::HashSet;
@@ -34,6 +34,7 @@ fn mirada(origen: &PlacementSource) -> (&'static str, i32, i32) {
             Direction::East => lados[3],
             _ => lados[2],
         },
+        _ => lados[0],
     }
 }
 
@@ -136,7 +137,7 @@ impl BlockPart for PuertaDoble {
             return Some(InteractionResult::Pass);
         }
         let HostSide::Server(host) = host else { return Some(InteractionResult::Success) };
-        let nivel = host.level(c.dimension)?;
+        let nivel = host.player(c.player)?.level(host)?;
         let abierta = self.mover(host, nivel, c.pos, event.state)?;
         let sonido = if abierta { "minecraft:block.wooden_door.open" } else { "minecraft:block.wooden_door.close" };
         nivel.play_sound(host, sonido, c.pos.map(|v| f64::from(v) + 0.5), SoundSource::Blocks, 1.0, 1.0, None);

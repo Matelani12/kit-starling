@@ -11,6 +11,11 @@ No traduce código: máquinas, menús, criaturas y mixins se quedan fuera. Dise�
 
 `convertir.sh` llama en orden a `sunrise-port-pack check`, `propios.py` (declara los bloques con propiedades propias),
 `limpiar.py` (referencias sueltas, nombres) y `materiales.py` (dureza, sonido, herramienta), y pasa el examen.
+`codigo.py` añade código Rust si reconoce un comportamiento de `comportamientos/`; ese mod necesita además el SDK:
+
+    # unos 75 minutos, una vez; sin RUSTC_WRAPPER=herramientas/rustc-wrap.sh falla (aviso tratado como error)
+    bash tools/developer_sdk.sh CARPETA_SDK && cargo build -p cargo-sunrise-mod   # el SDK propio exige la versión debug
+    export SUNRISE_SDK_BASE=CARPETA_SDK
 
 ## Primera prueba (antes de `propios.py`): Macaw's Fences and Walls 1.2.1 (NeoForge, 26.3, MIT)
 - 166 de 198 bloques, 208 recetas, 59 texturas, 14 idiomas. El examen de paquetes pasa.
@@ -33,8 +38,17 @@ No traduce código: máquinas, menús, criaturas y mixins se quedan fuera. Dise�
 - **En el juego (Linux), los dos a la vez:** 264 de 264 colocados y con nombre, sin errores. Vistos en captura 5 de los
   bloques nuevos de Macaw's y 16 estados de Beautify. A mano: puerta doble y persianas se abren y cierran; la valla
   metálica no se suelta sin pico; el candelabro alumbra. Sin probar: teléfono y varios jugadores.
-- **Límites (son código del mod):** la puerta doble se coloca en mitades sueltas, siempre la de arriba y a la
-  izquierda; las vallas metálicas no cambian al apilarse; no se puede poner flores en celosías y macetas ni elegir
+- **Límites (son código del mod):** las vallas metálicas no cambian al apilarse; no se puede poner flores en celosías y macetas ni elegir
   cuadro o libros; las lámparas no se apagan (por eso salen encendidas); nada cuelga del techo al colocarlo.
 - Las formas salen de las cajas del modelo: aproximadas si hay giros raros o más de 10 cajas.
-- Solo dos mods probados, los dos de decoración. Siguiente: los comportamientos, en Rust.
+- Solo dos mods probados, los dos de decoración. Siguiente: más comportamientos, en Rust.
+
+## Primer comportamiento en Rust: la puerta doble (30-12-2026)
+`comportamientos/puerta_doble.rs`, portado leyendo el `DoubleGate` de Macaw's (MIT). El original también se coloca
+pieza a pieza; lo que faltaba es que cada pieza elija sola su parte y bisagra y que un toque las mueva todas.
+- En el juego (Linux): 18 de 18 se abren y cierran con un toque, las dos alturas a la vez. A mano, 2x2 de roble:
+  bisagras opuestas, la de arriba hereda la de abajo, al quitar la de arriba la de abajo pasa a `top`, la vecina que
+  mira a otro lado no se mueve, los cuatro lados bien. Tras salir y entrar, igual. Sin errores en el registro.
+- En una pasada con el equipo cargado, 2 de 18 no respondieron al toque; repetidas (4 toques cada una y otra vez las
+  18) fueron bien. Parece cosa de la prueba (tocar antes de llegar), sin confirmar.
+- Distinto del original: tope de 1024 hojas por toque. Sin probar: teléfono, varios jugadores, pistón, sonido.
