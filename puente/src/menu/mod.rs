@@ -1,12 +1,14 @@
 //! Opciones → Mods → Puente: los mods puestos, con quién se une cada uno y un interruptor.
 //! Escribe el mismo archivo de excepciones que se puede editar a mano.
 pub mod conversor;
+pub mod jugador;
 pub mod puro;
+mod tactil;
 
 use crate::{auto, formas, nucleo};
 use crate::nucleo::puro::Excepciones;
-use mod_api::client::widgets::{Button, ScreenWidget};
-use mod_api::{ClientHost, DrawContext, Registrar, ScreenInitPostEvent, ScreenRenderPostEvent, ServerHost, SoundPlay, Text};
+use mod_api::client::widgets::ScreenWidget;
+use mod_api::{ClientHost, DrawContext, Registrar, ScreenInitPostEvent, ServerHost, SoundPlay};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -183,15 +185,106 @@ pub fn parar() {
     CAMBIOS.store(false, Ordering::Relaxed);
 }
 
-impl ScreenWidget for Lista {
+/// Los dos botones de debajo de la lista.
+#[derive(Clone, Debug, PartialEq)]
+enum Abajo {
+    Jugador,
+    Listo,
+}
+
+/// La pantalla del menú: la lista de mods o, sin salir, las mecánicas del jugador. El juego no abre
+/// una pantalla del puente encima de otra, así que cambia ella misma.
+struct Raiz {
+    zona: [f32; 4],
+    lista: Lista,
+    jugador: jugador::Panel,
+    abajo: tactil::Tactil<Abajo>,
+    /// Se llegó desde la lista: al terminar se vuelve a ella.
+    desde_lista: bool,
+    dedo_en_jugador: bool,
+}
+
+impl ScreenWidget for Raiz {
     fn bounds(&self) -> [f32; 4] {
         self.zona
     }
 
     fn render(&mut self, host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f32; 2], _: bool, _: bool, _: f32) {
+        let [ancho, alto] = draw.size();
+        draw.fill([0.0, 0.0, ancho, alto], 0xB010_1018);
+        self.abajo.limpiar();
+        if jugador::es_esta() {
+            return self.jugador.pintar(host, draw, mouse);
+        }
+        // Se cerró con el servidor o al terminar: la próxima vez empieza de nuevo.
+        self.jugador = jugador::panel(self.zona);
+        self.desde_lista = true;
+        let ayuda = if de_otro(host) { "puente.menu.de_otro" } else { "puente.menu.ayuda" };
+        tactil::cabecera(draw, &tr(host, "puente.menu.titulo"), &tr(host, ayuda), tactil::GRIS);
+        self.lista.pintar(host, draw, mouse);
         let [x, y, w, h] = self.zona;
-        let [todo_w, todo_h] = draw.size();
-        draw.fill([0.0, 0.0, todo_w, todo_h], 0xB010_1018);
+        let (mitad, pie) = ((w - 6.0) / 2.0, y + h - 20.0);
+        let mut listo = [x + w / 4.0, pie, w / 2.0, 20.0];
+        // Las mecánicas se leen del mundo: sin mundo no hay nada que enseñar.
+        if host.local_player().is_some() {
+            self.abajo.boton(draw, [x, pie, mitad, 20.0], &tr(host, "puente.jugador.titulo"), tactil::VERDE, mouse, Abajo::Jugador);
+            listo = [x + mitad + 6.0, pie, mitad, 20.0];
+        }
+        self.abajo.boton(draw, listo, &tr(host, "gui.done"), tactil::PIEDRA, mouse, Abajo::Listo);
+    }
+
+    fn mouse_clicked(&mut self, _: &mut dyn ClientHost, mouse: [f32; 2], button: i32, _: u32, _: bool) -> bool {
+        self.dedo_en_jugador = jugador::es_esta();
+        if self.dedo_en_jugador {
+            return self.jugador.pulsar(mouse, button);
+        }
+        self.abajo.pulsar(mouse, button);
+        self.lista.pulsar(mouse, button);
+        button == 0
+    }
+
+    fn mouse_dragged(&mut self, _: &mut dyn ClientHost, _: [f32; 2], _: i32, delta: [f32; 2], _: u32) -> bool {
+        if self.dedo_en_jugador {
+            return self.jugador.arrastrar(delta);
+        }
+        self.abajo.arrastrar(delta);
+        self.lista.arrastrar(delta)
+    }
+
+    fn mouse_released(&mut self, host: &mut dyn ClientHost, _: [f32; 2], _: i32, _: u32) -> bool {
+        if self.dedo_en_jugador {
+            let (mio, cierra) = self.jugador.soltar(host);
+            if cierra {
+                jugador::cerrar();
+                if !self.desde_lista {
+                    host.mod_screen_close(YO);
+                }
+            }
+            return mio;
+        }
+        // Si la pantalla del jugador llegó con el dedo puesto, ese toque ya no es de la lista.
+        let fue_lista = !jugador::es_esta() && self.lista.soltar(host);
+        let (mio, que) = self.abajo.soltar(host);
+        match que {
+            Some(Abajo::Listo) => host.mod_screen_close(YO),
+            Some(Abajo::Jugador) if !jugador::pedir_abrir(host) => self.lista.aviso = Some(tr(host, "puente.jugador.sin_puente")),
+            _ => {}
+        }
+        mio || fue_lista
+    }
+
+    fn mouse_scrolled(&mut self, _: &mut dyn ClientHost, mouse: [f32; 2], scroll: [f64; 2], _: u32) -> bool {
+        if jugador::es_esta() {
+            return self.jugador.rueda(mouse, scroll[1]);
+        }
+        self.lista.mover(-scroll[1] as f32 * FILA);
+        true
+    }
+}
+
+impl Lista {
+    fn pintar(&mut self, host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f32; 2]) {
+        let [x, y, w, h] = self.zona;
         draw.fill([x, y, w, h], 0x9000_0000);
         let (si, no) = (tr(host, "puente.menu.si"), tr(host, "puente.menu.no"));
         let este = &*self;
@@ -231,12 +324,12 @@ impl ScreenWidget for Lista {
         }
     }
 
-    fn mouse_clicked(&mut self, _: &mut dyn ClientHost, mouse: [f32; 2], button: i32, _: u32, _: bool) -> bool {
-        self.dedo = (button == 0).then_some((mouse, 0.0));
-        button == 0
+    /// Solo lo que empieza dentro: debajo están los botones.
+    fn pulsar(&mut self, mouse: [f32; 2], button: i32) {
+        self.dedo = (button == 0 && tactil::dentro(self.zona, mouse)).then_some((mouse, 0.0));
     }
 
-    fn mouse_dragged(&mut self, _: &mut dyn ClientHost, _: [f32; 2], _: i32, delta: [f32; 2], _: u32) -> bool {
+    fn arrastrar(&mut self, delta: [f32; 2]) -> bool {
         let Some((_, movido)) = &mut self.dedo else { return false };
         *movido += delta[0].abs() + delta[1].abs();
         if *movido > TOQUE {
@@ -245,16 +338,11 @@ impl ScreenWidget for Lista {
         true
     }
 
-    fn mouse_released(&mut self, host: &mut dyn ClientHost, _: [f32; 2], _: i32, _: u32) -> bool {
+    fn soltar(&mut self, host: &mut dyn ClientHost) -> bool {
         let Some((donde, movido)) = self.dedo.take() else { return false };
         if movido <= TOQUE {
             self.tocar(host, donde[1]);
         }
-        true
-    }
-
-    fn mouse_scrolled(&mut self, _: &mut dyn ClientHost, _: [f32; 2], scroll: [f64; 2], _: u32) -> bool {
-        self.mover(-scroll[1] as f32 * FILA);
         true
     }
 }
@@ -275,27 +363,17 @@ pub fn montar(host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
         return;
     }
     let zona = [x, ARRIBA, ancho, (h - ARRIBA - ABAJO).max(FILA)];
-    event.widgets.add_widget(Box::new(Lista { zona, filas: filas(host, &[]), baja: 0.0, dedo: None, fija: de_otro(host), aviso: None }));
-    let listo = Button::new([(w / 2.0 - 75.0).floor(), h - 25.0, 150.0, 20.0], Text::translate("gui.done", vec![]), |_, host| host.mod_screen_close(YO));
-    event.widgets.add_button(listo);
-}
-
-pub fn pintar(host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
-    if !es_mia(host) || conversor::es_esta() {
-        return;
-    }
-    let ancho = event.draw.size()[0];
-    let ayuda = if de_otro(host) { "puente.menu.de_otro" } else { "puente.menu.ayuda" };
-    for (clave, y, color) in [("puente.menu.titulo", 7.0, 0xFFFF_FFFF), (ayuda, 20.0, 0xFFA0_A0B8)] {
-        let t = puro::que_quepa(&tr(host, clave), ancho - 8.0, |t| event.draw.text_width(t));
-        event.draw.text(&t, [(ancho - event.draw.text_width(&t)) / 2.0, y], color, true);
-    }
+    let lista = Lista { zona, filas: filas(host, &[]), baja: 0.0, dedo: None, fija: de_otro(host), aviso: None };
+    let zona = [x, 31.0, ancho, h - 36.0];
+    let panel = jugador::panel(zona);
+    event.widgets.add_widget(Box::new(Raiz { zona, lista, jugador: panel, abajo: Default::default(), desde_lista: false, dedo_en_jugador: false }));
 }
 
 /// Al cerrarse, también con Escape o atrás.
 pub fn cerrar(host: &dyn ClientHost, de_puente: bool) {
     if de_puente {
         conversor::cerrar();
+        jugador::cerrar();
     }
     if de_puente && CAMBIOS_AQUI.swap(false, Ordering::Relaxed) && host.local_player().is_some() && nucleo::listo() {
         CAMBIOS.store(true, Ordering::Relaxed);
