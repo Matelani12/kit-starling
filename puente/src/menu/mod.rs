@@ -192,15 +192,15 @@ enum Abajo {
     Listo,
 }
 
+/// Se llegó a la del jugador desde la lista: al terminar se vuelve a ella.
+static DESDE_LISTA: AtomicBool = AtomicBool::new(false);
+
 /// La pantalla del menú: la lista de mods o, sin salir, las mecánicas del jugador. El juego no abre
 /// una pantalla del puente encima de otra, así que cambia ella misma.
 struct Raiz {
     zona: [f32; 4],
     lista: Lista,
-    jugador: jugador::Panel,
     abajo: tactil::Tactil<Abajo>,
-    /// Se llegó desde la lista: al terminar se vuelve a ella.
-    desde_lista: bool,
     dedo_en_jugador: bool,
 }
 
@@ -214,11 +214,9 @@ impl ScreenWidget for Raiz {
         draw.fill([0.0, 0.0, ancho, alto], 0xB010_1018);
         self.abajo.limpiar();
         if jugador::es_esta() {
-            return self.jugador.pintar(host, draw, mouse);
+            return jugador::con_panel(self.zona, |p| p.pintar(host, draw, mouse));
         }
-        // Se cerró con el servidor o al terminar: la próxima vez empieza de nuevo.
-        self.jugador = jugador::panel(self.zona);
-        self.desde_lista = true;
+        DESDE_LISTA.store(true, Ordering::Relaxed);
         let ayuda = if de_otro(host) { "puente.menu.de_otro" } else { "puente.menu.ayuda" };
         tactil::cabecera(draw, &tr(host, "puente.menu.titulo"), &tr(host, ayuda), tactil::GRIS);
         self.lista.pintar(host, draw, mouse);
@@ -236,7 +234,7 @@ impl ScreenWidget for Raiz {
     fn mouse_clicked(&mut self, _: &mut dyn ClientHost, mouse: [f32; 2], button: i32, _: u32, _: bool) -> bool {
         self.dedo_en_jugador = jugador::es_esta();
         if self.dedo_en_jugador {
-            return self.jugador.pulsar(mouse, button);
+            return jugador::con_panel(self.zona, |p| p.pulsar(mouse, button));
         }
         self.abajo.pulsar(mouse, button);
         self.lista.pulsar(mouse, button);
@@ -245,7 +243,7 @@ impl ScreenWidget for Raiz {
 
     fn mouse_dragged(&mut self, _: &mut dyn ClientHost, _: [f32; 2], _: i32, delta: [f32; 2], _: u32) -> bool {
         if self.dedo_en_jugador {
-            return self.jugador.arrastrar(delta);
+            return jugador::con_panel(self.zona, |p| p.arrastrar(delta));
         }
         self.abajo.arrastrar(delta);
         self.lista.arrastrar(delta)
@@ -253,10 +251,10 @@ impl ScreenWidget for Raiz {
 
     fn mouse_released(&mut self, host: &mut dyn ClientHost, _: [f32; 2], _: i32, _: u32) -> bool {
         if self.dedo_en_jugador {
-            let (mio, cierra) = self.jugador.soltar(host);
+            let (mio, cierra) = jugador::con_panel(self.zona, |p| p.soltar(host));
             if cierra {
                 jugador::cerrar();
-                if !self.desde_lista {
+                if !DESDE_LISTA.load(Ordering::Relaxed) {
                     host.mod_screen_close(YO);
                 }
             }
@@ -275,7 +273,7 @@ impl ScreenWidget for Raiz {
 
     fn mouse_scrolled(&mut self, _: &mut dyn ClientHost, mouse: [f32; 2], scroll: [f64; 2], _: u32) -> bool {
         if jugador::es_esta() {
-            return self.jugador.rueda(mouse, scroll[1]);
+            return jugador::con_panel(self.zona, |p| p.rueda(mouse, scroll[1]));
         }
         self.lista.mover(-scroll[1] as f32 * FILA);
         true
@@ -365,8 +363,7 @@ pub fn montar(host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
     let zona = [x, ARRIBA, ancho, (h - ARRIBA - ABAJO).max(FILA)];
     let lista = Lista { zona, filas: filas(host, &[]), baja: 0.0, dedo: None, fija: de_otro(host), aviso: None };
     let zona = [x, 31.0, ancho, h - 36.0];
-    let panel = jugador::panel(zona);
-    event.widgets.add_widget(Box::new(Raiz { zona, lista, jugador: panel, abajo: Default::default(), desde_lista: false, dedo_en_jugador: false }));
+    event.widgets.add_widget(Box::new(Raiz { zona, lista, abajo: Default::default(), dedo_en_jugador: false }));
 }
 
 /// Al cerrarse, también con Escape o atrás.
@@ -374,6 +371,7 @@ pub fn cerrar(host: &dyn ClientHost, de_puente: bool) {
     if de_puente {
         conversor::cerrar();
         jugador::cerrar();
+        DESDE_LISTA.store(false, Ordering::Relaxed);
     }
     if de_puente && CAMBIOS_AQUI.swap(false, Ordering::Relaxed) && host.local_player().is_some() && nucleo::listo() {
         CAMBIOS.store(true, Ordering::Relaxed);

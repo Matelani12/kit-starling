@@ -366,15 +366,15 @@ fn reglas_desde_la_pantalla_del_jugador() {
 #[test]
 fn encender_y_apagar_reglas() {
     let apagadas = |t: &str| leer_archivo(t).unwrap().1;
-    let uno = encender(None, "m:clima#2", false).unwrap();
+    let uno = encender(None, "m:clima#2", false, &[]).unwrap();
     assert_eq!(apagadas(&uno), ["m:clima#2"]);
-    assert_eq!(apagadas(&encender(Some(&uno), "m:clima#2", false).unwrap()).len(), 1);
-    assert!(apagadas(&encender(Some(&uno), "m:clima#2", true).unwrap()).is_empty());
+    assert_eq!(apagadas(&encender(Some(&uno), "m:clima#2", false, &[]).unwrap()).len(), 1);
+    assert!(apagadas(&encender(Some(&uno), "m:clima#2", true, &[]).unwrap()).is_empty());
     // Apagada por su archivo entero.
-    assert!(apagadas(&encender(Some(r#"{"apagar": ["m:clima"]}"#), "m:clima#2", true).unwrap()).is_empty());
+    assert_eq!(apagadas(&encender(Some(r#"{"apagar": ["m:clima"]}"#), "m:clima#2", true, &["m:clima#1".into(), "m:clima#2".into()]).unwrap()), ["m:clima#1"]);
     // Las reglas que ya había se quedan, también en un archivo que es solo una lista.
     let lista = r#"[{"al_ocurrir": "a:b", "suma": {"c:d": 1}}]"#;
-    let t = encender(Some(lista), "puente-reglas.json#1", false).unwrap();
+    let t = encender(Some(lista), "puente-reglas.json#1", false, &[]).unwrap();
     assert_eq!((leer_archivo(&t).unwrap().0.len(), apagadas(&t).len()), (1, 1));
-    assert!(encender(Some("{mal"), "a:b", false).is_err());
+    assert!(encender(Some("{mal"), "a:b", false, &[]).is_err());
 }

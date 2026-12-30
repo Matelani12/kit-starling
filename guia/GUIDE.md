@@ -95,7 +95,18 @@ there is, and whether it is working.
   It works in every converter. To give a new item, carry it; for a liquid, carry its bucket.
 - **Remove** deletes a conversion you made.
 
-## 6. Check it in the game
+## 6. The player mechanics screen
+
+It joins what each player carries (mana, thirst, health, food, levels…). Open it with `/puente player`, or in Options → Mods → Puente →
+Config → **Player mechanics**. The top line shows how much you have of each thing.
+
+- **New** (with cheats on): choose **When** it happens (every so often, while you sneak, or on any mod's event), what it **Takes**, what it
+  **Gives** (effects too, such as Speed) and, if you like, **Only if** you have more or less of something. The whole rule is written below.
+- **Yes / No** turns a rule on or off, and **Remove** deletes your own. Rules work for every player.
+
+Your mod does not have to do anything: offering its amount (`"donde": "jugador"`) or announcing its event is enough.
+
+## 7. Check it in the game
 
 | Command | What it tells |
 |---|---|

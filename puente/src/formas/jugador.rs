@@ -102,7 +102,6 @@ fn vista(host: &mut dyn ServerHost, t: &Todo, en: bool, jugador: PlayerRef) -> V
         // Una regla de otro mod que espera a un tercero no dice nada aquí; la del usuario sí.
         reacciones(t)
             .filter(|(p, ..)| p.mia.is_some() || p.faltan.is_empty())
-            .take(REGLAS)
             .map(|(p, r, si)| {
                 let v = json!({
                     "id": p.nombre, "clave": clave(r), "texto": r.explicar_con(en, &nombre),
@@ -113,7 +112,7 @@ fn vista(host: &mut dyn ServerHost, t: &Todo, en: bool, jugador: PlayerRef) -> V
             .collect()
     };
     reglas.sort_by_key(|(ajena, _)| *ajena);
-    let reglas: Vec<Value> = reglas.into_iter().map(|(_, v)| v).collect();
+    let reglas: Vec<Value> = reglas.into_iter().take(REGLAS).map(|(_, v)| v).collect();
     let edita = permiso(host, jugador);
     let mut v = json!({"cosas": cosas, "reglas": reglas, "edita": edita});
     if edita {
@@ -138,10 +137,9 @@ fn efectos(host: &dyn ServerHost) -> Vec<String> {
 
 fn atender(host: &mut dyn ServerHost, jugador: PlayerRef, v: &Value) {
     // Quien solo mira no toca nada.
-    if jugador.game_mode(host).is_none_or(|m| m == GameMode::Spectator) {
-        return;
-    }
+    let mira = jugador.game_mode(host).is_none_or(|m| m == GameMode::Spectator);
     let hecho = match v["op"].as_str() {
+        Some("pon" | "crea" | "quita") if mira => Err("Como espectador solo puedes mirar".to_owned()),
         Some("pon") => con_permiso(host, jugador, |host| poner(host, v)).map(|()| ""),
         Some("crea") => {
             let crear = |host: &mut dyn ServerHost| puro::escribir_jugador(&v["regla"]).and_then(|r| crear_regla(host, r));
@@ -162,15 +160,24 @@ fn esa(t: &Todo, v: &Value) -> Result<(String, Option<usize>), String> {
 }
 
 fn poner(host: &mut dyn ServerHost, v: &Value) -> Result<(), String> {
-    let (nombre, _) = esa(&*todo(host)?, v)?;
+    let t = todo(host)?;
+    let (nombre, _) = esa(&t, v)?;
     let si = v["si"] == true;
-    super::cambiar_reglas(host, |archivo| puro::encender(archivo, &nombre, si))?;
-    let fallo = todo(host)?.reglas.iter().find(|p| p.nombre == nombre).and_then(|p| p.regla.as_ref().err().cloned());
-    match fallo {
-        // Encendida ya no cabe con las que se crearon entre tanto: se queda apagada.
-        Some(e) if si => super::cambiar_reglas(host, |archivo| puro::encender(archivo, &nombre, false)).and(Err(super::panel::en_corto(e))),
-        _ => Ok(()),
+    if si {
+        // Encendida puede no caber con las que se crearon entre tanto: no debe estropear otra.
+        let regla = reacciones(&t).find(|(p, ..)| p.nombre == nombre).map(|(_, r, _)| r);
+        let otras = t.reglas.iter().filter(|p| p.nombre != nombre).filter_map(Puesta::en_marcha);
+        regla.map_or(Ok(()), |r| puro::cabe_con(otras, r)).map_err(super::panel::en_corto)?;
     }
+    let archivo = nombre.split_once('#').map(|(a, _)| format!("{a}#"));
+    let hermanas: Vec<String> = t
+        .apagadas
+        .iter()
+        .map(|p| &p.nombre)
+        .filter(|n| archivo.as_ref().is_some_and(|a| n.starts_with(a.as_str())))
+        .cloned()
+        .collect();
+    super::cambiar_reglas(host, |archivo| puro::encender(archivo, &nombre, si, &hermanas))
 }
 
 fn quitar(host: &mut dyn ServerHost, v: &Value) -> Result<(), String> {

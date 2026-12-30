@@ -37,6 +37,17 @@ pub fn es_esta() -> bool {
 
 pub fn cerrar() {
     *abierta() = None;
+    *PANEL.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+/// Lo que se está eligiendo. Vive fuera de la pantalla: girar el teléfono la hace de nuevo.
+static PANEL: Mutex<Option<Panel>> = Mutex::new(None);
+
+pub fn con_panel<T>(zona: [f32; 4], hace: impl FnOnce(&mut Panel) -> T) -> T {
+    let mut guardado = PANEL.lock().unwrap_or_else(|e| e.into_inner());
+    let p = guardado.get_or_insert_with(|| panel(zona));
+    p.zona = zona;
+    hace(p)
 }
 
 /// Desde el menú. `false` si el servidor no lleva un puente que lo entienda.
@@ -130,7 +141,7 @@ fn puesto(n: i64) -> usize {
     puro::PASOS.iter().rposition(|p| *p <= n).unwrap_or(0)
 }
 
-pub fn panel(zona: [f32; 4]) -> Panel {
+fn panel(zona: [f32; 4]) -> Panel {
     Panel { zona, ..Panel::default() }
 }
 

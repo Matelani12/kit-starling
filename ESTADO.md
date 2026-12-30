@@ -441,3 +441,12 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - Unidad 76/76 (una con 200 juegos de máquinas al azar), adaptadores exactos, mods reales 17 OK y 0 FALLO, Android OK, examen bien.
 - Create solo entra en el laboratorio con `scripts/reales/union.py` + `build_u.sh` (mods `puente_u create_u`).
 - `entrega/puente-0.13.0.smod`. Probada por él y subida a `Matelani12/puente` `main` (`cce7186`), sin etiqueta.
+
+## Puente 0.14.0 (30-12-2026): pantalla de las mecánicas del jugador
+
+- `formas/jugador.rs` (servidor) y `menu/jugador.rs` (pantalla); lo táctil común con el conversor está en `menu/tactil.rs`.
+  Canales `puente:jugador` y `puente:jugador_orden`. Las reglas van a `puente-reglas.json`; apagarlas usa su lista `apagar`.
+- El juego no reabre una pantalla del mismo mod si ya hay una suya: el menú (`Raiz`) cambia de contenido él mismo.
+- Unidad 78/78, adaptadores exactos, mods reales 17 OK y 0 FALLO, Android OK, examen bien. En el juego: `pruebas/jugador/` (carpeta `JU` del
+  laboratorio, mods `puente prueba_magia prueba_clima`). Lo revisó un agente Sonnet: 5 fallos, corregidos.
+- `entrega/puente-0.14.0.smod`. Falta que él la pruebe; el repositorio público sigue en la 0.13.0.

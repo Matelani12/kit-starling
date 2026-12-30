@@ -81,7 +81,18 @@ Toca el conversor con la mano. Verás cada cambio posible entre el bloque de det
   Vale para todos los conversores. Para dar un objeto nuevo, llévalo encima; para un líquido, lleva su cubo.
 - **Quitar** borra una conversión hecha por ti.
 
-## 6. Compruébalo en el juego
+## 6. La pantalla de las mecánicas del jugador
+
+Une lo que lleva cada jugador (maná, sed, vida, comida, niveles…). Se abre con `/puente jugador`, o en Opciones → Mods → Puente →
+Config → **Mecánicas del jugador**. Arriba sale cuánto tienes de cada cosa.
+
+- **Nueva** (con los trucos activados): elige **Cuándo** pasa (cada cierto tiempo, mientras te agachas o al ocurrir algo de cualquier mod),
+  qué **Te quita**, qué **Te da** (también efectos, como Velocidad) y, si quieres, **Solo si** tienes más o menos de algo. Abajo lees la regla entera.
+- **Sí / No** la enciende o apaga, y **Quitar** borra las tuyas. Vale para todos los jugadores.
+
+Tu mod no tiene que hacer nada: basta con que ofrezca su cantidad (`"donde": "jugador"`) o avise de su suceso.
+
+## 7. Compruébalo en el juego
 
 | Orden | Qué dice |
 |---|---|

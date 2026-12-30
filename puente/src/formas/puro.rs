@@ -951,14 +951,23 @@ fn quitar_regla(archivo: Option<&str>, n: usize) -> Result<String, String> {
     })
 }
 
-/// El archivo del usuario con esa regla (por su nombre) encendida o apagada.
-pub fn encender(archivo: Option<&str>, regla: &str, si: bool) -> Result<String, String> {
+/// El archivo del usuario con esa regla (por su nombre) encendida o apagada. `hermanas`: las demás de
+/// su mismo archivo, que siguen apagadas si lo estaban por él.
+pub fn encender(archivo: Option<&str>, regla: &str, si: bool, hermanas: &[String]) -> Result<String, String> {
     let mut v = abrir(archivo)?;
     let apagar = v.as_object_mut().ok_or("no es un objeto JSON")?.entry("apagar").or_insert_with(|| json!([]));
     let apagar = apagar.as_array_mut().ok_or("«apagar» no es una lista")?;
     // Puede estar apagada por su nombre o por el de su archivo entero.
     let archivo = regla.split_once('#').map_or(regla, |(a, _)| a);
+    let todas = apagar.iter().any(|x| x == archivo);
     apagar.retain(|x| x != regla && !(si && x == archivo));
+    if si && todas && archivo != regla {
+        for h in hermanas.iter().filter(|h| *h != regla) {
+            if !apagar.iter().any(|x| x == h.as_str()) {
+                apagar.push(json!(h));
+            }
+        }
+    }
     if !si {
         apagar.push(json!(regla));
     }
