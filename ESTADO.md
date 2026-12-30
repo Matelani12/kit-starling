@@ -402,7 +402,7 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
   dos sentidos; destino casi lleno, sin dato, sin bloque, Nether y bloque terco (`pruebas/adaptadores/`). Mods reales 17 OK, 0 FALLO.
 - Un nombre de dato equivocado no se nota: el bloque lo guarda y lo ignora. Falta una orden que enseñe los datos del bloque que miras.
 - Órdenes para operadores: `/puente mira`, `adapta <dato> <nombre> <máximo>`, `desadapta` (en inglés `look`, `adapt`, `unadapt`).
-- Falta: adaptadores para mecánicas del jugador, y que el usuario lo pruebe en el teléfono.
+- Falta: adaptadores para mecánicas del jugador.
 
 ## Puente 0.10.0 (30-12-2026): adaptadores y menú
 
@@ -411,4 +411,4 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - Probado en Linux a tamaño de teléfono, español e inglés: tocar, deslizar, apagar, encender, archivo mal escrito, servidor ajeno.
 - Un mod apagado al abrir el mundo entra de verdad al encenderlo en el menú, sin salir (`nucleo::pulso`).
 - Unidad 57/57, exactitud 213/214/998, crisol ↔ quemador de Create, mods reales 17 OK y 0 FALLO, Android OK, examen oficial de publicación.
-- `entrega/puente-0.10.0.smod`. El repositorio público sigue en la 0.9.0 hasta que él la pruebe.
+- `entrega/puente-0.10.0.smod`. Probada por él en su teléfono. Subida a `Matelani12/puente` (`main`), sin etiqueta: se pone cuando acepten el registro.
