@@ -5,6 +5,7 @@ mod adaptador;
 pub mod conversor;
 pub mod juego;
 pub mod mirar;
+pub mod panel;
 pub mod puro;
 
 use crate::auto;
@@ -678,14 +679,20 @@ fn lineas_de_reglas(host: &mut dyn ServerHost, en: bool, solo_mias: bool) -> Vec
     lineas
 }
 
+/// Cambia el archivo del usuario; las reglas se vuelven a leer.
+fn cambiar_reglas(host: &mut dyn ServerHost, cambio: impl FnOnce(Option<&str>) -> Result<String, String>) -> Result<(), String> {
+    let archivo = archivo_del_usuario(host);
+    let nuevo = cambio(texto_del_usuario(host)?.as_deref())?;
+    escribir_texto(&archivo, &nuevo)?;
+    parar();
+    Ok(())
+}
+
 /// Cambia el archivo del usuario y cuenta cómo quedó.
 pub fn editar(host: &mut dyn ServerHost, en: bool, cambio: impl FnOnce(Option<&str>) -> Result<String, String>) -> Vec<String> {
-    let archivo = archivo_del_usuario(host);
-    let hecho = texto_del_usuario(host).and_then(|t| cambio(t.as_deref())).and_then(|nuevo| escribir_texto(&archivo, &nuevo));
-    if let Err(e) = hecho {
+    if let Err(e) = cambiar_reglas(host, cambio) {
         return vec![e];
     }
-    parar();
     let mut lineas = lineas_de_reglas(host, en, true);
     lineas.push("Guardado en sunrise-mods/puente-reglas.json".to_owned());
     lineas

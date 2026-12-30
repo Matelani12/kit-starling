@@ -608,6 +608,11 @@ impl Condicion {
 }
 
 impl Conversion {
+    /// Para reconocerla aunque cambie de sitio en su archivo.
+    pub fn clave(&self) -> String {
+        format!("{}>{} {}:{}", self.de, self.a, self.da.0, self.da.1)
+    }
+
     /// Cuántos lotes enteros pasan con lo que hay y lo que cabe.
     pub fn lotes(&self, hay: i64, cabe: i64, tope: i64) -> i64 {
         (hay / self.da.0).min(cabe / self.da.1).min(tope).min(TOPE / self.da.0.max(self.da.1)).max(0)
@@ -615,6 +620,10 @@ impl Conversion {
 }
 
 impl Regla {
+    pub fn conversion(&self) -> Option<&Conversion> {
+        if let Regla::Conversion(c) = self { Some(c) } else { None }
+    }
+
     /// La regla dicha con palabras.
     pub fn explicar(&self, en: bool) -> String {
         self.explicar_con(en, &|_, id| id.to_owned())
@@ -725,6 +734,9 @@ impl Regla {
         }
     }
 }
+
+/// Así empieza el motivo de una regla que daría recursos gratis.
+pub const VUELTA: &str = "con las otras reglas";
 
 /// Lo aceptado hasta ahora; rechaza la regla que cerraría una vuelta que gana recursos.
 #[derive(Default)]
