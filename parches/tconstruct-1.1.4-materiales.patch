@@ -1,0 +1,488 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index c9f68209..a254097e 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "tconstruct"
+-version = "1.1.3"
++version = "1.1.4"
+ edition = "2024"
+ license = "MIT"
+ 
+diff --git a/src/core/data.rs b/src/core/data.rs
+index a24709e5..bc6cf309 100644
+--- a/src/core/data.rs
++++ b/src/core/data.rs
+@@ -1,7 +1,7 @@
+ //! Los datos del mod, leídos una sola vez.
+-use serde_json::{Map, Value};
+-use std::collections::BTreeMap;
+-use std::sync::LazyLock;
++use serde_json::{json, Map, Value};
++use std::collections::{BTreeMap, HashMap};
++use std::sync::{LazyLock, RwLock};
+ 
+ pub type Obj = Map<String, Value>;
+ 
+@@ -39,9 +39,58 @@ pub fn base_material(id: &str) -> &str {
+     super::short(id).split('#').next().unwrap_or("")
+ }
+ 
++/// Materiales de otros mods, con lo que dice de ellos el puente. Las claves llevan `puente:` delante.
++#[derive(Default)]
++pub struct Extra {
++    pub materials: Obj,
++    pub render: Obj,
++    pub names: HashMap<String, String>,
++    /// Lingote -> material.
++    pub items: HashMap<String, String>,
++    /// Material, su fluido y a qué temperatura se funde.
++    pub fluids: Vec<(String, String, i64)>,
++    list: Vec<Value>,
++}
++static EXTRA: RwLock<Option<&'static Extra>> = RwLock::new(None);
++static NONE: LazyLock<Extra> = LazyLock::new(Extra::default);
++pub fn extra() -> &'static Extra {
++    EXTRA.read().unwrap_or_else(std::sync::PoisonError::into_inner).unwrap_or(&NONE)
++}
++/// Cambia la lista entera. Se quedan en memoria para siempre (son pocos y solo cambian al recargar),
++/// porque lo demás guarda referencias a los datos.
++pub fn set_extra(list: &[Value]) {
++    let mut e = Extra { list: list.to_vec(), ..Default::default() };
++    for m in list {
++        let text = |k: &str| m[k].as_str().unwrap_or("").to_owned();
++        let (id, level) = (text("id"), text("level"));
++        let tier = LEVELS.iter().position(|l| *l == level).unwrap_or(0);
++        // Mango y unión no cambian nada: de eso, las herramientas del otro mod no dicen nada.
++        let stats = json!({
++            "tconstruct:head": { "durability": m["durability"], "melee_attack": m["damage"], "mining_speed": m["speed"], "mining_tier": format!("minecraft:{level}") },
++            "tconstruct:handle": { "durability": 0.0, "melee_damage": 0.0, "melee_speed": 0.0, "mining_speed": 0.0 },
++            "tconstruct:binding": {},
++        });
++        let fluid = m["fluid"].as_str().zip(m["temperature"].as_i64());
++        e.materials.insert(id.clone(), json!({ "def": { "craftable": m["craftable"], "hidden": false, "sortOrder": 100, "tier": tier }, "stats": stats }));
++        e.render.insert(id.clone(), json!({ "color": format!("FF{}", m["color"].as_str().filter(|c| !c.is_empty()).unwrap_or("D8D8D8")), "fallbacks": ["metal"] }));
++        // los que el original ya nombra tienen su traducción
++        if id.contains(':') { e.names.insert(id.clone(), text("name")); }
++        for i in m["items"].as_array().into_iter().flatten().filter_map(Value::as_str) { e.items.insert(i.to_owned(), id.clone()); }
++        if let Some((f, t)) = fluid { e.fluids.push((id, f.to_owned(), t)); }
++    }
++    *EXTRA.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Box::leak(Box::new(e)));
++}
++pub fn same_extra(list: &[Value]) -> bool { extra().list == list }
++/// Niveles de picado, por orden (`TIERS` lleva además el del oro).
++pub const LEVELS: [&str; 5] = ["wooden", "stone", "iron", "diamond", "netherite"];
++
+ impl Data {
+     pub fn material(&self, id: &str) -> Option<&Value> {
+-        self.materials.get(base_material(id))
++        self.materials.get(base_material(id)).or_else(|| extra().materials.get(base_material(id)))
++    }
++    /// Los materiales del mod y los que describe el puente.
++    pub fn all_materials(&self) -> impl Iterator<Item = (&String, &Value)> {
++        self.materials.iter().chain(extra().materials.iter())
+     }
+     pub fn stats(&self, material: &str, stat: &str) -> Option<&Value> {
+         self.material(material)?.get("stats")?.get(stat)
+@@ -71,7 +120,7 @@ impl Data {
+     }
+     /// Lo que hace falta para dibujar un material: la variante, o su material base.
+     pub fn render(&self, material: &str) -> Option<&Value> {
+-        self.render.get(&super::short(material).replace('#', "/")).or_else(|| self.render.get(base_material(material)))
++        self.render.get(&super::short(material).replace('#', "/")).or_else(|| self.render.get(base_material(material))).or_else(|| extra().render.get(base_material(material)))
+     }
+     /// Color ARGB de un material.
+     pub fn color(&self, material: &str) -> u32 {
+diff --git a/src/core/foreign.rs b/src/core/foreign.rs
+index 90b451f3..689d26ff 100644
+--- a/src/core/foreign.rs
++++ b/src/core/foreign.rs
+@@ -116,6 +116,45 @@ fn reject_shared(metals: &mut Vec<Metal>, log: &mut Vec<String>) {
+     }
+ }
+ 
++pub fn is_color(c: &str) -> bool { c.len() == 6 && c.bytes().all(|b| b.is_ascii_hexdigit()) }
++/// Las entradas de `puente:propiedades` que dan un material nuevo, ya comprobadas, para `data::set_extra`.
++/// Hace falta saber cómo son sus herramientas; un material que el mod ya tiene no se toca.
++pub fn materials(entries: &[Value], metals: &[Metal], world: &dyn World, log: &mut Vec<String>) -> Vec<Value> {
++    let mut by_name: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
++    for e in entries { if let Some(id) = e["id"].as_str() { by_name.entry(id).or_default().push(e); } }
++    let mut out: Vec<Value> = vec![];
++    let mut taken: HashSet<String> = HashSet::new();
++    for (name, mut entries) in by_name {
++        // el dueño sabe más de su material que lo que el puente ve desde fuera
++        entries.sort_by_key(|e| e["origen"] == "puente");
++        let find = |k: &str| entries.iter().map(|e| &e["valor"][k]).find(|v| !v.is_null());
++        let Some(tool) = find("herramienta") else { continue };
++        let mut no = |why: &str| log.push(format!("material {name}: {why}"));
++        let number = |k: &str, max: f64| tool[k].as_f64().filter(|v| (0.0..=max).contains(v));
++        let (Some(durability), Some(speed), Some(damage)) = (number("durabilidad", 100_000.0).filter(|d| *d >= 1.0), number("velocidad", 100.0), number("dano", 100.0)) else { no("números que no cuadran"); continue };
++        let Some(level) = tool["nivel"].as_str().filter(|l| super::data::LEVELS.contains(l)) else { no("nivel desconocido"); continue };
++        // un servidor sin pantalla no sabe el color: lo mira el juego del jugador
++        let color = find("color").and_then(Value::as_str).unwrap_or("");
++        if !color.is_empty() && !is_color(color) { no("color raro"); continue }
++        let all: std::collections::BTreeSet<&str> = entries.iter().flat_map(|e| e["valor"]["items"].as_array().into_iter().flatten()).filter_map(Value::as_str).filter(|i| world.item(i)).collect();
++        let own = all.iter().find_map(|i| super::recipes::own_worth(&Item { id: (*i).into(), count: 1, ..Default::default() }, world)).map(|w| w.material);
++        // Un material de Tinkers' (hierro, cobalto…) no se toca. Pero el original trae recetas para algunos de
++        // otros mods sin decir cómo son (hojacero): esos se completan con su nombre y sus recetas valen.
++        let id = match &own { Some(m) => super::short(m).to_owned(), None => format!("puente:{name}") };
++        // lo de Minecraft ya lo trata a su manera
++        if all.is_empty() || all.iter().any(|i| i.starts_with("minecraft:")) || DATA.materials.contains_key(super::data::base_material(&id)) || own.is_none() && DATA.materials.contains_key(name) { continue; }
++        if all.iter().any(|i| taken.contains(*i)) { no("su lingote ya es de otro material"); continue; }
++        taken.extend(all.iter().map(|i| (*i).to_owned()));
++        let shown = find("nombre").and_then(Value::as_str).filter(|n| !n.is_empty() && n.chars().count() <= 40).unwrap_or(name);
++        let mut m = serde_json::json!({ "id": id, "name": shown, "color": color, "durability": durability as i64, "speed": speed, "damage": damage, "level": level, "items": all });
++        if let Some(x) = metals.iter().find(|x| x.name == name) { m["fluid"] = x.fluid.as_str().into(); m["temperature"] = x.temperature.into(); }
++        // con fluido propio se moldea, no se talla
++        m["craftable"] = (m["fluid"].is_null() && !list("material_fluid").any(|(_, r)| own.is_some() && r["output"].as_str() == own.as_deref())).into();
++        out.push(m);
++    }
++    out
++}
++
+ pub fn melt(i: &Item, rate: Rate) -> Option<Melt> {
+     let all = metals();
+     let (m, form) = all.iter().find_map(|m| Some((m, *m.inputs.get(&i.id)?)))?;
+diff --git a/src/core/recipes.rs b/src/core/recipes.rs
+index 781aa0f9..00929810 100644
+--- a/src/core/recipes.rs
++++ b/src/core/recipes.rs
+@@ -108,6 +108,10 @@ impl Worth {
+     pub fn remainder(&self, cost: i64) -> i64 { (self.value - cost * self.needed).rem_euclid(self.value) }
+ }
+ pub fn worth(item: &Item, tags: &dyn Tags) -> Option<Worth> {
++    own_worth(item, tags).or_else(|| super::data::extra().items.get(&item.id).map(|m| Worth { material: m.clone(), value: 1, needed: 1, leftover: None }))
++}
++/// Solo con las recetas del mod, sin los materiales del puente.
++pub fn own_worth(item: &Item, tags: &dyn Tags) -> Option<Worth> {
+     list("material").find(|(_, r)| matches(&r["ingredient"], item, tags)).map(|(_, r)| {
+         let value = r["value"].as_i64().unwrap_or(1);
+         Worth {
+diff --git a/src/core/smeltery.rs b/src/core/smeltery.rs
+index c54fba72..5a2c0efa 100644
+--- a/src/core/smeltery.rs
++++ b/src/core/smeltery.rs
+@@ -159,6 +159,11 @@ pub fn melt(i: &Item, rate: Rate, tags: &dyn Tags) -> Option<Melt> {
+             return Some(Melt { temperature, time: time_for(temperature, output.amount), output, byproducts: extra(r).into_iter().map(|(_, f)| f.with(f.amount * cost)).collect() });
+         }
+     }
++    // una pieza de un metal del puente vuelve a ser lo que costó
++    if let Some(m) = &i.material && let Some(cost) = COSTS.get(i.id.as_str()) && let Some((_, f, temperature)) = super::data::extra().fluids.iter().find(|x| x.0 == *m) {
++        let output = Fluid::new(f, INGOT * cost);
++        return Some(Melt { temperature: *temperature, time: time_for(*temperature, output.amount), output, byproducts: vec![] });
++    }
+     for kind in ["melting", "ore_melting", "damagable_melting"] {
+         for (_, r) in list(kind).filter(|(_, r)| matches(&r["ingredient"], i, tags)) {
+             let Some(o) = fluid_out(&r["result"], tags) else { continue };
+@@ -285,6 +290,7 @@ pub struct Cast { pub amount: i64, pub time: i64, pub consumed: bool, pub switch
+ 
+ struct Flow { material: &'static str, temperature: i64, amount: i64, composite: bool }
+ fn flow(f: &str, tags: &dyn Tags) -> Option<Flow> {
++    if let Some((m, _, temperature)) = super::data::extra().fluids.iter().find(|x| x.1 == f) { return Some(Flow { material: m, temperature: *temperature, amount: INGOT, composite: false }); }
+     list("material_fluid").filter(|(_, r)| r.get("input").is_none() && DATA.material(r["output"].as_str().unwrap_or("")).is_some()).find_map(|(_, r)| to_flow(r, f, false, tags))
+ }
+ fn composite(f: &str, from: &str, tags: &dyn Tags) -> Option<Flow> {
+diff --git a/src/core/tests.rs b/src/core/tests.rs
+index 62c842c5..346699ef 100644
+--- a/src/core/tests.rs
++++ b/src/core/tests.rs
+@@ -396,3 +396,76 @@ fn pick_does_not_depend_on_order() {
+     assert_eq!(chosen(&["minecraft:tin", "pick_test:tin"]).as_deref(), Some("pick_test:tin"));
+     prefer(vec![]);
+ }
++
++/// Materiales que describe el puente: solo entran los que se conocen de verdad, y luego valen como los demás.
++#[test]
++fn described_materials() {
++    use super::{data, foreign, recipes::{own_worth, worth, Item}};
++    struct W;
++    impl Tags for W {
++        fn has(&self, item: &str, tag: &str) -> bool { T.has(item, tag) }
++        fn fluid(&self, id: &str, tag: &str) -> bool { T.fluid(id, tag) }
++        fn fluid_of(&self, tag: &str) -> Option<String> { T.fluid_of(tag) }
++        fn item_of(&self, tag: &str) -> Option<String> { T.item_of(tag) }
++    }
++    impl foreign::World for W {
++        fn item(&self, id: &str) -> bool { !id.ends_with("missing") }
++        fn has_fluid(&self, _: &str) -> bool { true }
++    }
++    let tool = json!({"durabilidad": 500, "velocidad": 7.0, "dano": 2.5, "nivel": "diamond"});
++    let entry = |from: &str, id: &str, item: &str, color: &str, tool: &serde_json::Value| json!({"origen": from, "id": id, "valor": {"nombre": "N", "items": [item], "color": color, "herramienta": tool}});
++    let mut log = vec![];
++    let list = foreign::materials(&[
++        entry("puente", "zzz_thaumium", "m:thaumium_ingot", "63548F", &tool),
++        // el dueño manda sobre lo que el puente ve
++        entry("m", "zzz_thaumium", "m:thaumium_ingot", "112233", &tool),
++        entry("puente", "zzz_iron", "minecraft:iron_ingot", "FFFFFF", &tool),
++        entry("puente", "cobalt", "m:cobalt_ingot", "FFFFFF", &tool),
++        entry("puente", "zzz_nocolor", "m:a", "rojo", &tool),
++        entry("puente", "zzz_gone", "m:missing", "FFFFFF", &tool),
++        entry("puente", "zzz_wild", "m:b", "FFFFFF", &json!({"durabilidad": 500, "velocidad": 1e9, "dano": 1, "nivel": "iron"})),
++        entry("puente", "zzz_level", "m:c", "FFFFFF", &json!({"durabilidad": 500, "velocidad": 5, "dano": 1, "nivel": "x"})),
++        json!({"origen": "puente", "id": "zzz_notool", "valor": {"items": ["m:d"], "color": "FFFFFF"}}),
++        json!({"origen": "puente", "id": "zzz_junk", "valor": 3}),
++    ], &[], &W, &mut log);
++    assert_eq!(list.iter().map(|m| m["id"].as_str().unwrap()).collect::<Vec<_>>(), ["puente:zzz_thaumium"], "{log:?}");
++    assert_eq!(list[0]["craftable"], true);
++    // el original trae sus recetas, pero no cómo es
++    struct Leaf;
++    impl Tags for Leaf {
++        fn has(&self, item: &str, tag: &str) -> bool { item == "tf:leaf" && tag == "c:ingots/steeleaf" || T.has(item, tag) }
++        fn fluid(&self, id: &str, tag: &str) -> bool { T.fluid(id, tag) }
++        fn fluid_of(&self, tag: &str) -> Option<String> { T.fluid_of(tag) }
++        fn item_of(&self, tag: &str) -> Option<String> { T.item_of(tag) }
++    }
++    impl foreign::World for Leaf { fn item(&self, _: &str) -> bool { true } fn has_fluid(&self, _: &str) -> bool { true } }
++    let leaf = foreign::materials(&[entry("puente", "steeleaf", "tf:leaf", "477334", &tool)], &[], &Leaf, &mut log);
++    assert_eq!((leaf[0]["id"].as_str(), leaf[0]["craftable"].as_bool()), (Some("steeleaf"), Some(false)), "{log:?}");
++    let ingot = Item { id: "m:thaumium_ingot".into(), count: 1, ..Default::default() };
++    assert_eq!(worth(&ingot, &T), None);
++    data::set_extra(&list);
++    let m = "puente:zzz_thaumium";
++    assert_eq!((worth(&ingot, &T).map(|w| (w.material, w.value, w.needed)), own_worth(&ingot, &T)), (Some((m.into(), 1, 1)), None));
++    assert_eq!((DATA.color(m), DATA.tier(m)), (0xFF11_2233, 3));
++    let pick = |head: &str| build(&Tool { id: "pickaxe".into(), materials: vec![head.into(), "tconstruct:wood".into(), "tconstruct:wood".into()], ..Default::default() }, &T);
++    let (new, iron) = (pick(m), pick("tconstruct:iron"));
++    assert!(new.stat("durability") > iron.stat("durability") && new.stat("mining_speed") > iron.stat("mining_speed") && new.tier > iron.tier, "{} {}", new.stat("durability"), iron.stat("durability"));
++    // sin fluido se talla en el constructor; el cabezal de pico sale en la lista
++    let pattern = Item { id: "tconstruct:pattern".into(), count: 1, ..Default::default() };
++    let shown = |i: &Item| super::recipes::patterns(&pattern, Some(i), &T).iter().any(|p| p.id == "tconstruct:pick_head");
++    assert!(shown(&ingot));
++    let part = |m: &str| Item { id: "tconstruct:pick_head".into(), count: 1, material: Some(m.into()), ..Default::default() };
++    assert_eq!(sm::melt(&part(m), sm::MELTER, &T), None);
++    // con fluido se moldea, no se talla, y la pieza vuelve a dar lo que costó
++    let metal = foreign::Metal { name: "zzz_thaumium".into(), fluid: "m:molten".into(), temperature: 700, ..Default::default() };
++    let list = foreign::materials(&[entry("m", "zzz_thaumium", "m:thaumium_ingot", "112233", &tool)], &[metal], &W, &mut log);
++    data::set_extra(&list);
++    assert!(!shown(&ingot));
++    let cast = Item { id: "tconstruct:pick_head_cast".into(), count: 1, ..Default::default() };
++    let c = sm::cast(true, Some(&cast), &Fluid::new("m:molten", 10_000), &T).unwrap();
++    assert_eq!(c.made, sm::Made::Part { id: "tconstruct:pick_head", material: m.into() });
++    let back = sm::melt(&part(m), sm::MELTER, &T).unwrap();
++    assert_eq!((back.output, back.temperature), (Fluid::new("m:molten", c.amount), 700));
++    data::set_extra(&[]);
++    assert_eq!(DATA.stats(m, "tconstruct:head"), None);
++}
+diff --git a/src/jei.rs b/src/jei.rs
+index 2b49aea2..7d2fd82d 100644
+--- a/src/jei.rs
++++ b/src/jei.rs
+@@ -184,7 +184,7 @@ impl IngredientTypeHandler for Mods {
+     }
+ }
+ struct Mats;
+-fn material_tint(m: &str) -> u32 { DATA.render[short(m).split('#').next().unwrap_or("")]["color"].as_str().and_then(|c| u32::from_str_radix(c, 16).ok()).unwrap_or(0xFFFF_FFFF) }
++fn material_tint(m: &str) -> u32 { DATA.color(m) }
+ impl IngredientTypeHandler for Mats {
+     fn ingredient_type_id(&self) -> IngredientTypeId { IngredientTypeId::new(MAT) }
+     fn tooltip_lines(&self, i: &CustomIngredient) -> Vec<Text> { vec![jei("material_ingredient", vec![i.display_name.clone()])] }
+@@ -276,7 +276,7 @@ impl Make<'_> {
+     /// Materiales con los que se puede hacer esa pieza.
+     fn materials_of(&self, part: &str) -> Vec<String> {
+         let stat = tool::part_stat(part);
+-        let mut l: Vec<(i64, i64, String)> = DATA.materials.iter().filter(|(m, v)| v["def"]["hidden"] != true && DATA.stats(m, stat).is_some()).map(|(m, v)| (v["def"]["tier"].as_i64().unwrap_or(0), v["def"]["sortOrder"].as_i64().unwrap_or(0), full(m))).collect();
++        let mut l: Vec<(i64, i64, String)> = DATA.all_materials().filter(|(m, v)| v["def"]["hidden"] != true && DATA.stats(m, stat).is_some()).map(|(m, v)| (v["def"]["tier"].as_i64().unwrap_or(0), v["def"]["sortOrder"].as_i64().unwrap_or(0), full(m))).collect();
+         l.sort();
+         l.into_iter().map(|e| e.2).collect()
+     }
+diff --git a/src/lib.rs b/src/lib.rs
+index a7dac568..6b85623c 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -72,7 +72,7 @@ impl Hooks for Mod {
+         tables::register(r);
+         smeltery::register(r);
+         screens::register(r);
+-        inventory::register(r); hud::register(r);
++        inventory::register(r); hud::register(r); puente::register_sync(r);
+         smeltery_client::register(r);
+         world::register(r);
+         slimes::register(r);
+@@ -115,6 +115,9 @@ impl Hooks for Mod {
+ 
+     // ---- efectos de las herramientas en el juego
+     fn tags_updated(&self, _context: &dyn mod_api::ReloadContext, _event: &mut mod_api::TagsUpdatedEvent) { effects::forget_facts(); puente::reloaded(); }
++    fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut mod_api::PlayerLoggedInEvent<'_>) {
++        if let Some(p) = host.players().server_players().into_iter().find(|p| p.uuid() == event.player) { puente::send(host, p); }
++    }
+     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut mod_api::ServerTickEvent<'_>) {
+         if !matches!(event.phase, mod_api::ServerTickPhase::ServerTickEnd { .. }) { return; }
+         effects::facts(host);
+@@ -210,11 +213,11 @@ impl Hooks for Mod {
+             },
+             "tconstruct:tool_parts" => for id in PARTS {
+                 let stat = tool::part_stat(id);
+-                for (m, v) in &DATA.materials {
++                for (m, v) in DATA.all_materials() {
+                     if v["def"]["hidden"] == true || DATA.stats(m, stat).is_none() { continue; }
+                     let Some(key) = Identifier::parse(&format!("tconstruct:{id}")).ok().and_then(|i| host.item_key(&i)) else { continue };
+                     let mut s = ItemStack::of(key);
+-                    stack::part(&mut s, &format!("tconstruct:{m}"));
++                    stack::part(&mut s, &stack::full(m));
+                     out.push(s);
+                 }
+             },
+diff --git a/src/models.rs b/src/models.rs
+index d321ec6c..3ac0410a 100644
+--- a/src/models.rs
++++ b/src/models.rs
+@@ -110,7 +110,8 @@ pub fn register(event: &mut RegisterItemModelsEvent<'_>) {
+ 
+ pub fn register_tints(event: &mut RegisterItemTintSourcesEvent<'_>) {
+     event.register(Identifier::parse("tconstruct:material").unwrap(), |config| {
+-        let index = match config.get("index") { Some(Tag::Int(i)) => usize::try_from(*i).ok(), _ => None };
++        // el juego lo da como el número más corto en que quepa
++        let index = config.get("index").and_then(crate::nbt::num).filter(|n| *n >= 0.0).map(|n| n as usize);
+         Ok(move |_host: &dyn mod_api::ClientHost, input: &mod_api::ItemTintInput<'_>| {
+             index.and_then(|i| stack::materials(input.stack).get(i).map(|m| DATA.color(m))).unwrap_or(u32::MAX)
+         })
+diff --git a/src/puente.rs b/src/puente.rs
+index 9255ccbe..0ecbf07b 100644
+--- a/src/puente.rs
++++ b/src/puente.rs
+@@ -1,16 +1,20 @@
+ //! La puerta del mod puente (contrato v1), sin depender de él: si no está, nada de esto hace nada.
+-use crate::core::{foreign, tool::Tags};
++use crate::core::{data, foreign, tool::Tags};
+ use crate::stack::HostTags;
+ use serde_json::{json, Value};
+ use mod_api::{HostRegistries, Identifier, Registrar, RegistryKey, RegistryOptions, ServerHost};
+ use std::sync::atomic::{AtomicBool, Ordering};
+-use std::sync::Arc;
++use std::sync::{Arc, Mutex, OnceLock};
+ 
+ // Contrato v1: copiado a mano, igual en cada mod.
+ type Puerta = Arc<dyn Fn(&mut dyn ServerHost, &str, &str) -> Result<String, String> + Send + Sync>;
+ const PUERTA: RegistryKey<Puerta> = RegistryKey::new("tconstruct:puerta_v1");
+ const PUENTE: RegistryKey<Puerta> = RegistryKey::new("puente:puerta_v1");
+ 
++/// El color de un objeto según sus dibujos, en el juego del jugador.
++type Color = Arc<dyn Fn(&dyn mod_api::Host, &str) -> Option<String> + Send + Sync>;
++const COLOR: RegistryKey<Color> = RegistryKey::new("puente:color_v1");
++
+ /// El puente ya avisó: a partir de ahí sus datos se pueden pedir.
+ static READY: AtomicBool = AtomicBool::new(false);
+ /// Hay que volver a leer `puente:material`.
+@@ -36,7 +40,37 @@ pub fn register(r: &mut dyn Registrar) {
+ 
+ /// Etiquetas o recargas nuevas: se relee en el siguiente tick, cuando el puente ya ha olvidado su copia.
+ pub fn reloaded() { if READY.load(Ordering::SeqCst) { STALE.store(true, Ordering::SeqCst); } }
+-pub fn stopped() { crate::core::prefer(vec![]); READY.store(false, Ordering::SeqCst); STALE.store(false, Ordering::SeqCst); foreign::set(vec![]); }
++pub fn stopped() { crate::core::prefer(vec![]); READY.store(false, Ordering::SeqCst); STALE.store(false, Ordering::SeqCst); foreign::set(vec![]); lock().clear(); }
++
++/// Los materiales nuevos, para el jugador: con ellos dibuja y nombra sus piezas.
++#[derive(mod_api::Wire)]
++pub struct Materials { pub list: Vec<String> }
++static TO_CLIENT: OnceLock<mod_api::ToClient<Materials>> = OnceLock::new();
++static LIST: Mutex<Vec<String>> = Mutex::new(vec![]);
++fn lock() -> std::sync::MutexGuard<'static, Vec<String>> { LIST.lock().unwrap_or_else(std::sync::PoisonError::into_inner) }
++pub fn register_sync(r: &mut dyn Registrar) {
++    let mut payloads = r.payload_handlers();
++    // opcional: un jugador con un Tinkers' anterior puede entrar igual
++    let t = payloads.registrar("1").optional().play_to_client_typed::<Materials>(mod_api::PayloadId("tconstruct:materials".into()), |v, cx| {
++        let mut new: Vec<Value> = v.list.iter().filter_map(|t| serde_json::from_str(t).ok()).collect();
++        if let Ok(host) = cx.client_host() {
++            let host: &dyn mod_api::Host = &*host;
++            let color = host.registry(COLOR).and_then(|r| r.by_id("puente:color").map(|(_, c)| c.clone()));
++            for m in new.iter_mut().filter(|m| m["color"] == "") {
++                let seen = color.as_ref().and_then(|c| m["items"].as_array()?.iter().find_map(|i| c(host, i.as_str()?)));
++                if let Some(c) = seen.filter(|c| foreign::is_color(c)) { m["color"] = c.into(); }
++            }
++        }
++        // en un mundo propio el servidor es este mismo programa y ya los puso
++        if !data::same_extra(&new) { data::set_extra(&new); }
++        Ok(())
++    });
++    let _ = TO_CLIENT.set(t);
++}
++pub fn send(host: &mut dyn ServerHost, player: mod_api::PlayerRef) {
++    let list = lock().clone();
++    if let Some(t) = TO_CLIENT.get() && let Err(e) = t.send(host, player, &Materials { list }) { log::debug!("materiales sin enviar: {e:?}"); }
++}
+ 
+ struct Game<'a>(&'a dyn mod_api::Host);
+ impl Tags for Game<'_> {
+@@ -67,6 +101,16 @@ pub fn tick(host: &mut dyn ServerHost) {
+     let metals = foreign::read(&entries, &Game(host), &mut skipped);
+     skipped.iter().for_each(|l| log::warn!("puente: ignorado: {l}"));
+     log::info!("puente: metales nuevos: {:?}", metals.iter().map(|m| format!("{} ({} objetos)", m.name, m.inputs.len())).collect::<Vec<_>>());
++    let ask = json!({"tipo": "puente:propiedades", "version": [1, 0]}).to_string();
++    // un puente anterior a 0.17 no lo ofrece: no hay materiales nuevos
++    let about = bridge(host, "datos", &ask).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|mut v| match v["entradas"].take() { Value::Array(a) => Some(a), _ => None }).unwrap_or_default();
++    let mut skipped = vec![];
++    let list = foreign::materials(&about, &metals, &Game(host), &mut skipped);
++    skipped.iter().for_each(|l| log::warn!("puente: ignorado: {l}"));
++    log::info!("puente: materiales nuevos: {:?}", list.iter().map(|m| m["id"].as_str().unwrap_or("")).collect::<Vec<_>>());
+     foreign::set(metals);
++    data::set_extra(&list);
++    *lock() = list.iter().map(Value::to_string).collect();
++    for p in host.players().server_players() { send(host, p); }
+     crate::smeltery::forget_melts();
+ }
+diff --git a/src/stack.rs b/src/stack.rs
+index b55780bc..fcd4bf55 100644
+--- a/src/stack.rs
++++ b/src/stack.rs
+@@ -1,6 +1,6 @@
+ //! Herramientas dentro de un `ItemStack`: lo guardado en `minecraft:custom_data` y los componentes de vanilla
+ //! que resultan de construirla (durabilidad, minado, atributos). Se rehacen solo al cambiar la herramienta.
+-use crate::core::{represent, recipes, data::{base_material, Slots, DATA}, formula::leveling, short, smeltery::{Fluid, Vessel}, tool::{self, Built, Tags, Tool, TIERS}};
++use crate::core::{represent, recipes, data::{Slots, DATA}, formula::leveling, short, smeltery::{Fluid, Vessel}, tool::{self, Built, Tags, Tool, TIERS}};
+ use crate::nbt::{self, Get};
+ use mod_api::{Compound, Host, Identifier, ItemStack, JavaString, Tag};
+ use serde_json::Value;
+@@ -229,6 +229,8 @@ pub fn write(host: &dyn Host, stack: &mut ItemStack, tool: &Tool) -> Built {
+     let built = tool::build(tool, &tags);
+     let id = short(&tool.id);
+     set_custom(stack, |c| put(c, tool));
++    // falta el mod de un material (o el puente aún no ha hablado): lo que ya tenía calculado se queda como está
++    if max_damage(stack).is_some() && !tool.materials.iter().all(|m| known_material(m)) { return built; }
+     let mut patch = Compound::new();
+     let item = format!("tconstruct:{id}");
+     if tags.has(&item, "tconstruct:modifiable/durability") {
+@@ -356,7 +358,7 @@ pub fn with_material(host: &dyn Host, id: &str, material: &str) -> Option<ItemSt
+ /// `material` si sirve para esa parte; si no, uno clásico que sirva, y si no el primero.
+ pub fn pick(material: &str, stat: &str) -> String {
+     let ok = |m: &str| DATA.stats(m, stat).is_some();
+-    [material, "wood", "iron", "string", "leather", "feather"].into_iter().find(|m| ok(m)).map(|m| format!("tconstruct:{}", short(m)))
++    [material, "wood", "iron", "string", "leather", "feather"].into_iter().find(|m| ok(m)).map(full)
+         .or_else(|| DATA.materials.iter().find(|(k, v)| ok(k) && v["def"]["hidden"] != true).map(|(k, _)| format!("tconstruct:{k}")))
+         .unwrap_or_else(|| "tconstruct:unknown".into())
+ }
+@@ -366,4 +368,6 @@ pub fn make(host: &dyn Host, id: &str, materials: Vec<String>, upgrades: Vec<(St
+     write(host, &mut stack, &Tool { id: short(id).into(), materials, upgrades, ..Default::default() });
+     Some(stack)
+ }
+-pub fn known_material(m: &str) -> bool { DATA.materials.contains_key(base_material(m)) }
++pub fn known_material(m: &str) -> bool { DATA.material(m).is_some() }
++/// Con su espacio de nombres: los del puente ya lo llevan.
++pub fn full(m: &str) -> String { if m.contains(':') { m.to_owned() } else { format!("tconstruct:{m}") } }
+diff --git a/src/tooltip.rs b/src/tooltip.rs
+index 75a9ad94..4980fdb2 100644
+--- a/src/tooltip.rs
++++ b/src/tooltip.rs
+@@ -17,7 +17,10 @@ pub fn number(v: f32) -> String {
+ fn hold(k: &str) -> Text { Text::translate(format!("tooltip.tconstruct.hold_{k}"), vec![colored(tr(format!("key.tconstruct.{k}")), 0xFFFF55)]) }
+ fn line(key: &str, value: Text) -> Text { Text::literal("").append(tr(key)).append(value) }
+ 
+-pub fn material_name(m: &str) -> Text { tr(format!("material.tconstruct.{}", short(m).replace(['#', '/'], "."))) }
++pub fn material_name(m: &str) -> Text {
++    if let Some(n) = crate::core::data::extra().names.get(short(m)) { return Text::literal(n.clone()); }
++    tr(format!("material.tconstruct.{}", short(m).replace(['#', '/'], ".")))
++}
+ pub fn with_material(item: Text, m: &str) -> Text {
+     let key = format!("material.tconstruct.{}.format", short(m).replace(['#', '/'], "."));
+     if DATA.render(m).is_some_and(|r| r["format"] == true) { Text::translate(key, vec![item]) }
+diff --git a/sunrise-mod.toml b/sunrise-mod.toml
+index 464308d8..8b2627c6 100644
+--- a/sunrise-mod.toml
++++ b/sunrise-mod.toml
+@@ -1,6 +1,6 @@
+ id = "tconstruct"
+ name = "Tinkers' Construct"
+-version = "1.1.3"
++version = "1.1.4"
+ description = "Modular tools, the smeltery and slime islands: a Rust port of SlimeKnights' Tinkers' Construct."
+ authors = ["SlimeKnights", "mDiyo", "boni", "KnightMiner", "jadedcat"]
+ license = "MIT"
