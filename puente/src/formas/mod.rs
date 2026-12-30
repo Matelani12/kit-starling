@@ -4,6 +4,7 @@
 mod adaptador;
 pub mod conversor;
 pub mod juego;
+pub mod mirar;
 pub mod puro;
 
 use crate::auto;
@@ -14,7 +15,7 @@ use puro::{Cantidad, Condicion, Conversion, Cuando, Donde, Reaccion, Regla};
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -68,6 +69,7 @@ fn guardado() -> MutexGuard<'static, Option<Arc<Todo>>> {
 pub fn parar() {
     *guardado() = None;
     adaptador::olvidar();
+    mirar::olvidar();
 }
 
 /// Dónde se lee o se suma: un jugador, un sitio del mundo, o los dos.
@@ -83,7 +85,18 @@ fn archivo_del_usuario(host: &dyn ServerHost) -> PathBuf {
 }
 
 fn texto_del_usuario(host: &dyn ServerHost) -> Result<Option<String>, String> {
-    match std::fs::read_to_string(archivo_del_usuario(host)) {
+    leer_texto(&archivo_del_usuario(host))
+}
+
+fn escribir_texto(archivo: &Path, texto: &str) -> Result<(), String> {
+    if let Some(carpeta) = archivo.parent() {
+        std::fs::create_dir_all(carpeta).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(archivo, texto).map_err(|e| e.to_string())
+}
+
+fn leer_texto(archivo: &Path) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(archivo) {
         Ok(t) => Ok(Some(t)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.to_string()),
@@ -112,7 +125,7 @@ fn todo(host: &mut dyn ServerHost) -> Result<Arc<Todo>, String> {
             }
         }
     }
-    t.leer_adaptadores();
+    t.leer_adaptadores(host);
     adaptador::olvidar();
     t.leer_reglas(host);
     for fallo in &t.fallos {
@@ -157,14 +170,28 @@ impl Todo {
     }
 
     /// Si el mod ya ofrece esa cantidad él mismo, vale la suya.
-    fn leer_adaptadores(&mut self) {
-        for (nombre, bytes) in auto::nuevos(&ADAPTADORES_NUEVOS) {
-            match puro::leer_adaptador(&String::from_utf8_lossy(&bytes)) {
-                Ok(c) => {
-                    self.cantidades.entry(nombre).or_insert(c);
+    fn leer_adaptadores(&mut self, host: &dyn ServerHost) {
+        let mut todos: Vec<(String, String)> =
+            auto::nuevos(&ADAPTADORES_NUEVOS).into_iter().map(|(n, b)| (n, String::from_utf8_lossy(&b).into_owned())).collect();
+        match leer_texto(&mirar::archivo(host)).and_then(|t| puro::adaptadores_del_usuario(t.as_deref())) {
+            Ok(mios) => todos.extend(mios.into_iter().map(|(n, v)| (n, v.to_string()))),
+            Err(e) => self.fallos.push(e),
+        }
+        for (nombre, texto) in todos {
+            let c = match puro::leer_adaptador(&texto) {
+                Ok(c) => c,
+                Err(e) => {
+                    self.fallos.push(format!("adaptador {nombre}: {e}"));
+                    continue;
                 }
-                Err(e) => self.fallos.push(format!("adaptador {nombre}: {e}")),
+            };
+            // Con dos nombres, el mismo dato burlaría la cuenta de las vueltas.
+            let otro = self.cantidades.iter().find(|(_, x)| x.adaptador.as_ref().zip(c.adaptador.as_ref()).is_some_and(|(x, a)| x.choca(a)));
+            if let Some((otro, _)) = otro {
+                self.fallos.push(format!("adaptador {nombre}: ese dato ya es {otro}"));
+                continue;
             }
+            self.cantidades.entry(nombre).or_insert(c);
         }
     }
 
@@ -633,12 +660,7 @@ fn lineas_de_reglas(host: &mut dyn ServerHost, en: bool, solo_mias: bool) -> Vec
 /// Cambia el archivo del usuario y cuenta cómo quedó.
 pub fn editar(host: &mut dyn ServerHost, en: bool, cambio: impl FnOnce(Option<&str>) -> Result<String, String>) -> Vec<String> {
     let archivo = archivo_del_usuario(host);
-    let hecho = texto_del_usuario(host).and_then(|t| cambio(t.as_deref())).and_then(|nuevo| {
-        if let Some(carpeta) = archivo.parent() {
-            std::fs::create_dir_all(carpeta).map_err(|e| e.to_string())?;
-        }
-        std::fs::write(&archivo, nuevo).map_err(|e| e.to_string())
-    });
+    let hecho = texto_del_usuario(host).and_then(|t| cambio(t.as_deref())).and_then(|nuevo| escribir_texto(&archivo, &nuevo));
     if let Err(e) = hecho {
         return vec![e];
     }

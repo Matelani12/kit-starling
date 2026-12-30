@@ -285,3 +285,34 @@ fn numeros_de_datos() {
         assert_eq!(Numero::leer(malo), None, "{malo}");
     }
 }
+
+#[test]
+fn numeros_que_guarda_un_bloque() {
+    let v = numeros_de(r#"{Water: 500, "a:b": {Fuel: 1b, "c.d": 4, hondo: {t: 1.5f}}, Items: [{count: 9, Slot: 0b}], arr: [I; 1, 2], n: "7", t: "a, b: {3}", q: 'x"', x: 4, y: 5, z: 6, id: "m:horno", fin: -2L}"#);
+    let v: Vec<(String, String)> = v.into_iter().map(|(k, n)| (k, n.to_string())).collect();
+    let v: Vec<(&str, &str)> = v.iter().map(|(k, n)| (k.as_str(), n.as_str())).collect();
+    assert_eq!(v, [("Water", "500"), ("a:b.Fuel", "1b"), ("a:b.hondo.t", "1.5f"), ("fin", "-2L")]);
+    // Lo cortado o raro no cuelga ni rompe.
+    for malo in ["", "{", "{a", "{a:", "{a: [", "{a: \"", "{a: {b: 1", "hola", "{\"\\"] {
+        numeros_de(malo);
+    }
+}
+
+#[test]
+fn adaptadores_del_jugador() {
+    assert_eq!(leer_adapta("Water Agua 1000"), Ok(("Water".into(), "mio:agua".into(), Some(1000))));
+    assert_eq!(leer_adapta("a.b mio:fuego_2"), Ok(("a.b".into(), "mio:fuego_2".into(), None)));
+    for malo in ["", "Water", "Water agua cero", "Water agua 0", "Water água", "a b c d"] {
+        assert!(leer_adapta(malo).is_err(), "{malo}");
+    }
+    let uno = con_adaptador(None, "mio:agua_fria", "m:olla", "Water", Some(9)).unwrap();
+    let c = leer_adaptador(&adaptadores_del_usuario(Some(&uno)).unwrap()["mio:agua_fria"].to_string()).unwrap();
+    assert_eq!(c.titulo, "Agua fria");
+    assert!(con_adaptador(Some(&uno), "mio:agua_fria", "m:olla", "x", None).is_err());
+    assert!(con_adaptador(Some("no"), "mio:a", "m:olla", "x", None).is_err()); // un archivo roto no se pisa
+    let dos = con_adaptador(Some(&uno), "mio:otra", "m:olla", "Water", None).unwrap();
+    let a = |t: &str, n: &str| leer_adaptador(&adaptadores_del_usuario(Some(t)).unwrap()[n].to_string()).unwrap().adaptador.unwrap();
+    assert!(a(&dos, "mio:otra").choca(&a(&dos, "mio:agua_fria")));
+    assert!(sin_adaptador(Some(&uno), "mio:x").is_err());
+    assert_eq!(sin_adaptador(Some(&uno), "mio:agua_fria").unwrap(), "{}");
+}

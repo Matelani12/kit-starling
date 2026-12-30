@@ -18,6 +18,12 @@ fn orden(host: &mut dyn ServerHost, (nivel, [x, y, z]): Lugar, hace: &str, resto
     r.success.then(|| r.feedback.join("\n"))
 }
 
+/// Todos sus datos, como los enseña la orden; `None` si no guarda nada.
+pub fn todo_lo_que_guarda(host: &mut dyn ServerHost, lugar: Lugar) -> Option<String> {
+    let texto = orden(host, lugar, "get", "")?;
+    Some(texto[texto.find('{')?..].to_owned())
+}
+
 /// El dato que tiene ahora el bloque, si es de los que dice el adaptador. Lo que ve otro mod
 /// (`BlockEntityRef::data`) puede ser de hace un segundo; la orden pregunta al dueño.
 fn buscar(host: &mut dyn ServerHost, a: &Adaptador, s: &Sitio) -> Option<(Lugar, Numero)> {

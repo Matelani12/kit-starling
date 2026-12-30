@@ -48,6 +48,11 @@ pub struct Adaptador {
 }
 
 impl Adaptador {
+    /// El mismo dato de un mismo bloque.
+    pub fn choca(&self, otro: &Adaptador) -> bool {
+        self.dato == otro.dato && self.bloques.iter().any(|b| otro.bloques.contains(b))
+    }
+
     /// Lo que de verdad se puede sumar o quitar. Quien ya pasaba del máximo no pierde al sumarle.
     pub fn cabe(&self, hay: i64, n: i64) -> i64 {
         if n > 0 { n.min(self.max.unwrap_or(TOPE).saturating_sub(hay)).max(0) } else { n.max(-hay.max(0)) }
@@ -103,6 +108,154 @@ impl std::fmt::Display for Numero {
             None => write!(f, "{}", self.valor),
         }
     }
+}
+
+/// Los números de unos datos escritos como los enseña `/data`, con su camino (`a.b`). Lo que
+/// va en listas (los objetos de un cofre) no sale: no se puede nombrar en un adaptador.
+pub fn numeros_de(t: &str) -> BTreeMap<String, Numero> {
+    let mut sale = BTreeMap::new();
+    let letras: Vec<char> = t.chars().collect();
+    grupo(&letras, 0, "", &mut sale);
+    for posicion in ["x", "y", "z"] {
+        sale.remove(posicion);
+    }
+    sale
+}
+
+/// Lee `{a: 1, b: {…}}` desde su llave; devuelve dónde sigue.
+fn grupo(t: &[char], mut i: usize, antes: &str, sale: &mut BTreeMap<String, Numero>) -> usize {
+    if t.get(i) != Some(&'{') {
+        return i;
+    }
+    i += 1;
+    loop {
+        while t.get(i).is_some_and(|c| *c == ',' || c.is_whitespace()) {
+            i += 1;
+        }
+        if t.get(i).is_none_or(|c| *c == '}') {
+            return i + 1;
+        }
+        let (nombre, sigue) = palabra(t, i, |c| c == ':');
+        i = sigue + 1;
+        while t.get(i).is_some_and(|c| c.is_whitespace()) {
+            i += 1;
+        }
+        // Un punto en el nombre no se distinguiría de «dentro de».
+        let vale = !nombre.contains('.');
+        let camino = if antes.is_empty() { nombre } else { format!("{antes}.{nombre}") };
+        match t.get(i) {
+            Some('{') if vale => i = grupo(t, i, &camino, sale),
+            Some('{' | '[') => i = saltar(t, i),
+            _ => {
+                let texto = t.get(i).is_some_and(|c| COMILLAS.contains(c));
+                let (valor, sigue) = palabra(t, i, |c| c == ',' || c == '}');
+                if let Some(n) = Numero::leer(&valor).filter(|_| vale && !texto) {
+                    sale.insert(camino, n);
+                }
+                i = sigue;
+            }
+        }
+    }
+}
+
+const COMILLAS: [char; 2] = ['\u{22}', '\u{27}'];
+
+/// Una palabra, con o sin comillas, hasta donde diga `fin`.
+fn palabra(t: &[char], mut i: usize, fin: impl Fn(char) -> bool) -> (String, usize) {
+    let mut sale = String::new();
+    let mut comilla = None;
+    while let Some(c) = t.get(i).copied() {
+        match comilla {
+            Some(_) if c == '\\' => {
+                i += 1;
+                sale.extend(t.get(i));
+            }
+            Some(q) if c == q => comilla = None,
+            Some(_) => sale.push(c),
+            None if COMILLAS.contains(&c) => comilla = Some(c),
+            None if fin(c) => break,
+            None => sale.push(c),
+        }
+        i += 1;
+    }
+    (sale.trim().to_owned(), i)
+}
+
+/// Pasa por encima de una lista o un grupo enteros.
+fn saltar(t: &[char], mut i: usize) -> usize {
+    let mut hondo = 0;
+    while let Some(c) = t.get(i).copied() {
+        match c {
+            _ if COMILLAS.contains(&c) => {
+                i += 1;
+                while let Some(d) = t.get(i).copied().filter(|d| *d != c) {
+                    i += if d == '\\' { 2 } else { 1 };
+                }
+            }
+            '{' | '[' => hondo += 1,
+            '}' | ']' => hondo -= 1,
+            _ => {}
+        }
+        i += 1;
+        if hondo == 0 {
+            break;
+        }
+    }
+    i
+}
+
+// ---- Los adaptadores del usuario ----
+
+pub fn nombre_mio(t: &str) -> Result<String, String> {
+    let n = t.trim().to_lowercase();
+    let n = n.strip_prefix("mio:").unwrap_or(&n);
+    if n.is_empty() || !n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_') {
+        return Err(format!("«{n}» no vale como nombre: usa letras sin acento, números y _"));
+    }
+    Ok(format!("mio:{n}"))
+}
+
+/// `dato nombre [máximo]`, como en `/puente adapta Water agua 1000`.
+pub fn leer_adapta(orden: &str) -> Result<(String, String, Option<i64>), String> {
+    let partes: Vec<&str> = orden.split_whitespace().collect();
+    let (dato, nombre, max) = match partes[..] {
+        [d, n] => (d, n, None),
+        [d, n, m] => (d, n, Some(m.parse::<i64>().ok().filter(|m| (1..=TOPE).contains(m)).ok_or_else(|| format!("«{m}» no vale como máximo"))?)),
+        _ => return Err("Uso: /puente adapta <dato> <nombre> <máximo>".to_owned()),
+    };
+    Ok((dato.to_owned(), nombre_mio(nombre)?, max))
+}
+
+/// `{"mio:calor": {adaptador}, …}`. Uno que no se entiende no se pisa.
+pub fn adaptadores_del_usuario(t: Option<&str>) -> Result<Map<String, Value>, String> {
+    match t.map(serde_json::from_str::<Value>) {
+        None => Ok(Map::new()),
+        Some(Ok(Value::Object(o))) => Ok(o),
+        Some(Ok(_)) => Err("puente-adaptadores.json está mal; no lo toco".to_owned()),
+        Some(Err(e)) => Err(format!("puente-adaptadores.json está mal ({e}); no lo toco")),
+    }
+}
+
+pub fn con_adaptador(t: Option<&str>, nombre: &str, bloque: &str, dato: &str, max: Option<i64>) -> Result<String, String> {
+    let mut todos = adaptadores_del_usuario(t)?;
+    if todos.contains_key(nombre) {
+        return Err(format!("ya tienes un {nombre}: elige otro nombre, o quítalo con /puente desadapta"));
+    }
+    let titulo = nombre.trim_start_matches("mio:").replace('_', " ");
+    let titulo: String = titulo.chars().take(1).flat_map(char::to_uppercase).chain(titulo.chars().skip(1)).collect();
+    let mut v = json!({"nombre": titulo, "bloques": [bloque], "dato": dato});
+    if let Some(m) = max {
+        v["max"] = json!(m);
+    }
+    leer_adaptador(&v.to_string())?;
+    todos.insert(nombre.to_owned(), v);
+    serde_json::to_string_pretty(&todos).map_err(|e| e.to_string())
+}
+
+pub fn sin_adaptador(t: Option<&str>, nombre: &str) -> Result<String, String> {
+    let mut todos = adaptadores_del_usuario(t)?;
+    todos.remove(nombre).ok_or_else(|| format!("no tienes ningún {nombre}"))?;
+    serde_json::to_string_pretty(&todos).map_err(|e| e.to_string())
 }
 
 /// Si un bloque se quedó con lo que se le puso, visto uno y dos turnos después. Lo que cambie
