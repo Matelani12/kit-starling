@@ -371,4 +371,16 @@ Al triturar estaño no salía la pepita de experiencia de Create: el oro da 2 y 
 Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`extra_comun`).
 - Ruedas en servidor, 8 piezas de cada: estaño 8 trituradas y 8 pepitas; zinc 8 y 7; hierro 8 y 4 (azar del 75 %).
 - 46/46 de unidad (se cambió a propósito la que fijaba el descarte); mismas 8 recetas con Create; mods reales 17 OK, 0 FALLO.
-  ANDROID OK, ACEPTADO, 0 símbolos faltan. Falta el teléfono.
+  ANDROID OK, ACEPTADO, 0 símbolos faltan. El usuario lo probó en su teléfono: «funciona bien».
+
+## Thaumcraft 0.110.2 y puente 0.8.4 (Linux, 30-12-2026)
+- **Thaumcraft 0.110.2** (`parches/thaumcraft-0.110.2-menas.patch`, `git apply` sobre el paquete 0.110.1): menas y brutos de
+  otros mods valen lo de su lingote o gema y Terra 5, como el hierro. El servidor manda su lista a cada jugador (antes
+  solo la tenía él). Visto en pantalla con un jugador en servidor: estaño en bruto, Terra 5 y Metallum 10.
+  Con los mods reales: 499 → 505 cosas, 6 nuevas y ninguna cambiada. 194/194 de unidad.
+- **Puente 0.8.4**: con muchas reglas, JEI se quedaba sin **ninguna** conexión. El juego no deja mandar textos de más de
+  4096 bytes, y partido en varios mensajes JEI leía a medias. Ahora va en un mensaje con el texto partido por dentro.
+  Con 82 reglas en vez de 2, páginas de JEI: 5238 con la vieja (sin las 41 de conexiones), 5359 con la 0.8.4 (5279 + 80),
+  en un jugador y en servidor.
+- 47/47 de unidad; mods reales 17 OK, 0 FALLO; los dos ANDROID OK, ACEPTADO, 0 símbolos faltan. Falta el teléfono.
+- Laboratorio: si se llena el disco se cae la pantalla virtual (`Xvfb :77`); hay que levantarla a 1600x720.

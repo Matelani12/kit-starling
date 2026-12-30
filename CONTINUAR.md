@@ -11,10 +11,10 @@ quedó en el puente 0.4.0.
 
 | Pieza | Versión | Dónde está | Teléfono |
 |---|---|---|---|
-| Puente | 0.8.3 | `puente/`, `entrega/` | falta la 0.8.3 (0.8.2 OK, lo dijo el usuario) |
+| Puente | 0.8.4 | `puente/`, `entrega/` | falta la 0.8.4 (0.8.3 OK, lo dijo el usuario) |
 | Mods inventados | 1.0.0 | `pruebas/formas/`, `entrega/prueba_{magia,clima,maquinas,reglas}` | OK (lo dijo el usuario) |
 | Tinkers' | 1.1.3 | `entrega/`; código = rama `tconstruct` (1.1.2) + `parches/` | OK, menos bombas y tuberías |
-| Thaumcraft | 0.110.1 | lo tiene el usuario; aquí solo `parches/` | OK (aspectos) |
+| Thaumcraft | 0.110.2 | lo tiene el usuario; aquí solo `parches/` | falta la 0.110.2 (0.110.1 OK) |
 
 ### Sigue, en este orden
 0. **Puente 0.8.0**: las reglas y los valores se ven en JEI (`ESTADO.md`, al final). Probado por el usuario en su teléfono: «funciona bien».
@@ -26,7 +26,7 @@ quedó en el puente 0.4.0.
 1. Fase 4, Twilight Forest: probado en Linux (abajo). El enlace Thaumcraft-Bosque «que ya existe» de `PLAN.md` **no está**
    en el código recibido (Bosque 4.17.2 y Thaumcraft 0.110.1): preguntado al usuario qué era. Falta el teléfono.
 2. Sin ver aún en el teléfono: Create triturando el estaño y una bomba en un tanque de Tinkers'. En Linux, Create 1.1.0 con el puente 0.8.2: triturado visto en un servidor (`ESTADO.md`, al final).
-3. Mejoras posibles: aspectos de Thaumcraft para menas y brutos (el puente ya da valor a las suyas, 0.8.1; Thaumcraft usa su propio cálculo);
+3. Mejoras posibles: (aspectos de menas y brutos: hechos en Thaumcraft 0.110.2);
    el servidor dedicado ya va (`ESTADO.md`, al final).
 
 ### Hecho en la última sesión
@@ -116,8 +116,8 @@ quedó en el puente 0.4.0.
   (337 ms). Mismo resultado en dos órdenes de carga; sin el puente, igual que antes. 192 pruebas de unidad.
 - El usuario corrige a mano en `sunrise-mods/thaumcraft-aspectos.json`; la lista calculada queda en
   `sunrise-mods/thaumcraft-aspectos-calculados.txt`.
-- Límites: los metales desconocidos salen todos iguales; menas y brutos desconocidos, sin aspectos; en
-  multijugador el cliente no vería los nuevos (deducido, sin probar).
+- Límite: los metales desconocidos salen todos iguales. Menas, brutos y multijugador: hechos en la 0.110.2
+  (`ESTADO.md`, al final).
 
 ## Líquidos: Tinkers' 1.1.3 (Linux, 29-12-2026)
 - `parches/tconstruct-1.1.3-liquidos.patch`: se aplica con `git am` sobre la rama `tconstruct` (ecf81f9b),

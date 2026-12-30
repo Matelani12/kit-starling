@@ -3,6 +3,21 @@
 /// Lo más que se acepta juntar, por si el servidor miente.
 const TOPE: usize = 2_000_000;
 
+/// Bytes por trozo: el juego no deja mandar un texto de más de 4096.
+const TROZO: usize = 4000;
+
+/// El texto en trozos que el juego deja mandar.
+pub fn trocear(texto: &str) -> Vec<&str> {
+    let mut trozos = Vec::new();
+    let mut queda = texto;
+    while !queda.is_empty() {
+        let (trozo, resto) = queda.split_at(queda.floor_char_boundary(TROZO));
+        trozos.push(trozo);
+        queda = resto;
+    }
+    trozos
+}
+
 /// Lo que va llegando a trozos y lo último completo.
 pub struct Llegado {
     a_medias: String,
@@ -14,14 +29,14 @@ impl Llegado {
         Self { a_medias: String::new(), completo: String::new() }
     }
 
-    pub fn llegar(&mut self, primero: bool, ultimo: bool, texto: &str) {
+    pub fn llegar(&mut self, primero: bool, ultimo: bool, textos: &[String]) {
         if primero {
             self.a_medias.clear();
         }
-        if self.a_medias.len() + texto.len() > TOPE {
+        if self.a_medias.len() + textos.iter().map(String::len).sum::<usize>() > TOPE {
             return;
         }
-        self.a_medias.push_str(texto);
+        self.a_medias.extend(textos.iter().map(String::as_str));
         if ultimo {
             self.completo = std::mem::take(&mut self.a_medias);
         }
@@ -62,10 +77,20 @@ mod pruebas {
     #[test]
     fn trozos_en_orden() {
         let mut l = Llegado::nuevo();
-        l.llegar(true, false, "medio perdido");
-        l.llegar(true, false, "ab");
+        l.llegar(true, false, &["medio perdido".to_owned()]);
+        l.llegar(true, false, &["a".to_owned(), "b".to_owned()]);
         assert_eq!(l.completo, "");
-        l.llegar(false, true, "cd");
+        l.llegar(false, true, &["cd".to_owned()]);
         assert_eq!(l.completo, "abcd");
+    }
+
+    #[test]
+    fn un_texto_largo_cabe_y_llega_entero() {
+        // Letras de uno, dos y tres bytes: el corte no puede caer en medio de una.
+        let largo = "aé⟦".repeat(3000);
+        let trozos = trocear(&largo);
+        assert!(trozos.len() > 4 && trozos.iter().all(|t| t.len() <= 4096));
+        assert_eq!(trozos.concat(), largo);
+        assert_eq!(trocear("corto"), ["corto"]);
     }
 }

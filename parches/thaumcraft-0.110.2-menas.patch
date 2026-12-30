@@ -1,0 +1,396 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index da0385e..1b68556 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,3 +1,9 @@
++# 0.110.2
++
++- Other mods' ores and raw materials get aspects: those of their ingot or gem, and Terra 5, like
++  iron's and gold's.
++- In multiplayer the aspects the server worked out are shown to its players too.
++
+ # 0.110.1
+ 
+ With the bridge mod ("puente" 0.4.0), other mods' things get aspects worked out from their recipes
+@@ -12,4 +18,3 @@ and material families. Without it nothing changes.
+   `/reload`. `{"mod:thing": {"metallum": 5}, "mod:other": {}}` (empty = none). It cannot change
+   things the mod's table already has.
+ - The list of what was worked out: `sunrise-mods/thaumcraft-aspectos-calculados.txt`.
+-- In multiplayer the tooltip does not show them yet (only the server has them).
+diff --git a/Cargo.lock b/Cargo.lock
+index e84bd46..c705550 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -170,7 +170,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+ 
+ [[package]]
+ name = "mod-thaumcraft"
+-version = "0.110.1"
++version = "0.110.2"
+ dependencies = [
+  "log",
+  "serde_json",
+diff --git a/Cargo.toml b/Cargo.toml
+index f1422fc..9a99e67 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "mod-thaumcraft"
+-version = "0.110.1"
++version = "0.110.2"
+ edition = "2024"
+ 
+ [dependencies]
+diff --git a/src/aspect_auto.rs b/src/aspect_auto.rs
+index dc67c89..8d25f7e 100644
+--- a/src/aspect_auto.rs
++++ b/src/aspect_auto.rs
+@@ -34,6 +34,10 @@ const WORTH: [(&str, u32); 6] = [
+     ("storage_block", 81),
+     ("nugget", 1),
+ ];
++/// What comes out of the ground: as what it is melted into, and this much Terra for the rock
++/// (`iron_ore` and `raw_iron` in the mod's own table).
++const GROUND: [&str; 2] = ["ore", "raw_material"];
++const ROCK: u32 = 5;
+ /// An unknown wood is as oak.
+ const WOOD: [(&str, &str); 2] = [
+     ("planks", "minecraft:oak_planks"),
+@@ -209,6 +213,33 @@ impl Work<'_> {
+         }
+     }
+ 
++    /// Ores and raw materials nothing gave any aspects. True if any got some.
++    fn ground(&mut self, families: &Families, fixed: &dyn Fn(&str) -> bool) -> bool {
++        let mut given = false;
++        for forms in families.values() {
++            // The least of the ingots or gems, ties by id: melting it never gives more.
++            let refined = ["ingot", "gem"].iter().find_map(|form| {
++                forms
++                    .get(*form)?
++                    .iter()
++                    .filter_map(|id| self.known(id).filter(|a| !a.is_empty()).map(|a| (id, a)))
++                    .min_by_key(|(id, a)| (a.total(), (*id).clone()))
++            });
++            let Some((_, mut value)) = refined else {
++                continue;
++            };
++            value.add(Aspect::Terra, ROCK);
++            value.limit();
++            for id in GROUND.iter().filter_map(|f| forms.get(*f)).flatten() {
++                if self.known(id).is_none() && !fixed(id) {
++                    self.fix(id, value.clone());
++                    given = true;
++                }
++            }
++        }
++        given
++    }
++
+     /// Metals (a family with an ingot) that nothing gave any member aspects.
+     fn unknown<'a>(&self, families: &'a Families) -> Vec<&'a BTreeMap<String, Vec<String>>> {
+         families
+@@ -281,6 +312,10 @@ pub fn compute(
+         }
+         rounds += work.rounds(&sorted, fixed);
+     }
++    // Last, so that a thing made of something is still worth what it is made of.
++    if work.ground(families, fixed) {
++        rounds += work.rounds(&sorted, fixed);
++    }
+     let table = work
+         .values
+         .into_iter()
+diff --git a/src/aspect_auto_tests.rs b/src/aspect_auto_tests.rs
+index 81e2ff0..853cfc4 100644
+--- a/src/aspect_auto_tests.rs
++++ b/src/aspect_auto_tests.rs
+@@ -266,3 +266,53 @@ fn random_recipes_never_add_and_order_does_not_matter() {
+         }
+     }
+ }
++
++#[test]
++fn ores_and_raw_materials_are_as_their_ingot_and_rock() {
++    let forms = |m: &str| {
++        family(
++            m,
++            &[
++                ("ingot", &format!("m:{m}")),
++                ("raw_material", &format!("m:raw_{m}")),
++                ("ore", &format!("m:{m}_ore")),
++                ("raw_block", &format!("m:raw_{m}_block")),
++            ],
++        )
++    };
++    let mut families = forms("tin");
++    families.extend(forms("known"));
++    families.extend(family("ruby", &[("gem", "m:ruby"), ("ore", "m:ruby_ore")]));
++    families.extend(family("lost", &[("ore", "m:lost_ore")]));
++    let cook = |id: &str, from: &str, to: &str| {
++        recipe(id, "minecraft:smelting", &[(from, 1)], &[(to, 1)])
++    };
++    let out = run(
++        &[
++            cook("m:1", "m:raw_tin", "m:tin"),
++            cook("m:2", "m:tin_ore", "m:tin"),
++            craft("m:3", &[("m:raw_tin", 9)], "m:raw_tin_block", 1),
++            craft("m:4", &[("m:raw_tin_block", 1)], "m:raw_tin", 9),
++            // Made of something: worth that, not the ore's.
++            craft("m:5", &[("m:stone", 4)], "m:known_ore", 1),
++        ],
++        &families,
++        &[
++            ("m:known", A::Permutatio, 12),
++            ("m:raw_known", A::Aer, 1),
++            ("m:ruby", A::Vitreus, 20),
++            ("m:stone", A::Terra, 4),
++        ],
++    );
++    let tin = Aspects::of(&[(A::Metallum, 10), (A::Terra, 5)]);
++    assert_eq!(out.table["m:tin"], Aspects::of(&[(A::Metallum, 10)]));
++    assert_eq!(out.table["m:raw_tin"], tin);
++    assert_eq!(out.table["m:tin_ore"], tin);
++    // Three quarters of nine, each aspect rounded down.
++    let block = Aspects::of(&[(A::Metallum, 67), (A::Terra, 33)]);
++    assert_eq!(out.table["m:raw_tin_block"], block);
++    assert_eq!(out.table["m:ruby_ore"], Aspects::of(&[(A::Vitreus, 20), (A::Terra, 5)]));
++    assert_eq!(out.table["m:known_ore"], Aspects::of(&[(A::Terra, 12)]));
++    assert!(!out.table.contains_key("m:raw_known")); // set by hand
++    assert!(!out.table.contains_key("m:lost_ore")); // nothing to go by
++}
+diff --git a/src/aspect_bridge.rs b/src/aspect_bridge.rs
+index e55f31a..08311ca 100644
+--- a/src/aspect_bridge.rs
++++ b/src/aspect_bridge.rs
+@@ -31,8 +31,16 @@ static TABLE: RwLock<Option<Arc<HashMap<String, Aspects>>>> = RwLock::new(None);
+ 
+ /// What was worked out for `id`. Never calls the host.
+ pub fn computed(id: &str) -> Option<Aspects> {
+-    let table = TABLE.read().unwrap_or_else(|e| e.into_inner());
+-    table.as_ref()?.get(id).cloned()
++    let table = TABLE.read().unwrap_or_else(|e| e.into_inner()).clone();
++    table.map_or_else(
++        || crate::aspect_sync::told(id),
++        |table| table.get(id).cloned(),
++    )
++}
++
++/// The whole table, for the players of a server.
++pub fn table() -> Option<Arc<HashMap<String, Aspects>>> {
++    TABLE.read().unwrap_or_else(|e| e.into_inner()).clone()
+ }
+ 
+ fn swap(table: Option<HashMap<String, Aspects>>) {
+@@ -271,6 +279,9 @@ pub fn tick(host: &mut dyn ServerHost) {
+     );
+     report(&*host, &table);
+     swap(Some(table));
++    for player in host.players().server_players() {
++        crate::aspect_sync::tell(host, player);
++    }
+ }
+ 
+ #[cfg(test)]
+diff --git a/src/aspect_sync.rs b/src/aspect_sync.rs
+new file mode 100644
+index 0000000..ca48225
+--- /dev/null
++++ b/src/aspect_sync.rs
+@@ -0,0 +1,136 @@
++//! What the server worked out (`aspect_bridge.rs`), told to its players: they show aspects from
++//! their own side. It goes on entering and when it changes, in parts a message has room for.
++use std::collections::{BTreeMap, HashMap};
++use std::sync::{Mutex, MutexGuard, OnceLock};
++
++use mod_api::{PayloadId, PlayerRef, Registrar, ServerHost, ToClient, Wire};
++
++use crate::aspect_bridge::{parse_exceptions, table};
++use crate::aspects::Aspects;
++
++/// Bytes a part (the game refuses a longer text), and the most a player puts together.
++const PART: usize = 4000;
++const MOST: usize = 2_000_000;
++
++#[derive(Clone, Debug, PartialEq, Eq, Wire)]
++struct Part {
++    first: bool,
++    last: bool,
++    text: String,
++}
++
++#[derive(Default)]
++struct Told {
++    coming: String,
++    table: HashMap<String, Aspects>,
++}
++
++impl Told {
++    fn hear(&mut self, part: &Part) {
++        if part.first {
++            self.coming.clear();
++        }
++        if self.coming.len() + part.text.len() > MOST {
++            return;
++        }
++        self.coming.push_str(&part.text);
++        if part.last {
++            // The same shape as the user's own values.
++            match parse_exceptions(&std::mem::take(&mut self.coming)) {
++                Ok(table) => self.table = table,
++                Err(e) => log::warn!("thaumcraft: the server's aspects: {e}"),
++            }
++        }
++    }
++}
++
++static TOKEN: OnceLock<ToClient<Part>> = OnceLock::new();
++static TOLD: Mutex<Option<Told>> = Mutex::new(None);
++
++fn heard() -> MutexGuard<'static, Option<Told>> {
++    TOLD.lock().unwrap_or_else(|e| e.into_inner())
++}
++
++/// What the server said of `id`.
++pub fn told(id: &str) -> Option<Aspects> {
++    heard().as_ref()?.table.get(id).cloned()
++}
++
++pub fn forget() {
++    *heard() = None;
++}
++
++pub fn register(r: &mut dyn Registrar) {
++    let token = r.payload_handlers().registrar("1").play_to_client_typed::<Part>(
++        PayloadId("thaumcraft:aspects".into()),
++        |part, _| {
++            heard().get_or_insert_default().hear(&part);
++            Ok(())
++        },
++    );
++    let _ = TOKEN.set(token);
++}
++
++fn parts(table: &HashMap<String, Aspects>) -> Vec<Part> {
++    let all: BTreeMap<&str, BTreeMap<&str, u32>> = table
++        .iter()
++        .map(|(id, list)| {
++            let list = list.iter().map(|(a, n)| (a.tag(), n));
++            (id.as_str(), list.collect())
++        })
++        .collect();
++    let text = serde_json::json!(all).to_string();
++    let mut parts = Vec::new();
++    let mut rest = text.as_str();
++    while !rest.is_empty() {
++        let (part, after) = rest.split_at(rest.floor_char_boundary(PART));
++        parts.push(Part {
++            first: parts.is_empty(),
++            last: after.is_empty(),
++            text: part.to_owned(),
++        });
++        rest = after;
++    }
++    parts
++}
++
++pub fn tell(host: &mut dyn ServerHost, player: PlayerRef) {
++    let (Some(token), Some(table)) = (TOKEN.get(), table()) else {
++        return;
++    };
++    for part in parts(&table) {
++        if let Err(e) = token.send(host, player, &part) {
++            log::warn!("thaumcraft: aspects not sent: {e:?}");
++            return;
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::aspect_table::Aspect as A;
++
++    #[test]
++    fn a_long_table_arrives_whole() {
++        let table: HashMap<String, Aspects> = (0..900)
++            .map(|i| (format!("m:thing_{i}"), Aspects::of(&[(A::Metallum, 10), (A::Terra, 5)])))
++            .collect();
++        let parts = parts(&table);
++        assert!(parts.len() > 2);
++        for part in &parts {
++            // What the game itself says of it.
++            mod_api::encode_payload(part, 1_048_576).unwrap();
++        }
++        let mut told = Told::default();
++        told.hear(&parts[0]); // one cut short, and then all of it
++        for part in &parts {
++            assert!(told.table.is_empty());
++            told.hear(part);
++        }
++        assert_eq!(told.table, table);
++        // Broken news leave what was there.
++        told.hear(&Part { first: true, last: true, text: "{".into() });
++        assert_eq!(told.table, table);
++    }
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index 3eecf86..81ac5eb 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -38,6 +38,7 @@ use std::sync::{Arc, OnceLock};
+ #[rustfmt::skip]
+ mod alchemy;
+ mod aspect_auto;
++mod aspect_sync;
+ mod aspect_bridge;
+ mod aspect_table;
+ mod aspects;
+@@ -180,6 +181,7 @@ impl Hooks for Mod {
+         let keys = features::Keys::new(r);
+         features::register(r, keys);
+         aspect_bridge::register(r);
++        aspect_sync::register(r);
+         let nausea = r.effect_key("minecraft:nausea");
+         let vishroom = r.block_key(VISHROOM);
+         r.block_part(vishroom, Vishroom(OnceLock::from(nausea)));
+@@ -598,6 +600,26 @@ impl Hooks for Mod {
+         mirrors::settle(host);
+     }
+ 
++    /// A server's player shows the aspects the server worked out.
++    fn player_logged_in(
++        &self,
++        host: &mut dyn ServerHost,
++        event: &mut mod_api::PlayerLoggedInEvent<'_>,
++    ) {
++        let players = host.players().server_players();
++        if let Some(player) = players.into_iter().find(|p| p.uuid() == event.player) {
++            aspect_sync::tell(host, player);
++        }
++    }
++
++    fn client_player_logging_out(
++        &self,
++        _: &mut dyn mod_api::ClientHost,
++        _: &mut mod_api::ClientPlayerLoggingOutEvent,
++    ) {
++        aspect_sync::forget();
++    }
++
+     fn server_stopped(&self, _: &mut dyn ServerHost, _: &mut ServerStoppedEvent) {
+         aspect_bridge::stopped();
+         baubles::reset();
+diff --git a/sunrise-mod.toml b/sunrise-mod.toml
+index 40d313b..5252fb3 100644
+--- a/sunrise-mod.toml
++++ b/sunrise-mod.toml
+@@ -1,6 +1,6 @@
+ id = "thaumcraft"
+ name = "Thaumcraft"
+-version = "0.110.1"
++version = "0.110.2"
+ description = "A personal Rust port of Azanor's Thaumcraft 6.1 (Minecraft 1.12.2). World and resources, aspects, aura, wands, the arcane workbench and the crucible."
+ authors = ["Azanor (original mod)"]
+ # A native mod: Rust in src/, compiled against the game build [native] pins, beside data/ and assets/.

@@ -1,16 +1,17 @@
 //! Las conexiones entre mecánicas, en JEI: qué hace cada regla y cuánto vale cada objeto.
 //! Las sabe el servidor, así que las manda a cada jugador justo antes que las recetas, que es
 //! cuando JEI lo lee todo. No nombra ninguna mecánica: los nombres los ponen los mods.
-use super::textos::{Llegado, con_nombres};
+use super::textos::{Llegado, con_nombres, trocear};
 use super::*;
 use mod_api::{PayloadId, PlayerRef, ServerHost, ToClient, Wire};
 use std::sync::Mutex;
 
 const CANAL: &str = "puente:conexiones";
+/// Textos por mensaje: unos 800 kB, y el juego admite 1 MB. Va junto a propósito, porque JEI lee
+/// una sola vez al entrar y con varios mensajes leería a medias.
+const POR_MENSAJE: usize = 200;
 const TIPO: &str = "puente:conexiones";
 const ESTACION: &str = "puente:conversor";
-/// Letras por trozo: con las más largas de UTF-8 cabe de sobra en un mensaje del juego.
-const TROZO: usize = 7000;
 const TAMANO: [i32; 2] = [150, 74];
 const LINEA: i32 = 10;
 
@@ -18,7 +19,7 @@ const LINEA: i32 = 10;
 pub struct Trozo {
     pub primero: bool,
     pub ultimo: bool,
-    pub texto: String,
+    pub textos: Vec<String>,
 }
 
 static ENVIO: OnceLock<ToClient<Trozo>> = OnceLock::new();
@@ -27,8 +28,8 @@ static LLEGADO: Mutex<Llegado> = Mutex::new(Llegado::nuevo());
 pub fn registrar(r: &mut dyn Registrar) {
     let mut canales = r.payload_handlers();
     // Opcional: quien no tenga el puente entra igual.
-    let envio = canales.registrar("1").optional().play_to_client_typed::<Trozo>(PayloadId(CANAL.to_owned()), |trozo, _| {
-        LLEGADO.lock().unwrap_or_else(|e| e.into_inner()).llegar(trozo.primero, trozo.ultimo, &trozo.texto);
+    let envio = canales.registrar("2").optional().play_to_client_typed::<Trozo>(PayloadId(CANAL.to_owned()), |trozo, _| {
+        LLEGADO.lock().unwrap_or_else(|e| e.into_inner()).llegar(trozo.primero, trozo.ultimo, &trozo.textos);
         Ok(())
     });
     let _ = ENVIO.set(envio);
@@ -43,12 +44,17 @@ pub fn enviar(host: &mut dyn ServerHost, jugador: PlayerRef) {
             return;
         }
     };
-    let letras: Vec<char> = texto.chars().collect();
-    let trozos: Vec<&[char]> = letras.chunks(TROZO).collect();
-    for (i, trozo) in trozos.iter().enumerate() {
-        let trozo = Trozo { primero: i == 0, ultimo: i + 1 == trozos.len(), texto: trozo.iter().collect() };
+    let textos = trocear(&texto);
+    let mensajes = textos.chunks(POR_MENSAJE);
+    let cuantos = mensajes.len();
+    for (i, textos) in mensajes.enumerate() {
+        let textos = textos.iter().map(|t| (*t).to_owned()).collect();
+        let trozo = Trozo { primero: i == 0, ultimo: i + 1 == cuantos, textos };
         if let Err(e) = envio.send(host, jugador, &trozo) {
-            log::debug!("puente: conexiones sin enviar: {e:?}");
+            // Al entrar aún no se le puede mandar nada y se repite luego; lo demás es un fallo.
+            if matches!(e, mod_api::PayloadSendError::EncodeFailed(_)) {
+                log::warn!("puente: conexiones sin enviar: {e:?}");
+            }
             return;
         }
     }
