@@ -51,4 +51,5 @@ pieza a pieza; lo que faltaba es que cada pieza elija sola su parte y bisagra y 
   mira a otro lado no se mueve, los cuatro lados bien. Tras salir y entrar, igual. Sin errores en el registro.
 - En una pasada con el equipo cargado, 2 de 18 no respondieron al toque; repetidas (4 toques cada una y otra vez las
   18) fueron bien. Parece cosa de la prueba (tocar antes de llegar), sin confirmar.
+- Android: compila para arm64 (`comprobar.py --build`, rama del puente) y `modcheck.py` lo acepta. Falta el teléfono.
 - Distinto del original: tope de 1024 hojas por toque. Sin probar: teléfono, varios jugadores, pistón, sonido.
