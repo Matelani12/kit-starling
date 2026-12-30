@@ -440,4 +440,4 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - Límite conocido: no se ven las máquinas que un mod hace solo por código (la fundición de este Tinkers').
 - Unidad 76/76 (una con 200 juegos de máquinas al azar), adaptadores exactos, mods reales 17 OK y 0 FALLO, Android OK, examen bien.
 - Create solo entra en el laboratorio con `scripts/reales/union.py` + `build_u.sh` (mods `puente_u create_u`).
-- `entrega/puente-0.13.0.smod`. Falta que él la pruebe; el repositorio público sigue en la 0.12.0.
+- `entrega/puente-0.13.0.smod`. Probada por él y subida a `Matelani12/puente` `main` (`cce7186`), sin etiqueta.
