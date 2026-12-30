@@ -1,0 +1,15 @@
+exec(open('/home/user/lab/scripts/aldea.py').read().split("if q=='casa'")[0])
+B='beautify:oak_blinds'; e=lambda x,y,z:(lambda s:('A' if 'open=true' in s else 'c')+('h' if 'hidden=true' in s else '')+('p' if 'powered=true' in s else '')+('w' if 'waterlogged=true' in s else ''))(str(do(f'block {x} {y} {z}').get('state')))
+def rej(): return ' / '.join(' '.join(e(x,y,30) for x in range(29,33)) for y in (152,151,150))
+assert do('state').get('dimension'), 'sin mundo'
+cmd('gamemode creative'); cmd('difficulty peaceful'); cmd('tp @s 30.5 150 27.5 0 0'); time.sleep(3); cmd('fill 20 149 20 40 149 40 minecraft:smooth_stone'); cmd('fill 20 150 20 40 158 40 air'); cmd('tp @s 30.5 150 27.5 0 0')
+cmd(f'fill 29 150 30 32 152 30 {B}[facing=north]'); time.sleep(.5); print('puestas',rej())
+do('interact 30 151 30'); time.sleep(.5); print('abrir  ',rej()); do('interact 30 151 30'); time.sleep(.5); print('cerrar ',rej())
+cmd('setblock 31 153 30 air'); cmd('setblock 30 152 30 air'); time.sleep(.5); print('sin la de arriba',rej())
+cmd('setblock 30 152 30 '+B+'[facing=north]'); cmd('setblock 32 150 31 minecraft:redstone_block'); time.sleep(.6); print('redstone',rej()); cmd('setblock 32 150 31 air'); time.sleep(.6); print('sin     ',rej())
+cmd('fill 20 150 20 40 158 40 air'); cmd('setblock 30 150 30 minecraft:water'); cmd('item replace entity @s weapon.mainhand with '+B); time.sleep(.4); print(str(do('place 30 149 30 up'))[:120] ); time.sleep(.5); print('en agua', do('block 30 150 30').get('state')); cmd('setblock 30 150 30 air')
+# fuego y partículas
+cmd('fill 20 150 20 40 158 40 air'); cmd('gamerule fire_spread_radius_around_player 128'); cmd('gamerule random_tick_speed 400')
+cmd('fill 24 150 32 27 150 32 minecraft:netherrack'); cmd('fill 24 151 32 27 151 32 minecraft:fire'); cmd('fill 24 152 32 27 152 32 beautify:oak_trellis'); cmd('fill 33 150 32 36 150 32 minecraft:netherrack'); cmd('fill 33 151 32 36 151 32 minecraft:fire'); cmd('fill 33 152 32 36 152 32 beautify:iron_blinds'); time.sleep(9)
+cuenta=lambda a,b,y=152: sum('beautify' in str(do(f'block {x} {y} 32').get('state')) for x in range(a,b)); print('quedan de madera',cuenta(24,28),'de hierro',cuenta(33,37)); cmd('gamerule random_tick_speed 3'); cmd('fill 20 150 20 40 158 40 air')
+cmd('item replace entity @s weapon.mainhand with air'); cmd('time set midnight'); cmd('fill 28 150 30 28 150 30 beautify:lamp_candelabra[on=true]'); cmd('setblock 30 150 30 beautify:lamp_jar[fill_level=15]'); cmd('setblock 32 150 30 beautify:lamp_light_bulb'); cmd('tp @s 30.5 150 27.3 0 25'); time.sleep(4); do('screenshot /home/user/lab/tmp/parti.png')

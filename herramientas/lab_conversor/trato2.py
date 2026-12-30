@@ -1,0 +1,3 @@
+exec(open('/home/user/lab/scripts/aldea.py').read().split("if q=='casa'")[0])
+cmd('gamemode survival'); cmd('fill 29 150 29 34 154 34 air replace minecraft:glass'); cmd('data merge entity @e[type=villager,limit=1] {NoAI:1b}'); cmd('tp @e[type=villager,limit=1] 31.5 150 30.5'); cmd('tp @s 31.5 150 28.5 0 10'); time.sleep(1.5); do('look-at 31.5 151.2 30.5'); time.sleep(.4)
+print(str(do('state').get('looking_at'))[:200]); do('mouse right click'); time.sleep(1.2); print(str(do('state').get('menu'))[:600]); do('screenshot /home/user/lab/tmp/joyero.png'); print(c('data get entity @e[type=villager,limit=1] Offers.Recipes')[:500])

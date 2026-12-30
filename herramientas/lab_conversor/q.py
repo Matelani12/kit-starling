@@ -1,0 +1,6 @@
+exec(open('/home/user/lab/scripts/prueba.py').read().split('blocks=')[0])
+S=lambda:(lambda d:(d['player']['block_pos'],d['player'].get('health'),d['player']['death_time'],d.get('gamemode')))(do('state'))
+print(S(), do('screenshot /home/user/lab/q.png'))
+for c in ('click-button Respawn','wait-for playing --timeout 5','respawn'): print(c,json.dumps(do(c))[:200])
+time.sleep(2); print(S())
+print([c for c in do('help')['commands'] if any(w in c for w in ('respawn','button','break','close','screen'))])

@@ -1,0 +1,8 @@
+#!/bin/bash
+set -e
+LAB=/home/user/lab; SRC=/home/user/lab/tmp/starling
+export RUSTUP_HOME=$LAB/rustup CARGO_HOME=$LAB/cargo RUSTUP_TOOLCHAIN=1.99.1 CARGO_TARGET_DIR=$SRC/target
+export JAVA_HOME=$LAB/jdk/jdk-25.0.5.1+2; export PATH=$JAVA_HOME/bin:$PATH
+cd $SRC
+cargo build --release -p sunrise-game -p sunrise-client-lib --bins -p sunrise-prepare > $LAB/logs/build.log 2>&1
+echo BUILT

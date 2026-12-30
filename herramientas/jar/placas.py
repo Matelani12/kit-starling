@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""placas.py SALIDA MOD.jar RECURSOS: lo que se sabe de un mod leyendo en papel (registro.py) cómo da de alta sus cosas:
+- placas de presión que eligen a quién hacen caso → `comportamientos/placa.rs`;
+- hornos con su propia velocidad → `comportamientos/horno.rs`;
+- líneas de ayuda fijas de los objetos, si el mod las pone con su propia interfaz → `comportamientos/pista.rs`;
+- cofres de Minecraft a los que el mod añade una tabla suya (Fabric `LootTableEvents.MODIFY`) → `data/*/loot_modifiers`.
+Después de objetos.py y antes de codigo.py. Lo que no se entiende entero se queda fuera, y lo dice informe.py."""
+import json, pathlib, re, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from papel import Cosa, Obj, tipos
+from registro import FALLOS, Registro, con_librerias
+
+out, jar, rec = pathlib.Path(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3]); carry = out/"carry"
+leer = lambda p: json.loads(p.read_text(encoding="utf-8-sig")); R_ = lambda x: json.dumps(x, ensure_ascii=False)
+def fichero(que, i): ns, n = i.split(":"); return carry/f"data/{ns}/sunrise/{que}/{n}.json"
+def pon(modulo, nombre, partes, cuenta=None, **ganchos):
+    (out/"piezas").mkdir(exist_ok=True)
+    (out/f"piezas/{modulo}.json").write_text(json.dumps({"modulo": modulo, "nombre": nombre, "cuenta": cuenta or len(partes), "partes": "\n".join(partes), "ganchos": ganchos}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"{nombre}:", cuenta or len(partes))
+
+class Lee(Registro):   # además, apunta lo que se le da a quien escucha
+    oye = None
+    def contesta(s, p, k, n, d, yo, a):
+        if yo is ESCUCHA:
+            if n in ("accept", "add", "pool", "withPool"): s.oye.append(a[-1])
+            return ESCUCHA if d.endswith(";") else None
+        if n in ("withStyle", "formatted") and a and isinstance(a[0], Cosa): return Cosa("estilo", (yo, a[0].que.rsplit(".", 1)[-1]))
+        if n == "format" and k == "java/lang/String" and isinstance(a[0], str) and isinstance(a[1], list):
+            try: return a[0] % tuple(a[1])
+            except (TypeError, ValueError): return NotImplemented
+        if n in ("getNamespace", "getPath") and (i := s.nombre(yo)): return i.partition(":")[2 * (n == "getPath")]
+        if "LootPool" in k and yo is not None and d.endswith(f")L{k};"): return Cosa(f"{k}.{n}", (yo, *a))   # lo que se le va añadiendo, sin perder nada
+        return super().contesta(p, k, n, d, yo, a)
+ESCUCHA = Cosa("escucha")
+P, B, propias = con_librerias(jar); L = Lee(P, B); altas = L.todo(propias)
+mios = {i: o for i, o in altas.items() if isinstance(o, Obj) and o.clase in P}
+def oido(f, *x):
+    L.oye, L.pasos = [], 0
+    try: f(*x)
+    except FALLOS: return None   # no se ha podido leer: lo dirá informe.py
+    return L.oye
+
+# --- Placas de presión ---
+placas, ruido = [], {b["fields"]["type"]["name"]: b["fields"]["type"] for b in leer(rec/"block-behaviours.json")["blocks"] if "PressurePlateBlock" in " ".join(b["class"])}
+for i, o in mios.items():
+    f = fichero("block", i)
+    if not L.es(o.clase, "BasePressurePlateBlock") and not L.es(o.clase, "WeightedPressurePlateBlock") and not L.es(o.clase, "PressurePlateBlock") or not f.is_file(): continue
+    d = leer(f); p = d.get("state_properties", {}).get("power")
+    quien = next((x.args[0] for x in o.campos.values() if isinstance(x, Obj) and x.args and re.fullmatch(r"(EVERYTHING|LIVING|MOBS|PLAYERS)(_WEIGHTED)?", str(x.args[0]))), None)
+    tipo = next((x.que.rsplit(".", 1)[-1].lower() for x in o.args if isinstance(x, Cosa) and "BlockSetType." in x.que), None)
+    enteros = [x for x in o.args if isinstance(x, int)]; tics = next((x for k, x in o.campos.items() if isinstance(x, int) and re.search("time|tick|press", k, re.I)), 10 if quien and "WEIGHTED" in quien else 20)
+    if not (p and quien and tipo in ruido and (enteros or "WEIGHTED" not in quien)): continue
+    d["collision_shapes"] = {"default": []}; f.write_text(json.dumps(d, indent=1) + "\n")
+    q = {"EVERYTHING": "Todo", "LIVING": "Vivos", "MOBS": "Criaturas", "PLAYERS": "Jugadores"}[quien.split("_")[0]]
+    placas.append(f"        let bloque = r.block_key({R_(i)});\n        r.block_part(bloque, placa::Pieza(std::sync::Arc::new(placa::Placa {{ bloque, quien: placa::Quien::{q}, tope: {f'Some({enteros[0]})' if 'WEIGHTED' in quien else 'None'}, tics: {tics}, "
+                  f"pisada: {R_(ruido[tipo]['pressurePlateClickOn'])}, suelta: {R_(ruido[tipo]['pressurePlateClickOff'])} }})));")
+if placas: pon("placa", "Placa", placas, server_tick="placa::tic(host);")
+
+# --- Hornos con velocidad propia: un número en el bloque, y algo del mod que divide el tiempo por él ---
+hornos = []
+for i, o in mios.items():
+    if not L.es(o.clase, "AbstractFurnaceBlock") or not (f := fichero("block", i)).is_file() or leer(f).get("template") != "minecraft:furnace": continue
+    veces = [(k, x) for k, x in o.campos.items() if isinstance(x, float) and x > 0]
+    divide = len(veces) == 1 and any(re.search(r"\n\s+\d+: [df]div", t) and re.search(re.escape(veces[0][0]), t, re.I) for c in propias for t in P[c]["metodos"].values() if t)
+    hornos.append(f"(r.block_key({R_(i)}), {round(veces[0][1], 4) if divide else 1.0!r})")
+if hornos:
+    llama = "if let Some(h) = HORNOS.get() {{ horno::ajusta(host, h, event.pos); }}".replace("{{", "{").replace("}}", "}").replace("HORNOS", "horno::HORNOS")
+    pon("horno", "Horno", [f"        let _ = horno::TIPO.set(r.block_entity_type_key(\"minecraft:furnace\"));\n        let _ = horno::HORNOS.set(vec![{', '.join(hornos)}]);"], len(hornos), furnace_start_smelt=llama, furnace_burn=llama, block_entity_type_add_blocks="horno::son_hornos(event);")
+
+# --- Ayuda fija al señalar el objeto, con una interfaz propia del mod que recibe cada línea ---
+textos = {k for p in carry.glob("assets/*/lang/en_us.json") for k in leer(p)}; COLOR = ("BLACK DARK_BLUE DARK_GREEN DARK_AQUA DARK_RED DARK_PURPLE GOLD GRAY DARK_GRAY BLUE GREEN AQUA RED LIGHT_PURPLE YELLOW WHITE").split()
+def linea(x):
+    color = None
+    while isinstance(x, Cosa) and x.que == "estilo": color, x = color or (x.args[1] if x.args[1] in COLOR else None), x.args[0]
+    if not isinstance(x, Cosa) or not x.que.endswith((".translatable", ".literal")) or not isinstance(x.args[0], str): return None
+    if x.que.endswith(".literal"): t = f"mod_api::Text::literal({R_(x.args[0])})"
+    else:
+        a = x.args[1] if len(x.args) > 1 else []
+        if x.args[0] not in textos or not all(isinstance(y, (str, int)) for y in a): return None   # sin traducción saldría la clave en crudo
+        t = f"mod_api::Text::translate({R_(x.args[0])}, vec![{', '.join(f'mod_api::Text::literal({R_(str(y))})' for y in a)}])"
+    return f"pista::de_color({t}, {R_(color.lower())})" if color else t
+pistas, mudas = [], []
+for i, o in mios.items():
+    c, m = o.clase, None
+    while c in P and not m:
+        m = next(((n, d) for (n, d), t in P[c]["metodos"].items() if t and (x := re.fullmatch(r"\(Lnet/minecraft/world/item/ItemStack;L([\w/$]+);\)V", d)) and x[1] in P and ("accept", "(Lnet/minecraft/network/chat/Component;)V") in P[x[1]]["metodos"]), None)
+        c = P[c]["madre"]
+    if not m or not (fichero("item", i).is_file() or fichero("block", i).is_file()): continue
+    oidas = oido(L.llama, o.clase, *m, o, (Cosa("pila"), ESCUCHA))
+    ls = [linea(x) for x in oidas or []]
+    if oidas is None or None in ls: mudas.append(i)
+    if ls := [x for x in ls if x]: pistas.append(f"        let cual = r.item_key({R_(i)});\n        r.item_part(cual, pista::Pista(vec![{', '.join(ls)}]));")
+if pistas: pon("pista", "Pista", pistas)
+
+# --- Cofres: se le enseña cada tabla de Minecraft a la función del mod, y se mira qué le añade ---
+def claves(x):
+    if isinstance(x, Cosa) and x.que == "clave": i = L.nombre(x); return [i] if i else []
+    return [z for y in (x.args if isinstance(x, (Cosa, Obj)) else x if isinstance(x, (tuple, list)) else ()) for z in claves(y)]
+cofres, raros = 0, []
+for c in propias:
+    for (n, d), t in P[c]["metodos"].items():
+        if not t or not d.endswith(")V") or "LootTable$Builder;" not in d or "ResourceKey;" not in d: continue
+        for p in sorted((rec/"data/minecraft/loot_table").rglob("*.json")):
+            i = "minecraft:" + p.relative_to(rec/"data/minecraft/loot_table").with_suffix("").as_posix()
+            a = [Cosa("clave", (Cosa("id", (i,)),)) if "ResourceKey" in x else ESCUCHA if "LootTable$Builder" in x else Cosa(x) for x in tipos(d)]
+            oidas = oido(L.llama, c, n, d, None, tuple(a))
+            if oidas is None: raros.append(i)
+            for grupo in oidas or []:
+                suyas = [k for k in claves(grupo) if (carry/f"data/{k.replace(':', '/loot_table/', 1)}.json").is_file()]
+                if not suyas: raros.append(i); continue
+                for k in suyas:
+                    q = carry/f"data/{k.split(':')[0]}/loot_modifiers/{i.split(':')[1]}.json"; q.parent.mkdir(parents=True, exist_ok=True); cofres += 1
+                    q.write_text(json.dumps({"type": "neoforge:add_table", "table": k, "condition": {"type": "neoforge:loot_table_id", "loot_table_id": i}}, indent=1) + "\n")
+raros = sorted(set(raros))
+if cofres or raros: print("cofres con cosas del mod:", cofres, *(["sin saber:", raros] if raros else []))
+(out/"leido.json").write_text(json.dumps({"placas": len(placas), "hornos": len(hornos), "pistas": len(pistas), "pistas_sin_texto": mudas, "cofres": cofres, "cofres_raros": raros}) + "\n")
