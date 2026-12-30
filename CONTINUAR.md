@@ -81,3 +81,24 @@ Uno cada vez, con: objetivo, archivos que leer, pruebas dentro del juego, "nunca
 `cargo sunrise-mod` solo en copias, parar solo sus procesos, commits locales sin push ni nombre de
 modelo, nada del juego en el repo, informe corto. La sesión principal revisa el código, mira las
 capturas y hace el push.
+
+## Conversor de .jar: por dónde va (30-12-2026)
+
+Hechos: minerales, Storage Delight, máquinas de gemas, armaduras y Beautify, macetas, arco radiante.
+**En curso: SimpleOres.** Cómo funciona el conversor: `CONVERTIDOR.md`. Se lanza con `herramientas/jar/convertir.sh`.
+
+Nuevo: `placas.py`, `tijeras.py` y `cubos.py` escriben `SALIDA/piezas/*.json` (`modulo`, `nombre`, `cuenta`, `partes`,
+`ganchos`) y `codigo.py` añade el Rust de `comportamientos/<modulo>.rs` y junta los ganchos.
+
+Visto en el juego: velocidad y ventana de los hornos, placas de presión, objetos en cofres, arcos (tensado, fuego,
+flecha espectral, gasto) y tijeras (oveja, colmena, dispensador, botín de hojas, telaraña, hierba y enredadera).
+
+Falta:
+1. Ver en el juego: el cubo de cobre (nada probado; el mundo sí abre), la calabaza con tijeras (se talla, pero no se vio
+   qué suelta), las pistas de los objetos (`pista.rs`) y quién figura como autor al matar con el arco.
+2. `informe.py`: descontar lo que ya hacen las piezas (`piezas/*.json`, `leido.json`); aún dice que faltan los hornos.
+   Quitar el falso aviso de aldeanos. Decir los cofres y pistas que no se supieron leer.
+3. Repasar que siguen bien los otros mods (MoreOres+, Beautify, trampillas, puertas): `registro.py` ha cambiado.
+4. Comprobar en Android, poner al día `CONVERTIDOR.md` y entregar `simpleores.smod` y `moreores.smod`.
+
+Límites conocidos: el cubo lleno no sale en creativo ni cuenta para logros; el arco no hace zoom.

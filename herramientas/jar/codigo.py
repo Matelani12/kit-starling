@@ -119,9 +119,10 @@ for m in maquinas:
         q = R(m["corriente"]); usos["Enciende"].append((m["bloque"], f'propiedad: {q}, mano: false, mechero: None, redstone: true, testigo: {q}, si: ("", 1.0), no: ("", 1.0), volumen: 0.0'))
 macetas = raiz.parent/"macetas.json"; macetas = json.loads(macetas.read_text()) if macetas.is_file() else []   # de macetas.py
 arcos = raiz.parent/"arcos.json"; arcos = json.loads(arcos.read_text()) if arcos.is_file() else {"flechas": []}   # de traduce.py
+piezas = [json.loads(p.read_text()) for p in sorted((raiz.parent/"piezas").glob("*.json"))]   # de cubos.py, tijeras.py, placas.py… (ver CONVERTIDOR.md)
 usos = {k: x for k, x in usos.items() if x}; SIN_BLOQUE = {"CambiaConHerramienta", "Dana", "Enciende", "CambiaDibujo", "MeteObjeto", "Rellena"} | set(pieza_ambiente.values())
 aldeas = raiz.parent/"aldeas.json"; oficios = json.loads(aldeas.read_text())["oficios"] if aldeas.is_file() else []
-if not usos and not oficios and not grupos and not maquinas and not macetas and not arcos["flechas"] and not trad.get("poner"): print("sin comportamientos conocidos"); sys.exit()
+if not usos and not oficios and not grupos and not maquinas and not macetas and not arcos["flechas"] and not trad.get("poner") and not piezas: print("sin comportamientos conocidos"); sys.exit()
 
 (raiz/"src").mkdir()
 modulo = {k: "ambiente" if k in pieza_ambiente.values() else re.sub(r"(?<!^)(?=[A-Z])", "_", k).lower() for k in usos}
@@ -136,6 +137,7 @@ if grupos:
     guardan = "\nstatic GUARDAN: &[Guarda] = &[\n" + "".join(f"    Guarda {{ tipo: {R(ns + ':' + t)}, bloques: &[{', '.join(map(R, b))}], huecos: {n}, abierto: {R(ab)}, abre: {R(si)}, cierra: {R(no)} }},\n" for (ns, t, n, ab, si, no), b in grupos.items()) + "];\n"
 if trad.get("poner"):
     (raiz/"src/traducido.rs").write_text(trad["codigo"], encoding="utf-8"); mods += "\nmod traducido;"; partes += "\n" + "\n".join(trad["poner"])
+for x in piezas: shutil.copy(aqui/f"comportamientos/{x['modulo']}.rs", raiz/"src"); mods += f"\nmod {x['modulo']};"; partes += "\n" + x["partes"]
 if arcos["flechas"]:
     shutil.copy(aqui/"comportamientos/flecha.rs", raiz/"src"); mods += "\nmod flecha;"; trae += "\nuse flecha::{Arco, Flecha};"; ns = arcos["flechas"][0]["id"].split(":")[0]
     partes += "\n        let flechas = vec![\n" + "".join(f"            Flecha {{ id: {R(x['id'])}, objeto: {R(x['objeto'])}, ancho: {float(x['ancho'])}, alto: {float(x['alto'])}, al_dar: {'Some(Box::new(' + x['al_dar'] + '))' if x['al_dar'] else 'None'} }},\n" for x in arcos["flechas"]) + f"        ];\n        let datos = flecha::registrar(r, {R(ns + ':flecha')}, flechas);"
@@ -226,10 +228,16 @@ if trad.get("plantillas"): gancho += """
         traducido::sin_repetir(event);
     }
 """
-if trad.get("acaba"): gancho += """
-    fn server_tick(&self, host: &mut dyn mod_api::ServerHost, _: &mut mod_api::ServerTickEvent<'_>) {
-        traducido::acaba(host);
-    }
+# Lo que varias piezas piden al mismo gancho del juego va junto en una sola función.
+GANCHOS = {"server_tick": "host: &mut dyn mod_api::ServerHost, _: &mut mod_api::ServerTickEvent<'_>", "furnace_start_smelt": "host: &mut dyn mod_api::ServerHost, event: &mut mod_api::FurnaceStartSmeltEvent<'_>", "furnace_burn": "host: &mut dyn mod_api::ServerHost, event: &mut mod_api::FurnaceBurnEvent<'_>",
+    "block_entity_type_add_blocks": "_: &RegistrationContext, event: &mut mod_api::BlockEntityTypeAddBlocksEvent<'_>",
+    "loot_table_load": "_: &dyn mod_api::DataLoadContext, event: &mut mod_api::LootTableLoadEvent<'_>"}
+pide = [("server_tick", "traducido::acaba(host);")] * bool(trad.get("acaba")) + [y for x in piezas for y in x.get("ganchos", {}).items()]
+for g, firma in GANCHOS.items():
+    if hace := [y for k, y in pide if k == g]: gancho += f"""
+    fn {g}(&self, {firma}) {{
+        {(chr(10) + "        ").join(hace)}
+    }}
 """
 if oficios: trae += "\nuse mod_api::{Identifier, PoiKey, ProfessionDefinition, ProfessionKey, ProfessionWorkstation, RegisterVillagerProfessionsEvent, TradeSetKey};"
 (raiz/"src/lib.rs").write_text(f'''//! Generado por codigo.py: une cada bloque convertido con su comportamiento.
@@ -259,4 +267,4 @@ sunrise-mod-api = {{ path = ".sunrise/sdk/api/crates/sunrise-mod-api" }}
 rev = subprocess.check_output(["git", "-C", st, "rev-parse", "HEAD"], text=True).strip()
 t = re.sub(r'^api\s*=.*\n', "", t, flags=re.M)
 man.write_text(t.rstrip() + f'\n\n[native]\ngame = "26.3"\nsunrise = "{rev}"\n', encoding="utf-8")
-print("comportamientos:", {k: len(x) for k, x in usos.items()} | ({"Guarda": sum(map(len, grupos.values()))} if grupos else {}) | ({"Maquina": len(maquinas)} if maquinas else {}) | ({"Macetero": len(macetas)} if macetas else {}) | ({"Flecha": len(arcos["flechas"]), "Arco": len(arcos["arcos"])} if arcos["flechas"] else {}) | ({"traducidas": len(trad["hecho"])} if trad.get("poner") else {}) | ({"oficios": len(oficios)} if oficios else {}))
+print("comportamientos:", {k: len(x) for k, x in usos.items()} | {x["nombre"]: x["cuenta"] for x in piezas} | ({"Guarda": sum(map(len, grupos.values()))} if grupos else {}) | ({"Maquina": len(maquinas)} if maquinas else {}) | ({"Macetero": len(macetas)} if macetas else {}) | ({"Flecha": len(arcos["flechas"]), "Arco": len(arcos["arcos"])} if arcos["flechas"] else {}) | ({"traducidas": len(trad["hecho"])} if trad.get("poner") else {}) | ({"oficios": len(oficios)} if oficios else {}))

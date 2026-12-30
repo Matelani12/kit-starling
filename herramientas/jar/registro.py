@@ -56,11 +56,31 @@ class Registro(Papel):
             if n in ("toLowerCase", "toUpperCase"): return yo.lower() if n[2] == "L" else yo.upper()
             if n == "equals": return int(yo == a[0])
         if n in ("valueOf", "intValue", "floatValue", "doubleValue", "booleanValue") and k.startswith("java/lang/"): return a[0] if a else yo
-        if u in ("EnumMap", "HashMap", "LinkedHashMap") and n == "<init>": yo.campos["mapa"] = {}; return None
+        # Mapas, listas y cómo se recorren: hay mods que dan de alta sus cosas en un bucle.
+        if n == "<init>" and u in ("EnumMap", "HashMap", "LinkedHashMap", "TreeMap", "ConcurrentHashMap"): yo.campos["mapa"] = {}; return None
+        if n == "<init>" and u in ("ArrayList", "LinkedList", "HashSet", "LinkedHashSet", "ArrayDeque", "ConcurrentLinkedQueue", "CopyOnWriteArrayList"):
+            yo.campos["lista"] = list(a[0].campos["lista"]) if a and isinstance(a[0], Obj) and "lista" in a[0].campos else []; return None
         if isinstance(yo, Obj) and "mapa" in yo.campos:
             m = yo.campos["mapa"]; q = repr(a[0]) if a else ""
-            if n == "put": m[q] = a; return None
+            if n in ("put", "putIfAbsent"): va = m[q][1] if q in m else None; m[q] = a if n == "put" or va is None else m[q]; return va
             if n in ("get", "getOrDefault"): return m[q][1] if q in m else a[1] if len(a) > 1 else None
+            if n == "containsKey": return int(q in m)
+            if n in ("size", "isEmpty"): return len(m) if n == "size" else int(not m)
+            if n in ("entrySet", "keySet", "values"): o = Obj("List"); o.campos["lista"] = [Cosa("par", x) if n[0] == "e" else x[n[0] == "v"] for x in m.values()]; return o
+            if n == "forEach": [s.lam(a[0], *x) for x in list(m.values()) if ES(a[0])]; return None
+        if isinstance(yo, Obj) and "lista" in yo.campos:
+            l = yo.campos["lista"]
+            if n in ("add", "offer", "addLast") and len(a) == 1:
+                if "Set" in yo.clase and any(x is a[0] or x == a[0] for x in l): return 0
+                l.append(a[0]); return 1
+            if n == "contains": return int(any(x is a[0] or x == a[0] for x in l))
+            if n in ("size", "isEmpty"): return len(l) if n == "size" else int(not l)
+            if n == "get": return l[a[0]]
+            if n == "iterator": o = Obj("Iterator"); o.campos["quedan"] = list(l); return o
+            if n == "forEach": [s.lam(a[0], x) for x in list(l) if ES(a[0])]; return None
+        if isinstance(yo, Obj) and "quedan" in yo.campos: return int(bool(yo.campos["quedan"])) if n == "hasNext" else yo.campos["quedan"].pop(0) if n == "next" else None
+        if n == "<init>" and u in ("AbstractMap$SimpleEntry", "AbstractMap$SimpleImmutableEntry"): yo.args = a; return None
+        if n in ("getKey", "getValue") and isinstance(yo, (Obj, Cosa)) and len(yo.args) == 2: return yo.args[n == "getValue"]
         if n == "makeDefense" and len(a) == 5: o = Obj("Map"); o.campos["mapa"] = {x: (Cosa("ArmorType." + x), y) for x, y in zip(("BOOTS", "LEGGINGS", "CHESTPLATE", "HELMET", "BODY"), a)}; return o
         if n in ("of", "ofEntries", "copyOf", "entry") and u in ("Map", "ImmutableMap"):
             if n == "copyOf": return a[0]
@@ -81,10 +101,15 @@ class Registro(Papel):
     def nombre(s, x):
         while isinstance(x, Cosa) and x.que in ("id", "clave", "etiqueta") and x.args: x = x.args[0]
         return x if isinstance(x, str) else None
+    def prueba(s, f, *x):
+        s.pasos = 0
+        try: return f(*x)
+        except FALLOS as y: s.fallos = getattr(s, "fallos", []) + [(x[0], repr(y)[:120])]
     def todo(s, propias):
         for c in propias:
             if ("<clinit>", "()V") in s.clases[c]["metodos"] and any(re.search(r"/(Item|Block);$", t) or s.es(t[1:-1], "Item") for t in s.clases[c]["campos"].values()):
-                s.pasos = 0
-                try: s.fijo(c, next(iter(s.clases[c]["campos"])), "?")
-                except FALLOS as x: s.fallos = getattr(s, "fallos", []) + [(c, repr(x)[:120])]
+                s.prueba(s.fijo, c, next(iter(s.clases[c]["campos"])), "?")
+        for c in propias:   # los que recorren una lista para dar de alta: `for (… : FURNACES.entrySet()) registerFurnace(…)`
+            for (n, d), t in s.clases[c]["metodos"].items():
+                if d == "()V" and n != "<clinit>" and (n, d) in s.clases[c]["fijos"] and t and "java/util/Iterator.next" in t: s.prueba(s.llama, c, n, d, None, ())
         return s.altas
