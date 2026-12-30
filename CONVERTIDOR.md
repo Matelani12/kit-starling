@@ -41,7 +41,7 @@ No traduce código: máquinas, menús, criaturas y mixins se quedan fuera. Dise�
 - **Límites (son código del mod):** no se puede poner flores en celosías y macetas ni elegir
   cuadro o libros; las lámparas no se apagan (por eso salen encendidas); nada cuelga del techo al colocarlo.
 - Las formas salen de las cajas del modelo: aproximadas si hay giros raros o más de 10 cajas.
-- Cinco mods probados, los cinco de decoración. Siguiente: más comportamientos, en Rust.
+- Siete mods probados, todos de decoración. Siguiente: más comportamientos, en Rust.
 
 ## Primer comportamiento en Rust: la puerta doble (30-12-2026)
 `comportamientos/puerta_doble.rs`, portado leyendo el `DoubleGate` de Macaw's (MIT). El original también se coloca
@@ -101,3 +101,36 @@ hierro, solo con redstone), nombres y botín bien.
 En el juego: 317 puestos; 114 de 114 cambios con herramienta (ida y vuelta), un palo o la herramienta equivocada no
 hacen nada, el pico se gasta y se rompe; botín bien (losa doble suelta 2); tras salir y entrar siguen los 317.
 Macaw's Fences, Doors y Beautify salen idénticos con el conversor nuevo. Sin probar: teléfono y sonido.
+
+## Mods de otros autores (30-12-2026)
+Cada autor da de alta los bloques a su manera. `altas.py` lee los métodos en orden, con las lambdas en su sitio, y
+entiende las tres vistas: copia y luego nombre, nombre y luego copia, y `getValue("minecraft", "x")`. Si el mod arma
+los nombres al arrancar, usa sus familias (`stoneFamily(Blocks.ANDESITE, "andesite")`).
+
+| Mod (MIT) | Bloques | Con su material | En el juego |
+|---|---|---|---|
+| Moar Concrete 2.1.1 | 160 | 160 | probado |
+| Stacked Blocks | 56 | 56 | no |
+| Storage Delight | 185 | 184 (faltan 18 bloques que guardan cosas y 9 comportamientos) | no |
+| Crate Delight | 33 | 29 | no |
+| Chalk | 32 | 0 (forma y dibujado sin portar) | no |
+| Elevator | 16 | 0 (no sube ni baja) | no |
+
+**Moar Concrete:** 160 puestos y 160 tras reiniciar; 32 de 32 puertas y botones; paneles, vallas y muros se unen; botín
+bien. Los 16 `*_concrete_texture` no tienen nombre ni sueltan nada: el mod original tampoco los trae.
+
+## Dibujos cerrados: por referencia (`REFERENCIA=1`)
+`licencia.py` para la conversión si el código o los dibujos no son libres. Si solo están cerrados los dibujos,
+`REFERENCIA=1 convertir.sh ...` hace un `.smod` **sin ningún archivo del original** (`referencia.py`): lleva nuestras
+declaraciones y una entrada `[[jar]]` (`cargo sunrise-mod use-jar`) con la huella del `.jar` exacto, y el juego lee de
+él dibujos, recetas y botín. Esto resuelve el reparto de archivos, no el permiso: hay que preguntar al autor antes de publicar.
+Si el mod entero está cerrado, sigue parado. Los arreglos sobre archivos del original se pierden (avisa cuáles).
+
+**Stoneworks 26.3.5** (código MPL-2.0; dibujos reservados y CC BY-NC): 843 de 843 puestos, con nombre y tras reiniciar;
+0 archivos del original en el `.smod`. Botín probado en 8 bloques.
+
+**Cómo le llega el `.jar` al jugador** (instalación limpia en Linux, `.smod` en `sunrise-mods/` y encendido en
+`sunrise-mods.txt`): el juego no lo descarga, y nada en su código ni en su lanzador lo deja en su sitio.
+- Sin él, el mundo no se abre: «This world plays with stoneworks, which did not load» (no dice que falta el `.jar`).
+- Con él en `<carpeta del juego>/jars/<sha512>.jar` funciona. En Android, según el código, es la carpeta de la instancia;
+  sin probar en el teléfono.

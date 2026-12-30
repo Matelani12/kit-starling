@@ -88,3 +88,19 @@ def registros(jar, nombres, defecto):
             elif "clase" in g and not g["clase"].endswith("/BlockItem"): r["clase"] = g["clase"]
         guardar(r)
     return fuera, choca
+
+def familias(jar, defecto, propios=()):
+    """Mods que arman los nombres al arrancar (material + forma): `stoneFamily(Blocks.ANDESITE, "andesite")` da la
+    madre de todo bloque con «andesite» en el nombre. Devuelve palabra -> bloque."""
+    fuera = {}
+    with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(jar) as z:
+        fs = []
+        for i, n in enumerate(x for x in z.namelist() if x.endswith(".class")):
+            d = z.read(n)
+            if b"net/minecraft/world/level/block/Blocks" in d: f = pathlib.Path(tmp)/f"{i}.class"; f.write_bytes(d); fs.append(str(f))
+        env = {k: v for k, v in os.environ.items() if k not in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS")}
+        texto = subprocess.run(["javap", "-p", "-c", *fs], capture_output=True, text=True, env=env, cwd=tmp).stdout if fs else ""
+    # La base puede ser de Minecraft o un bloque del propio mod (`ModBlocks.RAW_PURPUR`), con una conversión en medio.
+    for c, b, n in re.findall(r"Field (\S+)\.([A-Z0-9_]+):L\S+;\n(?:.*invoke\w+ .*\n)?.*// String ([a-z0-9_]+)$", texto, re.M):
+        if b.lower() in (propios if c != M + "Blocks" else ()) or c == M + "Blocks" and "minecraft:" + b.lower() in defecto: fuera.setdefault(n, b.lower())
+    return fuera

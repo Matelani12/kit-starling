@@ -6,10 +6,10 @@ Aquí se usa lo que altas.py lee en las clases del mod: de qué bloque de Minecr
 (`Properties.ofFullCopy(Blocks.ANDESITE)`) y cuáles pone a mano (dureza, sonido). Los números salen de RECURSOS, lo
 que deja `sunrise-prepare` (.local/sunrise-client/26.3). Un bloque sin copia, pero marcado para pico,
 recibe los de la piedra. Pasarlo después de limpiar.py."""
-import json, pathlib, re, sys
+import json, pathlib, re, sys, zipfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from altas import registros
+from altas import familias, registros
 
 raiz, jar, rec = map(pathlib.Path, sys.argv[1:4])
 COLORES = [  # MapColor de Minecraft, por número
@@ -32,6 +32,14 @@ hechos = leer(rec/"gameplay-facts.json")["states"]
 por_id = {e["id"]: e for e in hechos}
 defecto = leer(rec/"facts.json")["defaults"]
 sabido, dudas = registros(jar, bloques, defecto)
+# Mods que arman los nombres al arrancar (material + forma): no están escritos en sus clases, y solo para esos se busca
+# la madre por la familia que lleva el nombre dentro: `polished_andesite_brick_slab` -> `andesite`.
+with zipfile.ZipFile(jar) as z: letras = b"\0".join(z.read(n) for n in z.namelist() if n.endswith(".class"))
+familia = familias(jar, defecto, sabido) if any(n.encode() not in letras for n in bloques) else {}
+for n in sabido: familia.setdefault(re.sub("s$", "", n), n)   # y los sueltos del propio mod
+def por_familia(n):
+    k = max((x for x in familia if f"_{x}_" in f"_{n}_" and familia[x] != n), key=len, default=None)
+    return familia.get(k)
 instrumento = leer(rec/"block-behaviours.json")["states"]
 def propiedades(madre):
     n = defecto["minecraft:" + madre]; e = por_id[n]
@@ -44,7 +52,7 @@ def propiedades(madre):
 pico = set()
 for p in raiz.glob("data/minecraft/tags/block/mineable/pickaxe.json"):
     pico = {v if isinstance(v, str) else v["id"] for v in leer(p)["values"]}
-hechas, piedra, igual = 0, [], []
+hechas, piedra, igual, porque = 0, [], [], {}
 for nombre, (clave, p) in sorted(bloques.items()):
     r = sabido.get(nombre, {}); madre = r.get("madre")
     suyo = {k: r[k] for k in ("hardness", "explosion_resistance", "requires_tool", "sounds") if k in r}
@@ -52,9 +60,13 @@ for nombre, (clave, p) in sorted(bloques.items()):
         suyo = {"hardness": 0.0, "explosion_resistance": 0.0, "requires_tool": False, "sounds": "minecraft:stone"} | suyo
     elif not madre:
         if clave not in pico: igual.append(nombre); continue
-        madre = "stone"; piedra.append(nombre)
+        madre = por_familia(nombre) if nombre.encode() not in letras else None
+        if madre in sabido: suyo = {k: v for k, v in sabido[madre].items() if k in ("hardness", "explosion_resistance", "requires_tool", "sounds")}; madre = sabido[madre].get("madre")
+        if madre: porque.setdefault(madre, []).append(nombre)
+        else: madre = "stone"; piedra.append(nombre)
     d = leer(p); d["properties"] = (propiedades(madre) if madre else {}) | suyo | d.get("properties", {})
     p.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8"); hechas += 1
+if porque: print("por familia:", {k: len(v) for k, v in porque.items()})
 print(f"{hechas} de {len(bloques)} con material; como piedra por el pico: {piedra}; sin cambio: {igual}; por revisar: {sorted(dudas)}")
 
 # Un tipo de botín que 26.3 no conoce cierra el juego al arrancar, y el examen del paquete no lo mira.
