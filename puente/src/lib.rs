@@ -104,10 +104,12 @@ impl Hooks for Puente {
         nucleo::parar();
         auto::parar();
         formas::parar();
+        menu::parar();
     }
 
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
         if matches!(event.phase, ServerTickPhase::ServerTickStart { world_running: true }) {
+            nucleo::pulso(host);
             formas::pulso(host);
             menu::pulso(host);
         }

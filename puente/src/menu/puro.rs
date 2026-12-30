@@ -45,11 +45,6 @@ pub fn poner_mod(texto: Option<&str>, id: &str, apagado: bool) -> Result<Option<
     serde_json::to_string_pretty(&v).map(Some).map_err(|e| e.to_string())
 }
 
-pub fn apagados(texto: &str) -> BTreeSet<String> {
-    let v: Value = serde_json::from_str(texto).unwrap_or_default();
-    v["mods"].as_array().into_iter().flatten().filter_map(|m| m.as_str().map(str::to_owned)).collect()
-}
-
 /// Corta un texto que no cabe.
 pub fn que_quepa(t: &str, ancho: f32, mide: impl Fn(&str) -> f32) -> String {
     if mide(t) <= ancho {
@@ -68,6 +63,11 @@ pub fn que_quepa(t: &str, ancho: f32, mide: impl Fn(&str) -> f32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn apagados(texto: &str) -> BTreeSet<String> {
+        let v: Value = serde_json::from_str(texto).unwrap();
+        v["mods"].as_array().unwrap().iter().map(|m| m.as_str().unwrap().to_owned()).collect()
+    }
 
     #[test]
     fn parejas() {

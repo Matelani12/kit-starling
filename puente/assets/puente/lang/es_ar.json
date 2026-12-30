@@ -10,5 +10,5 @@
  "puente.menu.si": "Sí",
  "puente.menu.no": "No",
  "puente.menu.conoce": "Conoce el puente; de momento, nada en común",
- "puente.menu.mal": "No se guardó: puente-excepciones.json está mal escrito"
+ "puente.menu.mal": "No se guardó: %s está mal escrito"
 }

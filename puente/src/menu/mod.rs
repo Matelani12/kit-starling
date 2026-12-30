@@ -3,15 +3,17 @@
 pub mod puro;
 
 use crate::{auto, formas, nucleo};
+use crate::nucleo::puro::Excepciones;
 use mod_api::client::widgets::{Button, ScreenWidget};
 use mod_api::{ClientHost, DrawContext, Registrar, ScreenInitPostEvent, ScreenRenderPostEvent, ServerHost, SoundPlay, Text};
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 const YO: &str = "puente";
 const FILA: f32 = 28.0;
+const AVISO: f32 = 16.0;
 const ARRIBA: f32 = 34.0;
 const ABAJO: f32 = 30.0;
 const BOTON: [f32; 2] = [46.0, 20.0];
@@ -55,19 +57,20 @@ fn de_otro(host: &dyn ClientHost) -> bool {
     host.local_player().is_some() && !nucleo::listo()
 }
 
-fn filas(host: &dyn ClientHost) -> Vec<Fila> {
+/// `siempre`: filas que ya se ven y no deben desaparecer al tocarlas.
+fn filas(host: &dyn ClientHost, siempre: &[Fila]) -> Vec<Fila> {
     let mods = host.mods();
     let nombre = |id: &str| if id == "minecraft" { "Minecraft".to_owned() } else { mods.display_name(id).unwrap_or(id).to_owned() };
     let mut parejas = auto::parejas();
     formas::parejas(&mut parejas);
-    let apagados: BTreeSet<String> = archivos(host).iter().filter_map(|a| std::fs::read_to_string(a).ok()).flat_map(|t| puro::apagados(&t)).collect();
+    let apagados: BTreeSet<String> = apagados(host);
     let conocen: BTreeSet<String> = nucleo::aceptados();
     let con_objetos = auto::mods_con_objetos();
     let mut filas: Vec<(bool, Fila)> = mods
         .ids()
         .filter(|id| *id != YO && *id != "minecraft" && host.on(id))
         // Las piezas sueltas (sin objetos) no tienen nada que conectar.
-        .filter(|id| !nucleo::listo() || con_objetos.contains(*id) || conocen.contains(*id) || apagados.contains(*id))
+        .filter(|id| !nucleo::listo() || con_objetos.contains(*id) || conocen.contains(*id) || apagados.contains(*id) || siempre.iter().any(|f| f.id == *id))
         .map(|id| {
             let quienes: Vec<String> = puro::con_quien(&parejas, id).into_iter().filter(|q| !apagados.contains(q)).collect();
             let con = if apagados.contains(id) {
@@ -115,21 +118,23 @@ impl Lista {
 
     /// Tocar en cualquier parte de la fila vale: en un teléfono el botón es pequeño.
     fn tocar(&mut self, host: &mut dyn ClientHost, y: f32) {
+        // El aviso tapa una fila: tocarlo lo quita, no cambia lo de debajo.
+        if self.aviso.is_some() && y >= self.zona[1] + self.zona[3] - AVISO {
+            self.aviso = None;
+            return;
+        }
         let i = ((y - self.zona[1] + self.baja) / FILA).floor();
         let Some(f) = self.filas.get(i.max(0.0) as usize).filter(|_| i >= 0.0 && !self.fija) else { return };
         let (id, apagar) = (f.id.clone(), !f.apagado);
         match cambiar(host, &id, apagar) {
             Ok(()) => {
                 CAMBIOS_AQUI.store(true, Ordering::Relaxed);
-                let mut nuevas = filas(host);
+                let mut nuevas = filas(host, &self.filas);
                 nuevas.sort_by_key(|n| self.filas.iter().position(|v| v.id == n.id).unwrap_or(usize::MAX));
                 self.filas = nuevas;
                 self.aviso = None;
             }
-            Err(e) => {
-                log::warn!("puente: menú: {e}");
-                self.aviso = Some(tr(host, "puente.menu.mal"));
-            }
+            Err(archivo) => self.aviso = Some(tr(host, "puente.menu.mal").replace("%s", &archivo)),
         }
         host.play_local_sound(&SoundPlay::ui("minecraft:ui.button.click").with_volume(0.25), 0);
     }
@@ -138,17 +143,43 @@ impl Lista {
 /// Cambios hechos con el menú todavía abierto.
 static CAMBIOS_AQUI: AtomicBool = AtomicBool::new(false);
 
+/// Todo se comprueba antes de escribir nada. El error es el archivo que hay que arreglar.
 fn cambiar(host: &dyn ClientHost, id: &str, apagar: bool) -> Result<(), String> {
     let [config, telefono] = archivos(host);
     // Se apaga en el del teléfono; se enciende quitándolo de los dos.
     let cuales = if apagar { vec![telefono] } else { vec![config, telefono] };
+    let mut nuevos = Vec::new();
     for archivo in cuales {
-        let texto = formas::leer_texto(&archivo)?;
-        if let Some(nuevo) = puro::poner_mod(texto.as_deref(), id, apagar)? {
-            formas::escribir_texto(&archivo, &nuevo)?;
+        let nuevo = formas::leer_texto(&archivo).and_then(|texto| {
+            // Con las reglas del núcleo: un archivo que él rechaza entero no serviría de nada.
+            texto.as_deref().map_or(Ok(()), |t| Excepciones::default().sumar(t))?;
+            puro::poner_mod(texto.as_deref(), id, apagar)
+        });
+        match nuevo {
+            Ok(nuevo) => nuevos.extend(nuevo.map(|t| (archivo, t))),
+            Err(e) => return Err(culpable(&archivo, &e)),
         }
     }
-    Ok(())
+    nuevos.iter().try_for_each(|(a, t)| formas::escribir_texto(a, t).map_err(|e| culpable(a, &e)))
+}
+
+fn culpable(archivo: &Path, error: &str) -> String {
+    log::warn!("puente: menú: {}: {error}", archivo.display());
+    archivo.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+/// Lo que el núcleo entiende de los dos archivos.
+fn apagados(host: &dyn ClientHost) -> BTreeSet<String> {
+    let mut exc = Excepciones::default();
+    for texto in archivos(host).iter().filter_map(|a| std::fs::read_to_string(a).ok()) {
+        let _ = exc.sumar(&texto); // el núcleo ya avisa de los malos
+    }
+    exc.apagados().0
+}
+
+/// Se cerró el mundo: lo pendiente ya no hace falta, el siguiente lo lee todo al abrir.
+pub fn parar() {
+    CAMBIOS.store(false, Ordering::Relaxed);
 }
 
 impl ScreenWidget for Lista {
@@ -194,7 +225,7 @@ impl ScreenWidget for Lista {
             }
         });
         if let Some(aviso) = &self.aviso {
-            draw.fill([x, y + h - 16.0, w, 16.0], 0xFF30_0808);
+            draw.fill([x, y + h - AVISO, w, AVISO], 0xFF30_0808);
             draw.text(&puro::que_quepa(aviso, w - 12.0, |t| draw.text_width(t)), [x + 6.0, y + h - 12.0], 0xFFFF_9090, true);
         }
     }
@@ -239,7 +270,7 @@ pub fn montar(host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
     let ancho = (w - 24.0).min(360.0);
     let x = ((w - ancho) / 2.0).floor();
     let zona = [x, ARRIBA, ancho, (h - ARRIBA - ABAJO).max(FILA)];
-    event.widgets.add_widget(Box::new(Lista { zona, filas: filas(host), baja: 0.0, dedo: None, fija: de_otro(host), aviso: None }));
+    event.widgets.add_widget(Box::new(Lista { zona, filas: filas(host, &[]), baja: 0.0, dedo: None, fija: de_otro(host), aviso: None }));
     let listo = Button::new([(w / 2.0 - 75.0).floor(), h - 25.0, 150.0, 20.0], Text::translate("gui.done", vec![]), |_, host| host.mod_screen_close(YO));
     event.widgets.add_button(listo);
 }

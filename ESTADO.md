@@ -409,5 +409,6 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - Menú en Opciones → Mods → Puente → Config (`puente/src/menu/`): mods con objetos o que hablan con el puente, con quién se une
   cada uno e interruptor. Al cerrarlo recarga el mundo. En el servidor de otro solo se mira.
 - Probado en Linux a tamaño de teléfono, español e inglés: tocar, deslizar, apagar, encender, archivo mal escrito, servidor ajeno.
+- Un mod apagado al abrir el mundo entra de verdad al encenderlo en el menú, sin salir (`nucleo::pulso`).
 - Unidad 57/57, exactitud 213/214/998, crisol ↔ quemador de Create, mods reales 17 OK y 0 FALLO, Android OK, examen oficial de publicación.
 - `entrega/puente-0.10.0.smod`. El repositorio público sigue en la 0.9.0 hasta que él la pruebe.

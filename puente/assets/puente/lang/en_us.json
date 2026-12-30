@@ -10,5 +10,5 @@
  "puente.menu.si": "Yes",
  "puente.menu.no": "No",
  "puente.menu.conoce": "Works with Puente; nothing in common yet",
- "puente.menu.mal": "Not saved: puente-excepciones.json is badly written"
+ "puente.menu.mal": "Not saved: %s is badly written"
 }

@@ -93,7 +93,9 @@ pub fn escribir_texto(archivo: &Path, texto: &str) -> Result<(), String> {
     if let Some(carpeta) = archivo.parent() {
         std::fs::create_dir_all(carpeta).map_err(|e| e.to_string())?;
     }
-    std::fs::write(archivo, texto).map_err(|e| e.to_string())
+    // Primero aparte y luego se cambia: si el teléfono cierra el juego a medias, queda el viejo entero.
+    let aparte = archivo.with_extension("json.nuevo");
+    std::fs::write(&aparte, texto).and_then(|()| std::fs::rename(&aparte, archivo)).map_err(|e| e.to_string())
 }
 
 pub fn leer_texto(archivo: &Path) -> Result<Option<String>, String> {
