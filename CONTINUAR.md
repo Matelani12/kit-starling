@@ -90,6 +90,8 @@ Hechos: minerales, Storage Delight, máquinas de gemas, armaduras y Beautify, ma
 Nuevo: `placas.py`, `tijeras.py` y `cubos.py` escriben `SALIDA/piezas/*.json` (`modulo`, `nombre`, `cuenta`, `partes`,
 `ganchos`) y `codigo.py` añade el Rust de `comportamientos/<modulo>.rs` y junta los ganchos.
 
+Pruebas del laboratorio y lista de mods: `herramientas/lab_conversor/LEEME.md`.
+
 Visto en el juego: velocidad y ventana de los hornos, placas de presión, objetos en cofres, arcos (tensado, fuego,
 flecha espectral, gasto) y tijeras (oveja, colmena, dispensador, botín de hojas, telaraña, hierba y enredadera).
 
