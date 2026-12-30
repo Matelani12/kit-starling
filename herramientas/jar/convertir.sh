@@ -8,11 +8,24 @@ unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
 "$ST/target/release/sunrise-port-pack" check "$JAR" "$OUT" | head -1 | cut -c1-250
 python3 -I "$H/propios.py" "$OUT" "$JAR" "$R"
 python3 -I "$H/limpiar.py" "$OUT/carry" | tail -1
+python3 -I "$H/codigo.py" "$OUT/carry" "$ST"
 python3 -I "$H/materiales.py" "$OUT/carry" "$JAR" "$R" | cut -c1-300
 python3 -I - "$OUT" <<'P'
 import json, re, sys
 o = sys.argv[1]; c = json.load(open(o + "/check.json")); p = o + "/carry/sunrise-mod.toml"; t = open(p).read()
 if c.get("license") and not re.search(r"^license\s*=", t, re.M): open(p, "a").write(f"license = {json.dumps(c['license'])}\n")
 P
-cd "$OUT/carry"; "$ST/target/release/cargo-sunrise-mod" sunrise-mod check > "$OUT/examen.txt" 2>&1 || { grep '^error' "$OUT/examen.txt" | cut -c1-230 | head -8; echo "EXAMEN: rechazado"; exit 1; }
-"$ST/target/release/cargo-sunrise-mod" sunrise-mod build 2>&1 | tail -1; ls -la "$OUT"/carry/target/sunrise-mod/*.smod
+cd "$OUT/carry"; M="$ST/target/release/cargo-sunrise-mod"
+hacer() { "$M" sunrise-mod "$1" > "$OUT/examen.txt" 2>&1; }
+# Un mod con código pide la primera vez el Cargo.lock del juego y no lo encuentra: se copia y se repite.
+paso() {
+  hacer "$1" && return
+  L=$(grep -o '/[^ ]*/game-lock/[0-9a-f]*\.lock' "$OUT/examen.txt" | head -1)
+  [ -n "$L" ] && mkdir -p "$(dirname "$L")" && cp "$ST/Cargo.lock" "$L" && hacer "$1"
+}
+if [ -d src ]; then
+  [ -n "$SUNRISE_SDK_BASE" ] || { echo "Este mod lleva código: falta SUNRISE_SDK_BASE (CONVERTIDOR.md)"; exit 3; }
+  export SUNRISE_SDK_TRUSTED_KEY=$(cat "$SUNRISE_SDK_BASE/developer-key.pub")
+else paso check || { grep '^error' "$OUT/examen.txt" | cut -c1-230 | head -8; echo "EXAMEN: rechazado"; exit 1; }; fi
+paso build || { grep -E '^error' -A8 "$OUT/examen.txt" | cut -c1-230 | head -40; echo "COMPILAR: falló"; exit 1; }
+tail -1 "$OUT/examen.txt"; ls -la "$OUT"/carry/target/sunrise-mod/*.smod
