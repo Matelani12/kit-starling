@@ -8,6 +8,7 @@ No traduce código: máquinas, menús, criaturas y mixins se quedan fuera. Dise�
     cargo build --release -p sunrise-port-pack -p cargo-sunrise-mod     # unos 15 minutos
     sunrise-port-pack check MOD.jar SALIDA                              # deja SALIDA/carry y check.json
     python3 -I herramientas/jar/limpiar.py SALIDA/carry
+    python3 -I herramientas/jar/materiales.py SALIDA/carry MOD.jar .local/sunrise-client/26.3   # necesita `sunrise-prepare`
     # añadir license y authors a SALIDA/carry/sunrise-mod.toml
     cd SALIDA/carry && cargo-sunrise-mod sunrise-mod check && cargo-sunrise-mod sunrise-mod build
 
@@ -20,7 +21,13 @@ bloques salían sin nombre.
 - Sin su comportamiento: 5 clases de bloque (p. ej. el daño del alambre) y 3 de objeto (combustible, textos de ayuda).
 - **En el juego (Linux, 30-12-2026):** los 166 se colocan; unión, puertas, una receta, 6 botines y salir y volver, bien.
   Aspecto mirado en una muestra de cada familia. Sin probar: teléfono, español, menú creativo, redstone, varios jugadores.
-- **Defecto:** los de piedra y metal se comportan como madera (se rompen con la mano y sueltan el bloque). El
-  convertidor elige la plantilla solo por las propiedades del estado (`sunrise-port-pack/src/carry.rs:238`): 125
-  `oak_fence` y 41 `oak_fence_gate`. Sin arreglar.
+- **Material (arreglado con `materiales.py`):** el convertidor elige la plantilla por la forma (`carry.rs:238`) y la piedra
+  quedaba como roble. El script lee en las clases `ofFullCopy(Blocks.X)`: 166 de 166. En el juego: muro de andesita a
+  mano 8,2 s y no suelta nada, con pico 2,2 s y se suelta, casi igual que la andesita normal; caballo de frisia de
+  hierro, 25,6 s y 2,1 s; roble y seto se sueltan a mano. Los 166 se vuelven a colocar.
 - El `.smod` no se guarda aquí (es de otro autor); se rehace con estos pasos.
+
+## Segunda prueba: Beautify 3.7.6 (Fabric, 26.3, MIT), solo conversión
+- **2 de 66 bloques.** Los otros 64 (celosías, macetas colgantes…) tienen propiedades propias, sin plantilla de Minecraft.
+- El examen lo rechaza: 12 errores, cofres de botín que nombran objetos no convertidos. `limpiar.py` aún no los quita.
+- Siguiente mejora, la que más cuenta: declarar bloques con propiedades y formas propias, en vez de dejarlos fuera.
