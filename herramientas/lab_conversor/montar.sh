@@ -15,6 +15,7 @@ rustup toolchain install 1.99.1 --profile minimal -c clippy,rust-src > logs/rust
 [ -d jdk/jdk-25.0.5.1+2 ] || { curl -sSfL -o jdk.tgz 'https://api.adoptium.net/v3/binary/version/jdk-25.0.5.1%2B2/linux/x64/jdk/hotspot/normal/eclipse'; tar xzf jdk.tgz -C jdk; rm jdk.tgz; }
 python3 -I scripts/minecraft.py $LAB/mc $LAB/starling/research-lock.json > logs/mc.log 2>&1
 wait $A || true
+export CARGO_BUILD_JOBS=2   # con 4 a la vez se acaban los 15 GB de memoria
 source env.sh; cd starling
 [ -d $LAB/sdk ] || bash tools/developer_sdk.sh $LAB/sdk > ../logs/sdk.log 2>&1
 CARGO_TARGET_DIR=$PWD/target cargo build -q -p cargo-sunrise-mod > ../logs/csm.log 2>&1
