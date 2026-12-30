@@ -17,7 +17,7 @@ raiz, st = map(pathlib.Path, sys.argv[1:3]); aqui = pathlib.Path(__file__).resol
 man = raiz/"sunrise-mod.toml"; t = man.read_text(encoding="utf-8")
 yo = re.search(r'^id\s*=\s*"([^"]+)"', t, re.M)[1]; version = re.search(r'^version\s*=\s*"([^"]+)"', t, re.M)[1]
 usos = {k: [] for k in ("PuertaDoble", "VallaApilable", "PuertaEnrollable", "PuertaConSonido", "CambiaConHerramienta",
-    "Persiana", "Dana", "Enciende", "CambiaDibujo", "MeteObjeto", "Rellena")}
+    "Persiana", "Guarda", "Dana", "Enciende", "CambiaDibujo", "MeteObjeto", "Rellena")}
 R = lambda x: json.dumps(x, ensure_ascii=False)   # texto o número tal como se escribe en Rust
 hechos_mc = json.loads((st/".local/sunrise-client/26.3/facts.json").read_text())
 def suyas(plantilla):   # propiedades que el bloque de Minecraft de base ya trae: declararlas otra vez cierra el juego
@@ -60,6 +60,11 @@ for ns in sorted((raiz/"data").iterdir()):
         if x := q.get("Persiana"):
             d["template"] = "minecraft:white_glazed_terracotta"; d.setdefault("properties", {}).setdefault("push_reaction", "PUSH_PULL"); hace_falta("open"); hace_falta("powered")
             usos["Persiana"].append((i, f"oculta: {R(x['oculta'])}, radio: {x['radio']}, abre: {R(x['abre'])}, cierra: {R(x['cierra'])}"))
+        if x := q.get("Guarda"):   # base sin reglas propias, que mira al jugador: los huecos y la tapa los pone la pieza
+            if d["template"] == "minecraft:oak_fence_gate": d["template"] = "minecraft:white_glazed_terracotta"; d.setdefault("properties", {})["occludes"] = False
+            d.setdefault("properties", {})["push_reaction"] = "IMMOVEABLE"   # los pistones no mueven lo que guarda cosas
+            if x["abierto"]: hace_falta(x["abierto"])
+            usos["Guarda"].append((i, x))
         if x := q.get("Rellena"):
             hace_falta(x["propiedad"], x["tope"])
             usos["Rellena"].append((i, f"propiedad: {R(x['propiedad'])}, objeto: r.item_key({R(x['objeto'])}), paso: {x['paso']}, tope: {x['tope']}, pone: {R(x['pone'])}, quita: {R(x['quita'])}"))
@@ -103,9 +108,11 @@ texto_ambiente, pieza_ambiente = modulo_ambiente(hechos) if hechos else ("", {})
 for n, a in altas.items():
     if a["clase"] in hechos and (c := next((f"{q.parent.parent.parent.name}:{n}" for q in (raiz/"data").glob(f"*/sunrise/block/{n}.json")), None)):
         usos.setdefault(pieza_ambiente[a["clase"]], []).append((c, "particulas: vec![" + ", ".join(f"r.particle_key({R(x)})" for x in hechos[a["clase"]][2]) + "]"))
+grupos = {}   # un tipo de bloque con datos por cada clase del mod
+for i, x in usos.pop("Guarda"): grupos.setdefault((i.split(":")[0], x["tipo"], x["huecos"], x["abierto"], x["abre"], x["cierra"]), []).append(i)
 usos = {k: x for k, x in usos.items() if x}; SIN_BLOQUE = {"CambiaConHerramienta", "Dana", "Enciende", "CambiaDibujo", "MeteObjeto", "Rellena"} | set(pieza_ambiente.values())
 aldeas = raiz.parent/"aldeas.json"; oficios = json.loads(aldeas.read_text())["oficios"] if aldeas.is_file() else []
-if not usos and not oficios: print("sin comportamientos conocidos"); sys.exit()
+if not usos and not oficios and not grupos: print("sin comportamientos conocidos"); sys.exit()
 
 (raiz/"src").mkdir()
 modulo = {k: "ambiente" if k in pieza_ambiente.values() else re.sub(r"(?<!^)(?=[A-Z])", "_", k).lower() for k in usos}
@@ -113,6 +120,11 @@ if "ambiente" in modulo.values(): (raiz/"src/ambiente.rs").write_text(texto_ambi
 for m in set(modulo.values()) - {"ambiente"}: shutil.copy(aqui/f"comportamientos/{m}.rs", raiz/"src")
 mods = "\n".join(f"mod {m};" for m in dict.fromkeys(modulo.values())); trae = "\n".join(f"use {m}::{k};" for k, m in modulo.items())
 partes = "\n".join(f"        let bloque = r.block_key({json.dumps(i)});\n        let pieza = {k} {{ {"" if k in SIN_BLOQUE else "bloque, "}{c} }};\n        r.block_part(bloque, pieza);" for k, x in usos.items() for i, c in x)
+guardan = ""
+if grupos:
+    shutil.copy(aqui/"comportamientos/guarda.rs", raiz/"src"); mods += "\nmod guarda;"; trae += "\nuse guarda::Guarda;"
+    partes += "\n        guarda::registrar(r, GUARDAN);"
+    guardan = "\nstatic GUARDAN: &[Guarda] = &[\n" + "".join(f"    Guarda {{ tipo: {R(ns + ':' + t)}, bloques: &[{', '.join(map(R, b))}], huecos: {n}, abierto: {R(ab)}, abre: {R(si)}, cierra: {R(no)} }},\n" for (ns, t, n, ab, si, no), b in grupos.items()) + "];\n"
 aire = '        let aire = r.block_key("minecraft:air");\n' if "PuertaEnrollable" in usos else ""
 # Sin sonido de trabajo a propósito: Starling busca ese sonido en los archivos de Minecraft y, si el jugador no los tiene
 # descargados, no abre el mundo (UnknownSound). informe.py avisa.
@@ -133,12 +145,17 @@ gancho = f"""
         let id = |x: &str| Identifier::parse(x).expect("nombre válido");{altas_oficios}
     }}
 """ if oficios else ""
+if grupos: gancho += """
+    fn mod_container_viewers(&self, host: &mut dyn mod_api::ServerHost, event: &mut mod_api::ModContainerViewersEvent<'_>) {
+        guarda::miran(host, event);
+    }
+"""
 if oficios: trae += "\nuse mod_api::{Identifier, PoiKey, ProfessionDefinition, ProfessionKey, ProfessionWorkstation, RegisterVillagerProfessionsEvent, TradeSetKey};"
 (raiz/"src/lib.rs").write_text(f'''//! Generado por codigo.py: une cada bloque convertido con su comportamiento.
 {mods}
 use mod_api::{{Hooks, Registrar, RegistrationContext}};
 {trae}
-
+{guardan}
 #[derive(Default)]
 struct Convertido;
 
@@ -161,4 +178,4 @@ sunrise-mod-api = {{ path = ".sunrise/sdk/api/crates/sunrise-mod-api" }}
 rev = subprocess.check_output(["git", "-C", st, "rev-parse", "HEAD"], text=True).strip()
 t = re.sub(r'^api\s*=.*\n', "", t, flags=re.M)
 man.write_text(t.rstrip() + f'\n\n[native]\ngame = "26.3"\nsunrise = "{rev}"\n', encoding="utf-8")
-print("comportamientos:", {k: len(x) for k, x in usos.items()} | ({"oficios": len(oficios)} if oficios else {}))
+print("comportamientos:", {k: len(x) for k, x in usos.items()} | ({"Guarda": sum(map(len, grupos.values()))} if grupos else {}) | ({"oficios": len(oficios)} if oficios else {}))

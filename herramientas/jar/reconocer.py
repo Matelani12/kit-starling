@@ -133,4 +133,15 @@ class Lector:
             paso = [entero(x) for x in re.findall(r"(.*)\n.*: iadd", obj)]; tope = s.limite(c, nums[0])
             if paso and paso[0] and tope: fuera["Rellena"] = {"propiedad": nums[0], "objeto": "minecraft:" + o[0].lower(), "paso": paso[0], "tope": tope,
                 "pone": next((x[0] for x in son if "break" not in x[0]), ""), "quita": next((x[0] for x in son if "break" in x[0]), "")}
+        if x := s.guarda(c): fuera["Guarda"] = x
         return fuera
+    def guarda(s, c):
+        """Bloque con inventario de cofre: `newBlockEntity` crea una clase con 9 a 54 huecos cuya ventana es un `ChestMenu`."""
+        nueva = s.metodo(c, " newBlockEntity(") if c in s.clases else ""; e = next((x for x in re.findall(r"\bnew\b.*// class (\S+)", nueva) if x in s.clases), None)
+        if not e or "openMenu:" not in s.cuerpo(c, "useWithoutItem"): return None
+        cuantos = re.search(r"(.*)\n.*ireturn", s.metodo(e, " getContainerSize(")); n = entero(cuantos[1]) if cuantos else None
+        if n not in (9, 18, 27, 36, 45, 54) or "ChestMenu" not in s.metodo(e, " createMenu("): return None
+        # La tapa: el contador de quien mira es una clase de dentro, con lo que suena al abrir y al cerrar.
+        dentro = [k for k in s.clases if k.startswith(e + "$")]; toca = lambda f: next((x[0][0] for k in dentro if (x := s.sonidos(s.metodo(k, f" {f}(")))), "")
+        tapa = [p for m in s.clases[e]["metodos"] if "setBlock:" in m for p in s.props(e, m, "Boolean") if p != "waterlogged"]
+        return {"tipo": re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", re.sub("BlockEntity$|Entity$", "", e.rsplit("/", 1)[-1])).lower(), "huecos": n, "abierto": tapa[0] if tapa else "", "abre": toca("onOpen"), "cierra": toca("onClose")}

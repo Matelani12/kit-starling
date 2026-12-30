@@ -18,7 +18,7 @@ OBJETO = {"use": "usarlo en la mano", "useOn": "usarlo sobre un bloque", "hurtEn
           "inventoryTick": "efecto al llevarlo", "finishUsingItem": "efecto al terminar de usarlo", "appendHoverText": "textos de ayuda", "getBurnTime": "servir de combustible"}
 TODO = set(HACE); CUBRE = {"PuertaDoble": TODO, "PuertaEnrollable": TODO, "VallaApilable": {"updateShape", "neighborChanged"}, "CambiaConHerramienta": {"useItemOn"},
     "PuertaConSonido": {"useWithoutItem", "neighborChanged"}, "Dana": {"entityInside"}, "Enciende": {"useWithoutItem", "useItemOn", "neighborChanged"},
-    "CambiaDibujo": {"useWithoutItem"}, "MeteObjeto": {"useItemOn"}, "Rellena": {"useItemOn"},
+    "Guarda": {"useWithoutItem", "newBlockEntity", "getAnalogOutputSignal", "tick"}, "CambiaDibujo": {"useWithoutItem"}, "MeteObjeto": {"useItemOn"}, "Rellena": {"useItemOn"},
     "Persiana": {"useWithoutItem", "useItemOn", "neighborChanged"}}
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -47,6 +47,8 @@ def cambia(c):
 altas = json.loads((out/"altas.json").read_text()) if (out/"altas.json").is_file() else {}
 lib = carry/"src/lib.rs"; hecho = collections.defaultdict(set)
 for i, k in re.findall(r'block_key\("[^":]+:([^"]+)"\);\s*let pieza = (\w+)', lib.read_text() if lib.is_file() else ""): hecho[i] |= {"animateTick"} if k.startswith("Ambiente") else CUBRE.get(k, set())
+for i, a in altas.items():
+    if "Guarda" in (a.get("piezas") or {}) and (carry/"src/guarda.rs").is_file(): hecho[i] |= CUBRE["Guarda"]
 fuego = carry/"data/neoforge/data_maps/block/flammable.json"   # de materiales.py
 for i, a in altas.items():
     if fuego.is_file() and a.get("arde"): hecho[i] |= {"isFlammable", "getFlammability"}
@@ -75,7 +77,7 @@ for c in clases:
 lineas += [f"objetos: {k} ({', '.join(sorted(v)[:4])})" for k, v in sorted(obj.items())]
 # Cosas que se dan de alta por código: la clase que las nombra.
 ALTA = [(r"StructureTemplatePool", "edificios añadidos a las aldeas del juego"), (r"entity/npc/(villager/)?VillagerProfession\b", "aldeanos con oficio propio"),
-        (r"EntityType\$Builder|EntityType\$EntityFactory", "criaturas o vehículos propios"), (r"MenuType|AbstractContainerMenu", "ventanas propias (menús)"),
+        (r"EntityType\$Builder|EntityType\$EntityFactory", "criaturas o vehículos propios"), (r"inventory/MenuType\$MenuSupplier|IMenuTypeExtension|ExtendedScreenHandlerType|ExtendedMenuType", "ventanas propias (menús)"),
         (r"SimpleParticleType|FabricParticleTypes", "partículas propias"), (r"client/renderer/blockentity/BlockEntityRenderer\b", "bloques con dibujo animado"),
         (r"BiomeModifications|BiomeModifier", "cambios en los biomas"), (r"levelgen/feature/Feature\b", "generación del mundo hecha con código"),
         (r"world/effect/MobEffect\b(?!s)", "efectos de poción propios"), (r"CriterionTrigger\b", "logros con condiciones propias")]

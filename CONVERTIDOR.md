@@ -113,7 +113,7 @@ los nombres al arrancar, usa sus familias (`stoneFamily(Blocks.ANDESITE, "andesi
 |---|---|---|---|
 | Moar Concrete 2.1.1 | 160 | 160 | probado |
 | Stacked Blocks | 56 | 56 | no |
-| Storage Delight | 185 | 184 (faltan 18 bloques que guardan cosas y 9 comportamientos) | no |
+| Storage Delight | 185 | 184 | probado, ver el final |
 | Crate Delight | 33 | 29 | no |
 | Chalk | 32 | 0 (forma y dibujado sin portar) | no |
 | Elevator | 16 | 0 (no sube ni baja) | no |
@@ -167,3 +167,14 @@ Si el mod entero está cerrado, sigue parado. Los arreglos sobre archivos del or
 - Límites: los nombres salen en inglés; una forma especial queda como el bloque de Minecraft al que se parece; los
   objetos sueltos son una pieza redonda; sin sonidos. Si el **mod entero** está cerrado, sigue parado: hace falta permiso.
 
+## Bloques que guardan cosas: Storage Delight 26.12.22 (NeoForge, 26.3, MIT; 30-12-2026)
+`guarda.rs` sirve para cualquier bloque cuya clase cree un inventario de 9 a 54 huecos con ventana de cofre
+(`ChestMenu`). `reconocer.py` saca del código los huecos, la propiedad de la tapa y los dos sonidos.
+- 185 de 185 reconocidos sin tocar nada a mano. `informe.py`: no falta nada que se haya encontrado.
+- **En el juego (Linux):** los 185 guardan en el último hueco y lo conservan tras cerrar y volver. Probado en un cajón, con el
+  barril de Minecraft de control: abre, cambia el dibujo, cierra, y el comparador da lo mismo (0, 7 y 15). La tolva mete y
+  saca. Al romperlo suelta lo que guarda.
+- Starling no abre la ventana ni da señal al comparador por sí solo: lo hace la pieza (`Tocar`).
+- Distinto del original: la ventana lleva el nombre del bloque («Oak Drawer», no «Drawer»); no enfada a los piglins ni suma en
+  las estadísticas de barriles. `oak_pantry_cabinet` no traía dibujo abierto ni botín: usa el más parecido y no suelta el bloque.
+- Android: compila para arm64. Sin probar: teléfono, sonido, varios jugadores.

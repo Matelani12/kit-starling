@@ -315,7 +315,7 @@ for ns in sorted((raiz/"assets").iterdir()):
         c = clase_de(set(v)); i = info.get(c, {"props": set(), "defecto": {}, "opuesto": True, "material": {}, "luz": None})
         if not c: sin_clase.append(n)
         if CUATRO <= set(v): base, tiene = "oak_fence", {*CUATRO, "waterlogged"}
-        elif v.get("facing") == CUATRO and v.get("open") == BOOL: base, tiene = "oak_fence_gate", {"facing", "open", "powered", "in_wall"}
+        elif v.get("facing") == CUATRO and v.get("open") == BOOL and "Guarda" not in (alta.get(n, {}).get("piezas") or {}): base, tiene = "oak_fence_gate", {"facing", "open", "powered", "in_wall"}
         elif v.get("facing") == CUATRO: base, tiene = "white_glazed_terracotta", {"facing"}
         elif v.get("axis") == {"x", "y", "z"}: base, tiene = "bone_block", {"axis"}
         else: base, tiene = "stone", set()
