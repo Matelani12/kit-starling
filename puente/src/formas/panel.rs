@@ -126,17 +126,22 @@ fn vista(host: &mut dyn ServerHost, t: &Todo, en: bool, jugador: PlayerRef, (niv
         v["reciben"] = json!(ver(&reciben, false));
         let (dan, reciben): (Vec<_>, Vec<_>) = (dan.into_iter().map(|c| c.0).collect(), reciben.into_iter().map(|c| c.0).collect());
         let cabe = precio::Cabe::con(puestas());
+        let mut probadas: BTreeMap<(String, bool), bool> = BTreeMap::new();
         let mut salen: Vec<precio::Sugerencia> = Vec::new();
         for s in precio::sugerir(&dan, &reciben) {
             if salen.len() == SUGERENCIAS {
                 break;
             }
-            // Que de verdad se deje sacar y meter; lleno no cuenta como que no.
-            if salen.iter().filter(|x| x.de == s.de).count() < POR_COSA
-                && cabe.cabe(&s)
-                && sumar(host, t, &s.de, de, -1, true).is_ok_and(|n| n != 0)
-                && (reciben.iter().any(|c| c.id == s.a && c.hay > 0) || sumar(host, t, &s.a, a, s.da[1], true).is_ok_and(|n| n > 0))
-            {
+            if salen.iter().filter(|x| x.de == s.de).count() == POR_COSA || !cabe.cabe(&s) {
+                continue;
+            }
+            // Que de verdad se deje sacar y meter; lleno no cuenta como que no. Solo se prueba con lo
+            // del juego, y una vez cada cosa: a otro mod no se le pide nada por mirar.
+            let mut prueba = |id: &str, sitio: &Sitio, n: i64| {
+                let clave = (id.to_owned(), n < 0);
+                *probadas.entry(clave).or_insert_with(|| !juego::es_del_juego(id) || sumar(host, t, id, sitio, n, true).is_ok_and(|m| m != 0))
+            };
+            if prueba(&s.de, de, -1) && (reciben.iter().any(|c| c.id == s.a && c.hay > 0) || prueba(&s.a, a, 1)) {
                 salen.push(s);
             }
         }
@@ -193,7 +198,8 @@ fn candidatos(
                 max.unwrap_or(CUBO)
             };
             // Lo que no se amontona es una herramienta o algo único: no se le pone precio.
-            let valor = valor(&id, max).filter(|_| tope > 1);
+            let arde = id.strip_prefix("objeto:").map_or(0, |o| juego::arde(host, o));
+            let valor = valor(&id, max).filter(|_| tope > 1).map(|v| v.con_fuego(arde));
             salen.push((precio::Cosa { id, hay, valor, tope }, max));
         }
     }

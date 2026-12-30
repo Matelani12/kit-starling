@@ -8,17 +8,16 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Lo que no se fabrica. Lo demás sale de las recetas, también lo de otros mods.
 const BASE: &[(i64, &str)] = &[
     (1, "cobblestone stone cobbled_deepslate deepslate dirt sand red_sand netherrack end_stone granite diorite andesite tuff calcite basalt blackstone snowball ice"),
-    (2, "bamboo"),
-    (4, "gravel flint kelp"),
+    (4, "gravel flint bamboo"),
     (8, "cactus"),
     (12, "string"),
     (16, "clay_ball melon_slice"),
-    (24, "wheat"),
-    (32, "oak_log spruce_log birch_log jungle_log acacia_log dark_oak_log mangrove_log cherry_log pale_oak_log crimson_stem warped_stem sugar_cane slime_ball amethyst_shard rotten_flesh egg"),
+    (24, "wheat kelp"),
+    (32, "sugar_cane slime_ball amethyst_shard rotten_flesh egg"),
     (48, "feather soul_sand soul_soil"),
     (64, "obsidian redstone leather carrot potato ink_sac"),
     (85, "copper_ingot"),
-    (128, "coal charcoal apple spider_eye"),
+    (128, "oak_log spruce_log birch_log jungle_log acacia_log dark_oak_log mangrove_log cherry_log pale_oak_log crimson_stem warped_stem coal charcoal apple spider_eye"),
     (144, "bone pumpkin"),
     (192, "gunpowder"),
     (256, "iron_ingot quartz lapis_lazuli prismarine_shard"),
@@ -52,6 +51,13 @@ pub struct Valor {
     pub aprox: bool,
 }
 
+impl Valor {
+    /// Lo que arde cuesta al menos lo que ahorra en carbón. `arde`: turnos en el horno.
+    pub fn con_fuego(self, arde: i32) -> Valor {
+        Valor { recibe: self.recibe.max(f64::from(arde) * CARBON / 1600.0), ..self }
+    }
+}
+
 fn justo(v: f64) -> Valor {
     Valor { da: v, recibe: v, aprox: false }
 }
@@ -60,7 +66,8 @@ fn fluido(id: &str, objetos: &BTreeMap<String, i64>) -> Option<Valor> {
     match id {
         // El agua no se acaba: gratis para dar.
         "minecraft:water" => return Some(Valor { da: 0.0, recibe: 0.001, aprox: false }),
-        "minecraft:lava" => return Some(justo(0.064)),
+        // Sale gratis de un goteo, pero un cubo arde como 12 carbones y medio.
+        "minecraft:lava" => return Some(Valor { da: 0.064, recibe: 1.6, aprox: false }),
         _ => {}
     }
     // Metal fundido: 90 por lingote. Fundir la mena suele dar el doble, así que al darlo vale la mitad.
@@ -117,7 +124,8 @@ pub fn valor(id: &str, max: Option<i64>, objetos: &BTreeMap<String, i64>, reglas
             return None;
         }
         let v = LLENO / max.filter(|m| *m > 0)? as f64;
-        Some(Valor { da: v / 2.0, recibe: v, aprox: true })
+        // Sin saber cuánto cuesta de verdad, vender sale mal: así no se compra nada caro con calor gratis.
+        Some(Valor { da: v / 4.0, recibe: v, aprox: true })
     })
 }
 
@@ -250,6 +258,18 @@ mod tests {
         assert!(v("fluido:x:rara", None).is_none() && v("objeto:x:raro", None).is_none() && v("m:mana", None).is_none());
         assert!(v("m:mana", Some(100)).unwrap().aprox && !v("objeto:minecraft:coal", None).unwrap().aprox);
         assert!(lote(v("fluido:minecraft:water", None).unwrap().da, 1.0, [1000, 1000]).is_none());
+    }
+
+    #[test]
+    fn lo_que_arde_no_sale_barato() {
+        // Con un carbón no se compra leña que dé más de un carbón.
+        let t = tabla();
+        let v = |id: &str, arde| valor(id, None, &t, &BTreeMap::new()).unwrap().con_fuego(arde);
+        assert_eq!(v("objeto:minecraft:bamboo", 50).recibe, 4.0);
+        assert_eq!(v("objeto:minecraft:cobblestone", 1600), Valor { da: 1.0, recibe: 128.0, aprox: false });
+        assert!(t["minecraft:oak_log"] >= t["minecraft:charcoal"]);
+        let lava = v("fluido:minecraft:lava", 0);
+        assert!(lava.recibe * 1000.0 >= 20_000.0 / 1600.0 * CARBON && lava.da < lava.recibe);
     }
 
     #[test]

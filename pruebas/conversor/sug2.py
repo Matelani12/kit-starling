@@ -1,0 +1,7 @@
+exec(open('/home/user/lab/scripts/conv2.py').read().split("print('en CV")[0])
+ui=lambda n: g('screenshot '+L+n)
+c('tp @s 1.5 200 2.5 0 50'); con('setblock 2 200 4 air'); con('setblock 2 200 4 prueba_magia:cristal'); g('wait 10'); g('interact 1 200 4'); g('wait 15'); ui('g0.png')
+toca((355,215)); con('setblock 2 200 4 air'); con('setblock 2 200 4 chest'); g('wait 5'); g('interact 1 200 4'); g('wait 15'); ui('g1.png')
+toca((415,63)); g('wait 40'); ui('g2.png'); print(hay(4))
+toca((180,215)); g('wait 25'); toca((130,52)); toca((320,52)); ui('g3.png'); toca((320,118)); ui('g4.png')
+print(''.join(open('CV/game/sunrise-mods/puente-reglas.json').read().split()))

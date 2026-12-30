@@ -17,7 +17,7 @@ const PIE: f32 = 26.0;
 /// Menos que esto es un toque; más, deslizar.
 const TOQUE: f32 = 4.0;
 /// Lo más que se propone juntar de un objeto cuando un montón no basta.
-const MONTONES: i64 = 1000;
+const MONTONES: i64 = 100_000;
 /// Lo que tarda en irse un aviso.
 const AVISO: Duration = Duration::from_secs(8);
 const GRIS: u32 = 0xFFA0_A0B8;

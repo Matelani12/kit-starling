@@ -421,3 +421,14 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
   apagado que se recuerda tras reiniciar, sin trucos solo se mira, y la trampa de ida y vuelta se rechaza sin guardarla.
 - Unidad 59/59, adaptadores exactos, mods reales 17 OK y 0 FALLO, Android OK, examen de publicación bien.
 - `entrega/puente-0.11.0.smod`. Probada por él en su teléfono y subida a `Matelani12/puente` `main` (`7186aeb`), sin etiqueta.
+
+## Puente 0.12.0 (30-12-2026): sugerencias en el conversor
+
+- `puente/src/formas/precio.rs`: valor de cada cosa en puntos y el cambio más redondo. `formas/panel.rs` propone hasta 6; la pantalla
+  las enseña con «Usar» y, al elegir a mano, pone el precio justo.
+- Precio de venta más bajo que el de compra en lava, energía, metal fundido y recursos de mods sin precio; lo que arde cuesta al
+  menos su fuego; el cortapiedras cuenta. Así no se gana yendo y volviendo por hornos y mesas.
+- Límite conocido: las recetas de máquinas de otros mods (triturar y parecidas) no cuentan para el precio.
+- Unidad 67/67, adaptadores exactos, mods reales 17 OK y 0 FALLO, Android OK, examen bien, visto en el juego (`pruebas/conversor/sug*.py`).
+- Si la máquina se reinicia, falta `Xvfb :77 -screen 0 1600x900x24` y el jugador de prueba no entra.
+- `entrega/puente-0.12.0.smod`. Falta que él la pruebe; el repositorio público sigue en la 0.11.0.
