@@ -1,0 +1,82 @@
+diff --git a/src/crafting.rs b/src/crafting.rs
+index 070fa549..f811106d 100644
+--- a/src/crafting.rs
++++ b/src/crafting.rs
+@@ -1,17 +1,19 @@
+ //! Recetas propias en la mesa de trabajo normal: armadura de viajero y arreglos de una herramienta sin pasar por la estación.
+ use crate::core::{data::DATA, recipes::{self, Item, Station}, tool::Tags};
+ use crate::{nbt, stack};
+-use mod_api::{CraftingGrid, CraftingRecipeKind, Identifier, ItemIdLookup, ItemKey, ItemStack, LoopContext, Registrar, Tag, TagKey};
++use mod_api::{CodecContext, CraftingGrid, CraftingRecipeKind, Identifier, ItemKey, ItemStack, LoopContext, Registrar, Tag, TagKey};
+ use serde_json::Value;
+ use std::{collections::HashMap, sync::OnceLock};
+ 
+ type Keys = HashMap<String, TagKey<ItemKey>>;
+ static TAGS: OnceLock<Keys> = OnceLock::new();
++/// Este Sunrise no da los nombres de objetos en `LoopContext`; el contexto de guardado mira el mismo registro ya cerrado.
++fn key_of(id: &Identifier) -> Option<ItemKey> { CodecContext::empty().item_key(id) }
+ struct CraftTags<'a>(&'a dyn LoopContext);
+ impl Tags for CraftTags<'_> {
+     fn has(&self, item: &str, tag: &str) -> bool {
+         let Some(t) = TAGS.get().and_then(|t| t.get(tag)) else { return false };
+-        Identifier::parse(item).ok().and_then(|i| self.0.item_key_of(&i)).is_some_and(|i| self.0.is_in_tag(i, *t) == Some(true))
++        Identifier::parse(item).ok().and_then(|i| key_of(&i)).is_some_and(|i| self.0.is_in_tag(i, *t) == Some(true))
+     }
+ }
+ /// Nombres de etiqueta que las recetas y los modificadores pueden preguntar.
+@@ -22,8 +24,8 @@ fn collect(v: &Value, out: &mut Vec<String>) {
+         _ => {}
+     }
+ }
+-fn item(cx: &dyn LoopContext, s: &ItemStack) -> Option<Item> {
+-    let id = cx.item_id_of(s.item())?.to_owned();
++fn item(s: &ItemStack) -> Option<Item> {
++    let id = CodecContext::empty().item_key_id(s.item())?.to_owned();
+     let tool = id.starts_with("tconstruct:").then(|| stack::read(&id, s)).flatten();
+     let material = if tool.is_none() { stack::materials(s).into_iter().next() } else { None };
+     // de uno en uno: cada toma gasta una unidad por casilla
+@@ -39,7 +41,7 @@ impl Shaped {
+         let (w, h) = (rows.first()?.len() as i32, rows.len() as i32);
+         let (gw, gh) = (grid.width as i32, grid.height as i32);
+         if w > gw || h > gh || !grid.cells.iter().any(Option::is_some) { return None; }
+-        let cells: Vec<Option<Item>> = grid.cells.iter().map(|s| s.as_ref().and_then(|s| item(cx, s))).collect();
++        let cells: Vec<Option<Item>> = grid.cells.iter().map(|s| s.as_ref().and_then(|s| item(s))).collect();
+         let fits = |c: char, i: &Item| {
+             let any = |k: &Value| if k["type"] == "tconstruct:material_value" {
+                 recipes::worth(i, &tags).is_some_and(|x| (x.value as f64 / x.needed as f64 - k["value"].as_f64().unwrap_or(1.0)).abs() < 1e-3 && recipes::material_predicate(&k["material"], &x.material))
+@@ -72,7 +74,7 @@ impl CraftingRecipeKind for Shaped {
+     fn matches(&self, cx: &dyn LoopContext, v: &Value, grid: CraftingGrid) -> bool { Self::materials(cx, v, &grid).is_some() }
+     fn assemble(&self, cx: &dyn LoopContext, v: &Value, grid: CraftingGrid) -> Option<ItemStack> {
+         let l = Self::materials(cx, v, &grid)?;
+-        let mut s = ItemStack::of(cx.item_key_of(&Identifier::parse(v["result"]["item"].as_str()?).ok()?)?);
++        let mut s = ItemStack::of(key_of(&Identifier::parse(v["result"]["item"].as_str()?).ok()?)?);
+         // los componentes se calculan al llegar al inventario
+         stack::set_custom(&mut s, |c| { c.insert("tc_materials".into(), Tag::List(l.iter().map(|m| nbt::s(m)).collect())); c.insert(crate::treasure::NEW.into(), Tag::Int(0)); });
+         Some(s)
+@@ -85,7 +87,7 @@ impl Fix {
+     fn outcome(cx: &dyn LoopContext, r: &Value, grid: &CraftingGrid) -> Option<(ItemStack, recipes::Outcome)> {
+         let full: Vec<&ItemStack> = grid.cells.iter().flatten().collect();
+         let [a, b] = full[..] else { return None };
+-        let (ia, ib) = (item(cx, a)?, item(cx, b)?);
++        let (ia, ib) = (item(a)?, item(b)?);
+         let (s, tool, other) = if ia.tool.is_some() { (a, ia, ib) } else { (b, ib, ia) };
+         let tags = CraftTags(cx);
+         if tool.tool.is_none() || !tags.has(&tool.id, "tconstruct:modifiable/durability") || !recipes::matches(&r["ingredient"], &other, &tags) { return None; }
+diff --git a/src/gadgets.rs b/src/gadgets.rs
+index ded29e91..a49c600f 100644
+--- a/src/gadgets.rs
++++ b/src/gadgets.rs
+@@ -575,9 +575,12 @@ impl BlockPart for Punji {
+         let (state, p) = (event.state, [event.pos.x, event.pos.y, event.pos.z]);
+         // aquí dentro no se pueden leer las propiedades del estado: la cara se mira al acabar el tick
+         event.run_after(mod_api::InsideEffect::Extinguish, move |e| {
+-            let (id, [lo, hi], fall) = (e.id(), e.bounding_box(), e.fall_distance() as f32);
++            let (id, at, fall) = (e.id(), e.position(), e.fall_distance() as f32);
+             later(move |h| {
+                 let Some(f) = h.block_states().property(state, "facing").ok().flatten().and_then(|f| FACES.iter().position(|x| x.0 == f)) else { return };
++                // la caja, puesta donde estaba al tocar el bloque
++                let Some((now, [lo, hi])) = h.entity(id).and_then(|e| Some((e.position(h)?, e.bounding_box(h)?))) else { return };
++                let (lo, hi): ([f64; 3], [f64; 3]) = (std::array::from_fn(|i| lo[i] - now[i] + at[i]), std::array::from_fn(|i| hi[i] - now[i] + at[i]));
+                 let axis = FACES[f].1.iter().position(|v| *v != 0).unwrap_or(1);
+                 let mid = f64::from(p[axis]) + 0.5;
+                 if if FACES[f].1[axis] > 0 { hi[axis] <= mid } else { lo[axis] >= mid } { return; }

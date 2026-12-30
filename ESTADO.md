@@ -507,4 +507,7 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - Probado en Linux con ese SDK: entra al mundo, `/puente` y `/puente materiales` bien; con `puente_prueba` y `_b`, 17 OK 0 FALLO. Sin probar: Windows, Mac, el lanzador, las pantallas, el servidor.
 - `cargo sunrise-mod run --with` solo carga bibliotecas declaradas; para juntar mods sin declarar, `juntar.py` con sus carpetas `run/app`.
 - Entregados en `entrega/pc/`. Un `.smod` sirve solo para su versión exacta de Sunrise; el de Starling sigue siendo `entrega/puente-0.17.0.smod`.
-- Con ese SDK, Thaumcraft 0.110.2 da 1 error (`infusion.rs:336`) y Tinkers' 1.1.4 da 5 (`ItemIdLookup`/`item_key_of`/`item_id_of`, `bounding_box`); sin arreglar. Bosque sin mirar.
+- Tinkers' 1.1.4 y Thaumcraft 0.110.2 adaptados a esa versión: `parches/sunrise-dev-2026-12-02/` (más el pin en `sunrise-mod.toml`, sin `Cargo.lock`). Sin `Host`, los nombres de objetos salen de `CodecContext::empty()` (público, mismo registro). El `.smod` de Thaumcraft no se guarda aquí; el de Tinkers' se rehace con el parche.
+- Visto en el juego (Linux, los tres juntos): picos y martillo de taumio y vacío con color; botas de viajero fabricadas con un fabricador; el pedestal suelta el objeto con su daño; los pinchos hacen daño. 0 panics. No repetidas ahí las pruebas de unidad de Tinkers' y Thaumcraft.
+- Subido (lo pidió el usuario): rama `sunrise-pc` de `Matelani12/puente`, solo Puente. `main` sigue siendo la de Starling, la de la tienda. No subir ahí Thaumcraft (All-Rights-Reserved) ni Tinkers'.
+- Bosque sin mirar con esa versión. Los pasos del lanzador (`add-github … --mod puente`) salen de su documentación, sin probar.

@@ -1,0 +1,51 @@
+diff --git a/src/infusion.rs b/src/infusion.rs
+index 2dcb103..8a88be6 100644
+--- a/src/infusion.rs
++++ b/src/infusion.rs
+@@ -303,6 +303,30 @@ pub fn draw_pedestal_item(
+     draw.pop();
+ }
+ 
++/// `ItemStack::from_nbt` where this Sunrise hands no `Host`: same ids, counts and components.
++fn kept_stack(value: &Compound) -> Option<ItemStack> {
++    let Tag::String(id) = value.get(&JavaString::from("id"))? else {
++        return None;
++    };
++    let id = mod_api::Identifier::parse(&id.to_string_lossy()).ok()?;
++    let item = mod_api::CodecContext::empty().item_key(&id)?;
++    let count = match value.get(&JavaString::from("count")) {
++        None => 1,
++        Some(Tag::Byte(n)) => u32::try_from(*n).ok()?,
++        Some(Tag::Short(n)) => u32::try_from(*n).ok()?,
++        Some(Tag::Int(n)) => u32::try_from(*n).ok()?,
++        Some(Tag::Long(n)) => u32::try_from(*n).ok()?,
++        _ => return None,
++    };
++    let mut stack = ItemStack::new(item, count)?;
++    match value.get(&JavaString::from("components")) {
++        Some(Tag::Compound(patch)) => stack.set_components(patch.clone()).ok()?,
++        None => {}
++        _ => return None,
++    }
++    Some(stack)
++}
++
+ #[mod_api::sunrise_part]
+ impl BlockEntityPart for PedestalEntity {
+     /// Clients are told what the pedestal holds (an empty compound for nothing).
+@@ -327,13 +351,13 @@ impl BlockEntityPart for PedestalEntity {
+     /// Breaking the pedestal drops what it holds.
+     fn pre_remove_side_effects(
+         &self,
+-        level: &mut dyn LevelRandomHost,
++        _: &mut dyn LevelRandomHost,
+         event: &mut PreRemoveSideEffectsEvent<'_>,
+     ) {
+         let Some(Tag::Compound(item)) = event.entity.nbt().get(&JavaString::from(ITEM)) else {
+             return;
+         };
+-        let stack = ItemStack::from_nbt(&*level, item);
++        let stack = kept_stack(item);
+         if stack.is_some() {
+             let _ = event.effects.drop_slot(stack);
+         }

@@ -170,3 +170,6 @@ capturas y hace el push.
 ## Cuando salga un Starling o Sunrise con el PR 8317
 - Usar los parches de `parches/sunrise-nuevo/` (Tinkers', Bosque, Thaumcraft) y `herramientas/puente_pc.sh` (Puente). JEI no necesita cambios.
   Detalles y qué probar: última sección de `ESTADO.md`. Hasta entonces, el usuario sigue con sus versiones de ahora.
+
+## Puente PC (Sunrise publicado `dev-2026-12-02-814d486`)
+- Funciona ahí con Tinkers' y Thaumcraft; rama pública `sunrise-pc` de `Matelani12/puente`. Falta que el usuario lo pruebe en su PC. Detalles: final de `ESTADO.md`.
