@@ -1,0 +1,7 @@
+exec(open('/home/user/lab/scripts/v3.py').read())
+g('key escape tap'); g('wait 4'); g('command puente conecta'); foto('dat0',15); toca(614,151); foto('dat1'); toca(219,98); foto('dat2'); toca(262,427); foto('dat3',15)
+g('key escape tap'); con('tp Jugador -2.5 151 1.5'); g('look 180 25'); g('wait 5'); g('command puente jugador'); foto('jug0',18); toca(262,427); foto('jug1')
+g('key escape tap'); con('puente quita 2','setblock -2 151 -2 air','setblock -2 151 -2 prueba_magia:cristal','item replace block -4 151 -2 container.0 with coal 64'); con('puente convierte objeto:minecraft:coal prueba_magia:mana 1 1')
+g('interact -3 151 -2')
+for i in range(3): foto(f'conv{i}',14 if i==0 else 8)
+hoja()

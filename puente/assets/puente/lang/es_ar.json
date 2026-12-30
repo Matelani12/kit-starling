@@ -73,7 +73,7 @@
   "puente.teclas.mal": "No se guardó: %s",
   "puente.conectar.titulo": "Conectar datos",
   "puente.conectar.ayuda": "Usá la cosa y volvé acá: lo que cambie sale arriba, en amarillo",
-  "puente.conectar.bloque": "Guarda %s:",
+  "puente.conectar.bloque": "%s guarda:",
   "puente.conectar.sin_bloque": "El bloque que miras",
   "puente.conectar.bloque_nada": "No guarda números que se puedan leer",
   "puente.conectar.mira": "Mirá un bloque de cerca y volvé a abrir esta pantalla",

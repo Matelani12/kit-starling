@@ -1,0 +1,6 @@
+exec(open('/home/user/lab/scripts/v3.py').read())
+toca(624,106); toca(624,64); foto('bot1'); toca(624,64); foto('bot2'); toca(624,106); foto('bot3')
+for i in range(4): g('key escape tap'); g('wait 3')
+con('gamemode spectator Jugador','fill 1 151 -4 6 152 -1 air','setblock 1 151 -2 furnace[facing=south,lit=true]','setblock 2 151 -2 tconstruct:tinker_station','setblock 3 151 -2 tconstruct:part_builder','setblock 4 151 -2 tconstruct:seared_melter[facing=south]','setblock 5 151 -2 prueba_maquinas:bateria','setblock -5 151 -5 potted_azalea_bush','setblock 5 151 -5 potted_azalea_bush','fill -4 151 3 4 151 6 air','setblock 0 151 -2 enchanting_table','setblock -2 151 -2 brewing_stand')
+g('key f1 tap'); g('wait 5'); foto('esc')
+hoja()

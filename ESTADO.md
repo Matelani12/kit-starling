@@ -475,3 +475,5 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - Revisión aparte: siete detalles corregidos (mod apagado, tope en números grandes, respuesta perdida, desplazamiento…).
 - Unidad 86/86, núcleo limpio, mods reales 17 OK y 0 FALLO, adaptadores exactos, Android OK, examen de publicación bien.
 - `entrega/puente-0.16.0.smod`. Falta que la pruebe él. Sin subir aún al repositorio público.
+- Vídeo promocional (44 s): se rehace con `pruebas/video/` (planos fotograma a fotograma, música propia). El `.mp4` no va al repositorio.
+- El Replay Mod 2.1.3 cambia el propio juego (`native.mixin`): aquí no se probó, haría falta recompilar Starling, y no graba pantallas.
