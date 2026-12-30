@@ -24,6 +24,7 @@ paso() {
   [ -n "$L" ] && mkdir -p "$(dirname "$L")" && cp "$ST/Cargo.lock" "$L" && hacer "$1"
 }
 if [ -d src ]; then
+  M="$ST/target/debug/cargo-sunrise-mod"  # solo la versión debug acepta un SDK local
   [ -n "$SUNRISE_SDK_BASE" ] || { echo "Este mod lleva código: falta SUNRISE_SDK_BASE (CONVERTIDOR.md)"; exit 3; }
   export SUNRISE_SDK_TRUSTED_KEY=$(cat "$SUNRISE_SDK_BASE/developer-key.pub")
 else paso check || { grep '^error' "$OUT/examen.txt" | cut -c1-230 | head -8; echo "EXAMEN: rechazado"; exit 1; }; fi
