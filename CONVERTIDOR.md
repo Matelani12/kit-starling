@@ -144,11 +144,13 @@ Si el mod entero está cerrado, sigue parado. Los arreglos sobre archivos del or
   vecino, `multi_flower_pot`, textos de ayuda y el sonido de trabajo del aldeano.
 - **MoreOres+ 7.0.3 (MIT):** 66 de 66 bloques, 78 de 78 objetos y 191 de 191 recetas aceptadas. En terreno nuevo salen
   12 de 25 minerales (los de piedra, casi ninguno: el original los pone muy abajo). Puestas a mano, 12 de 13 vetas
-  salen; de `kyawthuite` no se ha visto ninguna. Con diamante de control: armadura de rubí 28 (20), espada 15 (7), pico
+  salen; `kyawthuite` no sale nunca (ver abajo). Con diamante de control: armadura de rubí 28 (20), espada 15 (7), pico
   5,7 s en obsidiana (9,5). Faltan las máquinas de gemas con sus 12 recetas, el arco radiante y los efectos de armadura.
   El joyero coge el oficio y vende rubíes; la lámpara sigue la redstone. Sin probar: lanza.
 - **Skniro's Nether & End Ores (MIT):** 16 vetas; en el juego salen 8 de 8 en el Nether y 7 de 8 en el End (la esmeralda
-  del End, veta de tamaño 2, no se ha visto en cuatro zonas).
+  del End no sale nunca, ver abajo).
+- **Vetas de tamaño 1 o 2:** no ponen ningún bloque, tampoco en Minecraft Java (misma fórmula; 0 de 20000 en la cuenta y
+  0 de 64 en el juego). No es un fallo del conversor: se deja como el original y `informe.py` lo avisa.
 - **SimpleOres (CC0):** no compila. Usa otras librerías para sus números y para su cubo: 40 herramientas sin números.
 - **Cierran el juego al arrancar y el examen no lo ve**, así que se quitan y se avisa: encantamientos con efectos del
   mod, recetas de tipo propio, propiedades repetidas y sonidos de aldeano que Minecraft no trae.

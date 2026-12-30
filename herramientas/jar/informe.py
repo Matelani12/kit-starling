@@ -91,6 +91,12 @@ inventadas = json.loads((out/"texturas.json").read_text()) if (out/"texturas.jso
 if inventadas: lineas.append(f"{len(inventadas)} texturas que el mod no trae, inventadas por parecido ({', '.join(x[0] for x in inventadas[:4])}): míralas")
 biomas = json.loads((out/"mundo.json").read_text()) if (out/"mundo.json").is_file() else {}   # de mundo.py
 if biomas.get("sin"): lineas.append(f"{biomas['sin']} cambios en los biomas que no se han sabido leer")
+# Con tamaño 1 o 2 la fórmula de Minecraft no llega al centro de ningún bloque (0 de 20000): la veta no sale, tampoco en Java.
+def veta(p): d = json.loads(p.read_text(encoding="utf-8-sig")); d = d | d.get("config", {}); return d if d.get("type") == "minecraft:ore" else {}
+vetas = [v for p in (out/"carry/data").glob("*/worldgen/*feature/*.json") if (v := veta(p))]
+pone = lambda v: {(s if isinstance(s := t["state"], str) else s.get("Name") or s.get("id") or str(s)) for t in v.get("targets", [])}
+salen = set().union(*(pone(v) for v in vetas if v.get("size", 9) > 2)); nunca = sorted(set().union(*(pone(v) for v in vetas if v.get("size", 9) <= 2)) - salen)
+if nunca: lineas.append(f"{len(nunca)} minerales que nunca salen en el mundo, igual que en el mod original (vetas de tamaño 1 o 2): {', '.join(nunca[:6])}")
 if biomas: ALTA = [x for x in ALTA if "biomas" not in x[1]]
 ALTA = [x for x in ALTA if not (hecho_ya.get("casas") and "aldeas" in x[1] or hecho_ya.get("oficios") and "oficio" in x[1])]
 for r, que in ALTA:
