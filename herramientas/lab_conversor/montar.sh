@@ -4,7 +4,7 @@
 set -e
 LAB=/home/user/lab; KIT=$(cd "$(dirname "$0")/../.." && pwd)
 mkdir -p $LAB/{logs,scripts,jdk,ndk,tmp}; cd $LAB
-cp -r $KIT/herramientas/* scripts/; cp $KIT/herramientas/lab_conversor/* scripts/; cp scripts/env.sh .; chmod +x scripts/*.sh
+cp -r $KIT/herramientas/* scripts/; cp -r $KIT/herramientas/lab_conversor/* scripts/; cp scripts/env.sh .; chmod +x scripts/*.sh
 export RUSTUP_HOME=$LAB/rustup CARGO_HOME=$LAB/cargo; mkdir -p $CARGO_HOME
 (apt-get update; apt-get install -y mesa-vulkan-drivers xvfb pkg-config libasound2-dev libudev-dev libxkbcommon-x11-0 libxkbcommon0 libxcursor1 libxi6 libxrandr2) > logs/apt.log 2>&1 &
 A=$!
