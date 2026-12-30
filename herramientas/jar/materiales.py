@@ -46,6 +46,8 @@ for metodo in re.split(r"\n\s*\n", texto):
         elif m[3]: cambia = madre is not None
         elif m[4] in bloques and madre:
             if copia.setdefault(m[4], madre) != madre or cambia: dudas.add(m[4])
+            # Dado de alta dos veces (un nombre repetido por error en el mod): vale el que se parece al nombre.
+            if m[4].startswith(madre.rsplit("_", 1)[0]): copia[m[4]] = madre
             madre = None
 
 hechos = leer(rec/"gameplay-facts.json")["states"]
@@ -72,3 +74,17 @@ for nombre, (clave, p) in sorted(bloques.items()):
     d = leer(p); d["properties"] = propiedades(madre) | d.get("properties", {})
     p.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8"); hechas += 1
 print(f"{hechas} de {len(bloques)} con material; como piedra por el pico: {piedra}; sin cambio: {igual}; por revisar: {sorted(dudas)}")
+
+# Un tipo de botín que 26.3 no conoce cierra el juego al arrancar, y el examen del paquete no lo mira.
+reg = leer(rec/"registries.json")
+sabe = {x for k in ("loot_condition_type", "loot_function_type", "loot_pool_entry_type") for x in reg["minecraft:" + k]["entries"]}
+raros = set()
+def ver(x):
+    if isinstance(x, list): [ver(v) for v in x]
+    elif isinstance(x, dict):
+        for k in ("condition", "modifier", "entries"):
+            for y in (x[k] if isinstance(x.get(k), list) else [x.get(k)]):
+                if isinstance(y, dict) and (n := y.get("type")) and (n if ":" in n else "minecraft:" + n) not in sabe: raros.add(n)
+        [ver(v) for v in x.values()]
+for p in raiz.glob("data/*/loot_table/**/*.json"): ver(leer(p))
+if raros: print(f"AVISO: el juego se cerrará al arrancar, botín con tipos desconocidos: {sorted(raros)}")

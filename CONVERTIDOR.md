@@ -41,7 +41,7 @@ No traduce código: máquinas, menús, criaturas y mixins se quedan fuera. Dise�
 - **Límites (son código del mod):** no se puede poner flores en celosías y macetas ni elegir
   cuadro o libros; las lámparas no se apagan (por eso salen encendidas); nada cuelga del techo al colocarlo.
 - Las formas salen de las cajas del modelo: aproximadas si hay giros raros o más de 10 cajas.
-- Tres mods probados, los tres de decoración. Siguiente: más comportamientos, en Rust.
+- Cinco mods probados, los cinco de decoración. Siguiente: más comportamientos, en Rust.
 
 ## Primer comportamiento en Rust: la puerta doble (30-12-2026)
 `comportamientos/puerta_doble.rs`, portado leyendo el `DoubleGate` de Macaw's (MIT). El original también se coloca
@@ -79,3 +79,25 @@ En el juego (Linux): 295 de 295 puestas y abiertas (6 solo con redstone, como en
 recogen y despliegan en tres columnas a la vez, paran en el suelo y siguen la redstone. Andando contra 7 clases:
 cerradas paran, abiertas dejan pasar. Botín de garaje y de 4 puertas, bien. Tras salir y entrar, igual (590 de 590).
 Android: compila para arm64. Sin probar: teléfono, sonido y varios jugadores. Macaw's Fences y Beautify salen igual.
+
+## Licencias
+Mirar la licencia en Modrinth y en `neoforge.mods.toml` **antes** de convertir. De Macaw's solo son MIT: Fences and
+Walls, Doors, Trapdoors y Paths and Pavings. Windows, Bridges, Roofs, Stairs, Furniture, Paintings, Holidays y Lights
+and Lamps son «todos los derechos reservados»: no se convierten sin permiso del autor.
+
+## Cuarto mod: Macaw's Trapdoors 1.1.5 (NeoForge, 26.3, MIT; 30-12-2026)
+224 de 224 a la primera, sin tocar el conversor y sin código propio. En el juego: puestas y abiertas las 224 (3 de
+hierro, solo con redstone), nombres y botín bien.
+
+## Quinto mod: Macaw's Paths and Pavings 1.1.1 (NeoForge, 26.3, MIT; 30-12-2026)
+317 de 317 bloques. Compiló a la primera, pero con fallos que el examen no ve:
+- **El juego se cerraba al arrancar:** el mod trae 52 tablas de botín con `block_state_property`, que ya no existe.
+  `limpiar.py` las pasa a `match_block`; `materiales.py` avisa si queda algún tipo de botín desconocido.
+- **Material:** los bloques declarados que copian otro (`ofFullCopy`) quedaban de madera. Ahora reciben el suyo.
+- **Forma fija:** si la clase devuelve siempre la misma caja (`Block.box`), se usa esa y no las piezas del dibujo.
+- **Giro al colocar:** si el mod gira `facing` de otro modo que la base, se giran los dibujos (26 bloques).
+- `cambia_con_herramienta.rs`: 57 bloques que se graban con el pico o se alisan con la pala.
+
+En el juego: 317 puestos; 114 de 114 cambios con herramienta (ida y vuelta), un palo o la herramienta equivocada no
+hacen nada, el pico se gasta y se rompe; botín bien (losa doble suelta 2); tras salir y entrar siguen los 317.
+Macaw's Fences, Doors y Beautify salen idénticos con el conversor nuevo. Sin probar: teléfono y sonido.

@@ -6,13 +6,14 @@ de propios.py y antes de materiales.py.
 Puerta doble: bloque con `facing`, `hinge`, `open` y una propiedad de parte con justo `bottom` y `top`.
 Valla apilable: valla cuya única propiedad propia es la de parte (`bottom`, `top` y quizá `middle`).
 Puerta enrollable: `facing`, `open` y una parte con justo `middle` y `top`.
+Cambia con herramienta: su clase cambia una propiedad de sí o no al tocarlo con cierta herramienta.
 Puerta con sonido: puerta de Minecraft cuya clase toca un sonido del mod."""
 import json, pathlib, re, shutil, subprocess, sys
 
 raiz, st = map(pathlib.Path, sys.argv[1:3]); aqui = pathlib.Path(__file__).resolve().parent
 man = raiz/"sunrise-mod.toml"; t = man.read_text(encoding="utf-8")
 yo = re.search(r'^id\s*=\s*"([^"]+)"', t, re.M)[1]; version = re.search(r'^version\s*=\s*"([^"]+)"', t, re.M)[1]
-usos = {k: [] for k in ("PuertaDoble", "VallaApilable", "PuertaEnrollable", "PuertaConSonido")}
+usos = {k: [] for k in ("PuertaDoble", "VallaApilable", "PuertaEnrollable", "PuertaConSonido", "CambiaConHerramienta")}
 altas = raiz.parent/"altas.json"; altas = json.loads(altas.read_text()) if altas.is_file() else {}   # de propios.py
 for ns in sorted((raiz/"data").iterdir()):
     base = ns/"sunrise/block"
@@ -22,6 +23,9 @@ for ns in sorted((raiz/"data").iterdir()):
         suena = altas.get(i.split(":")[1], {}).get("sonido")
         if suena and re.search(r"_door$", d["template"]) and d["template"] != "minecraft:iron_door":
             usos["PuertaConSonido"].append((i, f"sonido: {json.dumps(suena)}"))
+        h = altas.get(i.split(":")[1], {}).get("herramienta")
+        if h and h["propiedad"] in v and not v[h["propiedad"]]:
+            usos["CambiaConHerramienta"].append((i, ", ".join(f"{k}: {json.dumps(x)}" for k, x in h.items())))
         rollo = [k for k, x in v.items() if x == {"middle", "top"}]
         if d["template"] == "minecraft:oak_fence_gate" and len(v) == 1 and rollo:
             d["template"] = "minecraft:white_glazed_terracotta"
@@ -47,14 +51,14 @@ for ns in sorted((raiz/"data").iterdir()):
             p.write_text(json.dumps(d, indent=1) + "\n"); usos["PuertaDoble"].append((i, f"id: {json.dumps(i)}, parte: {json.dumps(parte[0])}"))
         elif d["template"] == "minecraft:oak_fence" and len(v) == 1:
             usos["VallaApilable"].append((i, f"parte: {json.dumps(parte[0])}, medio: {str(medio).lower()}"))
-usos = {k: x for k, x in usos.items() if x}
+usos = {k: x for k, x in usos.items() if x}; SIN_BLOQUE = {"CambiaConHerramienta"}
 if not usos: print("sin comportamientos conocidos"); sys.exit()
 
 (raiz/"src").mkdir()
 modulo = {k: re.sub(r"(?<!^)(?=[A-Z])", "_", k).lower() for k in usos}
 for m in modulo.values(): shutil.copy(aqui/f"comportamientos/{m}.rs", raiz/"src")
 mods = "\n".join(f"mod {m};" for m in modulo.values()); trae = "\n".join(f"use {m}::{k};" for k, m in modulo.items())
-partes = "\n".join(f"        let bloque = r.block_key({json.dumps(i)});\n        r.block_part(bloque, {k} {{ bloque, {c} }});" for k, x in usos.items() for i, c in x)
+partes = "\n".join(f"        let bloque = r.block_key({json.dumps(i)});\n        r.block_part(bloque, {k} {{ {"" if k in SIN_BLOQUE else "bloque, "}{c} }});" for k, x in usos.items() for i, c in x)
 aire = '        let aire = r.block_key("minecraft:air");\n' if "PuertaEnrollable" in usos else ""
 (raiz/"src/lib.rs").write_text(f'''//! Generado por codigo.py: une cada bloque convertido con su comportamiento.
 {mods}

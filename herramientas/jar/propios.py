@@ -114,12 +114,45 @@ def sonido_de(c):
                 for s in propios_sonidos:
                     if s.split(":")[1] == sonidos.get((a or c, b), "").split(":")[-1]: return s
         c = clases[c]["madre"]
-alta = {}
+def sonido_mc(campo):
+    """SoundEvents.SHOVEL_FLATTEN -> minecraft:item.shovel.flatten"""
+    casa = lambda s: "_" + s.split(":")[1].replace(".", "_").upper()
+    hay = [s for s in leer(rec/"registries.json")["minecraft:sound_event"]["entries"] if casa(s).endswith("_" + campo)]
+    return min(hay, key=len) if hay else None
+def herramienta(c):
+    """Tocarlo con una herramienta de cierta etiqueta cambia una propiedad de sí o no: qué, con qué y cómo suena."""
+    m = metodo(c, " useItemOn(") if c in clases else ""
+    e = re.findall(r"// Field \S*ItemTags\.(\w+):", m); q = re.findall(CAMPO + r"\n.*BlockState\.cycle:", m)
+    s = re.findall(r"// Field \S*SoundEvents\.(\w+):", m)
+    if len(e) != 1 or len(q) != 1 or len(s) != 1 or not (son := sonido_mc(s[0])): return None
+    et = f"minecraft:{e[0].lower()}"
+    return {"etiqueta": et, "propiedad": propiedad(c, *q[0]), "sonido": son, "gasta": "hurtAndBreak:" in m} \
+        if (rec/f"data/minecraft/tags/item/{e[0].lower()}.json").is_file() else None
+NUM = r"(?:dconst_(\d)|double (-?[\d.]+)d)"
+def forma_fija(c):
+    """La caja de una clase cuyo getShape devuelve siempre la misma constante `Block.box(...)`."""
+    m = metodo(c, " getShape(") if c in clases else ""
+    codigo = re.findall(r"(?m)^\s+\d+: (.*)$", m)
+    if len(codigo) != 2 or not (f := re.match(r"getstatic\s+#\d+\s+// Field (?:(\S+?)\.)?(\w+):", codigo[0])): return None
+    d = f[1] or c
+    while d in clases:
+        for s in clases[d]["metodos"]:
+            if "static {}" in s and (b := re.search(r"((?:.*" + NUM + r".*\n){6}).*Block\.box:.*\n.*putstatic.*// Field " + f[2] + ":", s)):
+                return [[round(min(1, max(0, float(x or y) / 16)), 4) for x, y in re.findall(NUM, b[1])]]
+        d = clases[d]["madre"]
+def giro(c):
+    """Cuartos de vuelta entre hacia donde mira quien coloca y `facing`. None si no es así de simple."""
+    m = metodo(c, " getStateForPlacement(") if c in clases else ""
+    if "getHorizontalDirection:" not in m or "getClickedFace:" in m or re.search(r"\bif\w+|tableswitch", m): return None
+    return (sum({"ClockWise": 1, "Opposite": 2, "CounterClockWise": 3}[x] for x in re.findall(r"Direction\.get(ClockWise|CounterClockWise|Opposite):", m))) % 4
+alta, copian = {}, set()
 for k in clases.values():
     for m in k["metodos"]:
         ns_ = [x for x in re.findall(r"// String (\S+)", m) if x in nombres]; q = re.findall(r'// Method (\S+)\."<init>":\(L\S*BlockBehaviour\$Properties;', m)
         tipo = re.search(r"// Field \S*BlockSetType\.([A-Z_]+):", m)
-        if len(set(ns_)) == 1 and len(q) == 1: alta[ns_[0]] = {"clase": q[0], "tipo": tipo and tipo[1].lower(), "sonido": sonido_de(q[0])}
+        if len(set(ns_)) == 1 and len(q) == 1:
+            alta[ns_[0]] = {"clase": q[0], "tipo": tipo and tipo[1].lower(), "sonido": sonido_de(q[0]), "herramienta": herramienta(q[0])}
+            if re.search(r"Properties\.of(?:Full|Legacy)Copy:", m): copian.add(ns_[0])
 escribir(salida/"altas.json", alta)
 
 def clase_de(props):
@@ -181,9 +214,10 @@ def valores(bs):
     for p in bs.get("multipart", []): ver(p.get("when", {}))
     return {k: (BOOL if x <= BOOL else x) for k, x in v.items()}
 
-def volver(bs):
-    """El mismo blockstate con `facing` al revés, si la base lo pone al contrario que el mod."""
-    al = {"north": "south", "south": "north", "east": "west", "west": "east"}
+LADOS = ["north", "east", "south", "west"]
+def volver(bs, vueltas=2):
+    """El mismo blockstate con `facing` girado, si la base lo pone distinto que el mod (2: al contrario)."""
+    al = {x: LADOS[(i + vueltas) % 4] for i, x in enumerate(LADOS)}
     f = lambda s: "|".join(al.get(x, x) for x in s.split("|"))
     def w(d): return {k: [w(x) for x in v] if k in ("OR", "AND") else f(txt(v)) if k == "facing" else v for k, v in d.items()}
     if "multipart" in bs: return bs | {"multipart": [p | ({"when": w(p["when"])} if "when" in p else {}) for p in bs["multipart"]]}
@@ -205,7 +239,7 @@ def formas(bs, v, forma=forma):
 def compacta(ks, tabla):
     if len({json.dumps(x) for x in tabla.values()}) == 1: return {"default": next(iter(tabla.values()))}
     return {"properties": ks, "values": tabla}
-huecos = formas_puerta = 0
+huecos = formas_puerta = girados = 0
 hechos, sin_clase, no = collections.Counter(), [], {}
 for ns in sorted((raiz/"assets").iterdir()):
     for f in sorted((ns/"blockstates").rglob("*.json")):
@@ -213,7 +247,12 @@ for ns in sorted((raiz/"assets").iterdir()):
         bs = leer(f); v = valores(bs)
         if destino.exists():
             # Los que el convertidor hace sobre un cubo macizo, sin serlo: su forma, y que no tapen a los vecinos.
-            d = leer(destino)
+            d = leer(destino); suya = alta.get(n, {}).get("clase")
+            # Una calabaza mira a quien la coloca (2 cuartos de vuelta): si el mod la gira de otro modo, se giran los dibujos.
+            if d["template"] in ("minecraft:carved_pumpkin", "minecraft:furnace") and (g := giro(suya)) not in (None, 2):
+                bs = volver(bs, 2 - g); escribir(f, bs); girados += 1
+            if d["template"].split(":")[1] in CUBOS and "shapes" not in d and (fija := forma_fija(suya)):
+                d["shapes"] = {"default": fija}; d["properties"] = d.get("properties", {}) | {"occludes": False}; escribir(destino, d); huecos += 1
             if d["template"].split(":")[1] in CUBOS and "shapes" not in d and ("variants" in bs or "multipart" in bs):
                 tabla = formas(bs, v)
                 if any(x != [[0, 0, 0, 1, 1, 1]] for x in tabla[1].values()):
@@ -238,12 +277,15 @@ for ns in sorted((raiz/"assets").iterdir()):
         else: base, tiene = "stone", set()
         if (base == "oak_fence_gate" and i["opuesto"]) or (base == "white_glazed_terracotta" and not i["opuesto"]):
             bs = volver(bs); escribir(f, bs)
+        elif base == "white_glazed_terracotta" and (g := giro(alta.get(n, {}).get("clase"))) in (1, 3):
+            bs = volver(bs, 2 - g); escribir(f, bs); girados += 1
         propias = {k: x for k, x in v.items() if k not in tiene}
         if "waterlogged" in i["props"] and "waterlogged" not in tiene: propias["waterlogged"] = BOOL
         inicial = {k: (d if (d := i["defecto"].get(k)) in x else "false" if x == BOOL else orden(x)[0]) for k, x in propias.items()}
         d = {"template": f"minecraft:{base}",
-             "properties": {"hardness": 1.0, "explosion_resistance": 1.0, "requires_tool": False, "push_reaction": "PUSH_PULL",
-                            "sounds": "minecraft:oak_planks", "occludes": False} | i["material"] | por_nombre.get(n, {})}
+             # Los que copian el material de otro bloque lo reciben entero en materiales.py.
+             "properties": ({"occludes": False} if n in copian else {"hardness": 1.0, "explosion_resistance": 1.0, "requires_tool": False,
+                            "push_reaction": "PUSH_PULL", "sounds": "minecraft:oak_planks", "occludes": False}) | i["material"] | por_nombre.get(n, {})}
         if propias:
             d["state_properties"] = {k: {"type": "boolean"} if x == BOOL else {"type": "enum", "values": orden(x)} for k, x in sorted(propias.items())}
             d["default_state"] = dict(sorted(inicial.items()))
@@ -261,4 +303,4 @@ for p in (salida/"outside/data").glob("*/recipe/**/*.json"):
     ns = p.relative_to(salida/"outside/data").parts[0]; r = leer(p); r.pop("type", None)
     if all(x in bloques for x in re.findall(rf'"({ns}:[\w/]+)"', json.dumps(r))):
         q = raiz/p.relative_to(salida/"outside"); q.parent.mkdir(parents=True, exist_ok=True); shutil.copy(p, q); vueltas += 1
-print(f"declarados {sum(hechos.values())}: {dict(hechos)}; con forma añadida {huecos}; puertas con forma propia {formas_puerta}; recetas recuperadas {vueltas}; sin clase clara: {sin_clase}; no: {no}")
+print(f"declarados {sum(hechos.values())}: {dict(hechos)}; con forma añadida {huecos}; puertas con forma propia {formas_puerta}; girados {girados}; recetas recuperadas {vueltas}; sin clase clara: {sin_clase}; no: {no}")

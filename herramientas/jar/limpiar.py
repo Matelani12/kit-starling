@@ -8,7 +8,7 @@ raiz = pathlib.Path(sys.argv[1])
 propio = re.search(r'^id\s*=\s*"([^"]+)"', (raiz / "sunrise-mod.toml").read_text(), re.M)[1]
 leer = lambda p: json.loads(p.read_text(encoding="utf-8"))
 def escribir(p, d): p.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-cuenta = dict.fromkeys(("archivos", "etiquetas", "texturas", "nombres", "modelos"), 0)
+cuenta = dict.fromkeys(("archivos", "etiquetas", "texturas", "nombres", "modelos", "botines"), 0)
 
 def nombres(tipo):
     return {f"{ns.name}:{p.relative_to(ns/'sunrise'/tipo).with_suffix('').as_posix()}"
@@ -73,6 +73,19 @@ for p in quien():
             nuevo = nuevo.replace(f'"{m}"', f'"{m.rsplit("/", 1)[0]}/{mejor}"'); cuenta["modelos"] += 1
             print(f"modelo que falta en el mod: {m} -> {mejor}")
     if nuevo != s: p.write_text(nuevo, encoding="utf-8")
+
+# 3c. Botín en formato viejo: el juego se cierra al arrancar con una condición que ya no existe.
+def al_dia(x):
+    if isinstance(x, list): return [al_dia(v) for v in x]
+    if not isinstance(x, dict): return x
+    x = {k: al_dia(v) for k, v in x.items()}
+    if x.get("type") == "minecraft:block_state_property":
+        cuenta["botines"] += 1
+        return {"type": "minecraft:match_block", "blocks": x["block"]} | ({"state": x["properties"]} if x.get("properties") else {})
+    return x
+for p in raiz.glob("data/*/loot_table/**/*.json"):
+    viejo = leer(p); nuevo = al_dia(viejo)
+    if nuevo != viejo: p.write_text(json.dumps(nuevo, indent=2) + "\n", encoding="utf-8")
 
 # 4. Nombres: algunos mods llaman a sus bloques `item.mod.x`; Starling busca `block.mod.x`.
 for p in raiz.glob("assets/*/lang/*.json"):
