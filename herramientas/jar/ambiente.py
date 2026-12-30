@@ -191,7 +191,7 @@ class Ambiente:
 def modulo(hechos):
     """src/ambiente.rs con una pieza por cada función distinta. hechos: {clase: (leer, cuerpo, partículas)}. Devuelve (texto, {clase: pieza})."""
     nombres, partes = {}, []
-    for c, (lee, cuerpo, _) in hechos.items():
+    for c, (lee, cuerpo, _) in sorted(hechos.items()):   # siempre en el mismo orden
         n = "Ambiente" + re.sub(r"\W", "", c.rsplit("/", 1)[-1])
         nombres[c] = n; campo = "    pub particulas: Vec<ParticleKey>,\n"
         partes.append(f"""

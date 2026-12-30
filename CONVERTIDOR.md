@@ -1,7 +1,7 @@
 # Convertir mods `.jar` a `.smod` (30-12-2026)
 
 Starling no ejecuta Java, pero su código (0.9.3) trae `sunrise-port-pack`, que pasa el **contenido** de un `.jar`.
-No traduce código: máquinas, menús, criaturas y mixins se quedan fuera. Diseño de sus autores para lo demás
+No traduce código: criaturas, mixins y las máquinas que no conozca se quedan fuera. Diseño de sus autores para lo demás
 (una IA por mod y comparar con el original): `docs/modpacks.md` de Starling.
 
 ## Pasos (en el código de Starling, etiqueta v0.9.3)
@@ -145,7 +145,7 @@ Si el mod entero está cerrado, sigue parado. Los arreglos sobre archivos del or
 - **MoreOres+ 7.0.3 (MIT):** 66 de 66 bloques, 78 de 78 objetos y 191 de 191 recetas aceptadas. En terreno nuevo salen
   12 de 25 minerales (los de piedra, casi ninguno: el original los pone muy abajo). Puestas a mano, 12 de 13 vetas
   salen; `kyawthuite` no sale nunca (ver abajo). Con diamante de control: armadura de rubí 28 (20), espada 15 (7), pico
-  5,7 s en obsidiana (9,5). Faltan las máquinas de gemas con sus 12 recetas, el arco radiante y los efectos de armadura.
+  5,7 s en obsidiana (9,5). Faltan el arco radiante y los efectos de armadura.
   El joyero coge el oficio y vende rubíes; la lámpara sigue la redstone. Sin probar: lanza.
 - **Skniro's Nether & End Ores (MIT):** 16 vetas; en el juego salen 8 de 8 en el Nether y 7 de 8 en el End (la esmeralda
   del End no sale nunca, ver abajo).
@@ -178,3 +178,18 @@ Si el mod entero está cerrado, sigue parado. Los arreglos sobre archivos del or
 - Distinto del original: la ventana lleva el nombre del bloque («Oak Drawer», no «Drawer»); no enfada a los piglins ni suma en
   las estadísticas de barriles. `oak_pantry_cabinet` no traía dibujo abierto ni botín: usa el más parecido y no suelta el bloque.
 - Android: compila para arm64. Sin probar: teléfono, sonido, varios jugadores.
+
+## Máquinas con ventana propia: las de gemas de MoreOres+ 7.0.3 (Fabric, 26.3, MIT; 30-12-2026)
+`papel.py` ejecuta «en papel» las clases del mod (sin Java ni el juego) y `maquinas.py` apunta qué hace su ventana: huecos,
+qué deja poner cada uno, botones, barras (sube cada número de la máquina y mira qué se dibuja), tanques y objetos encima.
+Eso vale para cualquier mod. El trabajo lo hace `maquina.rs`, que solo conoce máquinas que se llenan con objetos y tienen botones de
+empezar, pausar, seguir y parar; las demás salen en «sin entender» y se quedan fuera.
+- **En el juego (Linux):** las 47 recetas (24 y 23) dan lo suyo y ponen el dibujo del bloque. Probados los cuatro botones,
+  energía, agua, polvo y redstone, tolvas (arriba, lado, abajo), mayúsculas+clic, orientación, lo que suelta y volver a abrir.
+- **Arreglado de paso:** los valores por defecto de propiedades propias con nombre distinto en el código (`NONE` es `empty`) y los
+  bloques que se colocan girados un cuarto de vuelta. El informe contaba 12 recetas donde hay 47.
+- **Como el original:** un cubo tarda unos 3 minutos y medio en vaciarse. Los botones aquí van en cualquier dimensión (en Java,
+  solo en el mundo normal). El agua se ve de un color liso y el resultado, una vez hecho, a tamaño normal.
+- **Sin poner:** meter lo de la mano con Alt+clic derecho.
+- **Ojo:** la misma pieza puesta en un bloque, su entidad y su menú (que se llaman igual) no deja arrancar el juego, y el examen
+  del SDK no lo dice; van en tres piezas.

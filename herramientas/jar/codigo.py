@@ -110,9 +110,15 @@ for n, a in altas.items():
         usos.setdefault(pieza_ambiente[a["clase"]], []).append((c, "particulas: vec![" + ", ".join(f"r.particle_key({R(x)})" for x in hechos[a["clase"]][2]) + "]"))
 grupos = {}   # un tipo de bloque con datos por cada clase del mod
 for i, x in usos.pop("Guarda"): grupos.setdefault((i.split(":")[0], x["tipo"], x["huecos"], x["abierto"], x["abre"], x["cierra"]), []).append(i)
+maquinas = raiz.parent/"maquinas.json"; maquinas = json.loads(maquinas.read_text()) if maquinas.is_file() else []   # de maquinas.py
+for m in maquinas:
+    ns, n = m["bloque"].split(":"); p = raiz/f"data/{ns}/sunrise/block/{n}.json"; d = json.loads(p.read_text())
+    d.setdefault("properties", {}).update(push_reaction="IMMOVEABLE"); p.write_text(json.dumps(d, indent=1) + "\n")
+    if m["corriente"]:
+        q = R(m["corriente"]); usos["Enciende"].append((m["bloque"], f'propiedad: {q}, mano: false, mechero: None, redstone: true, testigo: {q}, si: ("", 1.0), no: ("", 1.0), volumen: 0.0'))
 usos = {k: x for k, x in usos.items() if x}; SIN_BLOQUE = {"CambiaConHerramienta", "Dana", "Enciende", "CambiaDibujo", "MeteObjeto", "Rellena"} | set(pieza_ambiente.values())
 aldeas = raiz.parent/"aldeas.json"; oficios = json.loads(aldeas.read_text())["oficios"] if aldeas.is_file() else []
-if not usos and not oficios and not grupos: print("sin comportamientos conocidos"); sys.exit()
+if not usos and not oficios and not grupos and not maquinas: print("sin comportamientos conocidos"); sys.exit()
 
 (raiz/"src").mkdir()
 modulo = {k: "ambiente" if k in pieza_ambiente.values() else re.sub(r"(?<!^)(?=[A-Z])", "_", k).lower() for k in usos}
@@ -125,6 +131,34 @@ if grupos:
     shutil.copy(aqui/"comportamientos/guarda.rs", raiz/"src"); mods += "\nmod guarda;"; trae += "\nuse guarda::Guarda;"
     partes += "\n        guarda::registrar(r, GUARDAN);"
     guardan = "\nstatic GUARDAN: &[Guarda] = &[\n" + "".join(f"    Guarda {{ tipo: {R(ns + ':' + t)}, bloques: &[{', '.join(map(R, b))}], huecos: {n}, abierto: {R(ab)}, abre: {R(si)}, cierra: {R(no)} }},\n" for (ns, t, n, ab, si, no), b in grupos.items()) + "];\n"
+if maquinas:
+    shutil.copy(aqui/"comportamientos/maquina.rs", raiz/"src"); mods += "\nmod maquina;"; trae += "\nuse maquina::{Barra, Boton, Deposito, Lado, Maquina, Pintura, Receta};"
+    partes += "\n        maquina::registrar(r, MAQUINAS);"
+    F = lambda x: repr(float(x)); L = lambda xs: "[" + ", ".join(xs) + "]"; C = lambda x: f"0x{int(x) & 0xFFFFFFFF:08X}"; TX = lambda xs: "&" + L(map(R, xs or []))
+    ORDEN = ["start", "pause", "resume", "stop"]; UNIDAD = {"energia": "J", "agua": "mB"}
+    def una(m):
+        v = m["ventana"]; ds = m["depositos"]; cual = {"initialProgress": 0} | {d["campo"]: i + 1 for i, d in enumerate(ds)}
+        barras = [b | {"de": cual[b["campo"]]} for b in v["barras"] if b["campo"] in cual]
+        for t in v["tanques"]:   # el agua sin dibujo: Starling no lo deja en ventanas, así que va su color
+            if "agua" in cual: barras.append({"de": cual["agua"], "caja": t["caja"], "tope": t["tope"], "lado": "arriba", "sube": False, "dibujo": None, "de_color": [0xFF3F76E4, 0xFF3F76E4]})
+        def pinta(b): return f"Pintura::Dibujo({R(b['dibujo'])}, {F(b['de_uv'][0])}, {F(b['de_uv'][1])})" if b["dibujo"] else f"Pintura::Degradado({C(b['de_color'][0])}, {C(b['de_color'][1])})"
+        return f"""    Maquina {{
+        bloque: {R(m["bloque"])}, dura: {m["dura"]}, entra: &{m["entra"]}, sale: {m["sale"]},
+        recetas: &[
+""" + "".join(f"            Receta {{ entra: &{L(TX(x) for x in r['entra'])}, sale: {R(r['sale'])}, cuantos: {r['cuantos']} }},\n" for r in m["recetas"]) + "        ],\n        depositos: &[\n" + "".join(
+        f"            Deposito {{ hueco: {d['hueco']}, da: &{L(f'({R(i)}, {n})' for i, n in d['da'])}, con_corriente: {d['con_corriente']}, tope: {d['tope']}, minimo: {d['minimo']}, gasta: {d['gasta']}, gasta_corriente: {d['gasta_corriente']}, cada: {d['cada']}, "
+        f"paso: {d['paso']}, exacto: {R(d['exacto'])}, deja: {R(d['deja'])}, trabajando: {R(d['trabajando'])}, redstone: {R(d['campo'] == 'redstone')}, unidad: {R(UNIDAD.get(d['campo'], 'Particles'))}, parte: {d.get('parte', 1)} }},\n" for d in ds) + f"""        ],
+        propiedad: {R(m["propiedad"] or "")}, vacio: {R(m["vacio"] or "")}, valores: &{L(f"({R(i)}, {R(x)})" for i, x in m["valores"].items())},
+        medida: [{F(v["ancho"])}, {F(v["alto"])}], fondo: {R(v["fondo"])}, titulo: [{F((v["titulo"] or [8, 6])[0])}, {F((v["titulo"] or [8, 6])[1])}], grande: {R(v["grande"])}, giro: {1 if m["giro"] else 0},
+        huecos: &{L(f"({L(map(F, h['en']))}, {TX(h['deja'])})" for h in v["huecos"])},
+        jugador: &{L(L(map(F, h["en"])) for h in v["jugador"])},
+        barras: &[
+""" + "".join(f"            Barra {{ de: {b['de']}, caja: {L(map(F, b['caja']))}, tope: {b['tope']}, lado: Lado::{b['lado'].capitalize()}, sube: {R(b['sube'])}, pintura: {pinta(b)} }},\n" for b in barras) + "        ],\n        botones: &[\n" + "".join(
+        f"            Boton {{ caja: {L(map(F, b['en']))}, dibujo: {R(b['dibujo'])}, accion: {ORDEN.index(b['accion'])}, ayuda: {R(b['ayuda'])} }},\n" for b in v["botones"] if b["accion"] in ORDEN) + f"""        ],
+        encima: &{L(f"({e[0]}, {L(map(F, e[1:4]))}, {F(e[4])})" for e in m["encima"])},
+    }},
+"""
+    guardan += "\nstatic MAQUINAS: &[Maquina] = &[\n" + "".join(map(una, maquinas)) + "];\n"
 aire = '        let aire = r.block_key("minecraft:air");\n' if "PuertaEnrollable" in usos else ""
 # Sin sonido de trabajo a propósito: Starling busca ese sonido en los archivos de Minecraft y, si el jugador no los tiene
 # descargados, no abre el mundo (UnknownSound). informe.py avisa.
@@ -178,4 +212,4 @@ sunrise-mod-api = {{ path = ".sunrise/sdk/api/crates/sunrise-mod-api" }}
 rev = subprocess.check_output(["git", "-C", st, "rev-parse", "HEAD"], text=True).strip()
 t = re.sub(r'^api\s*=.*\n', "", t, flags=re.M)
 man.write_text(t.rstrip() + f'\n\n[native]\ngame = "26.3"\nsunrise = "{rev}"\n', encoding="utf-8")
-print("comportamientos:", {k: len(x) for k, x in usos.items()} | ({"Guarda": sum(map(len, grupos.values()))} if grupos else {}) | ({"oficios": len(oficios)} if oficios else {}))
+print("comportamientos:", {k: len(x) for k, x in usos.items()} | ({"Guarda": sum(map(len, grupos.values()))} if grupos else {}) | ({"Maquina": len(maquinas)} if maquinas else {}) | ({"oficios": len(oficios)} if oficios else {}))

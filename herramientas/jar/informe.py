@@ -49,6 +49,8 @@ lib = carry/"src/lib.rs"; hecho = collections.defaultdict(set)
 for i, k in re.findall(r'block_key\("[^":]+:([^"]+)"\);\s*let pieza = (\w+)', lib.read_text() if lib.is_file() else ""): hecho[i] |= {"animateTick"} if k.startswith("Ambiente") else CUBRE.get(k, set())
 for i, a in altas.items():
     if "Guarda" in (a.get("piezas") or {}) and (carry/"src/guarda.rs").is_file(): hecho[i] |= CUBRE["Guarda"]
+maq = json.loads((out/"maquinas.json").read_text()) if (out/"maquinas.json").is_file() else []
+for m in maq: hecho[m["bloque"].split(":")[1]] |= {"useWithoutItem", "newBlockEntity", "getAnalogOutputSignal", "tick", "neighborChanged"}   # de maquinas.py
 fuego = carry/"data/neoforge/data_maps/block/flammable.json"   # de materiales.py
 for i, a in altas.items():
     if fuego.is_file() and a.get("arde"): hecho[i] |= {"isFlammable", "getFlammability"}
@@ -86,6 +88,7 @@ if any(o["sonido"] for o in hecho_ya.get("oficios", [])): lineas.append("el soni
 recortados = json.loads((out/"encantamientos.json").read_text()) if (out/"encantamientos.json").is_file() else {}   # de materiales.py
 if recortados: lineas.append(f"el efecto especial de {len(recortados)} encantamientos ({', '.join(sorted(recortados)[:4])})")
 ajenas = json.loads((out/"recetas_fuera.json").read_text()) if (out/"recetas_fuera.json").is_file() else {}   # de materiales.py
+for m in maq: ajenas.pop(m["tipo_receta"], None)
 for k, v in ajenas.items(): lineas.append(f"{len(v)} recetas de su máquina `{k}`")
 objetos = json.loads((out/"objetos.json").read_text()) if (out/"objetos.json").is_file() else {}   # de objetos.py
 if objetos.get("sin"): lineas.append(f"{len(objetos['sin'])} herramientas o armaduras sin sus números ({', '.join(objetos['sin'][:4])}…)")
@@ -104,6 +107,11 @@ ALTA = [x for x in ALTA if not (hecho_ya.get("casas") and "aldeas" in x[1] or he
 for r, que in ALTA:
     q = [n for n, d in datos.items() if re.search((r + r"[;\x00-\x08]").encode() if r[-1] != "b" else r.encode(), d)]
     if "hecha con código" in que: q = [n for n in q if (clases.get(n[:-6].replace("/", "."), ("",))[0] or "").endswith("levelgen.feature.Feature")]
+    if maq and ("menús" in que or "animado" in que):   # lo de las máquinas ya está: quedan las ventanas y los dibujos de lo demás
+        ya = {x for m in maq for x in (m["ventana"]["menu"], m["pintor"])}; resto = [n for n in q if n[:-6] not in ya]
+        hay = re.compile(b"world/inventory/AbstractContainerMenu" if "menús" in que else b"client/renderer/blockentity/BlockEntityRenderer\\b")
+        otras = [n for n in resto if n[:-6] not in ya and hay.search(datos[n]) and re.search("Menu$|Handler$" if "menús" in que else "Renderer$", n[:-6]) and "abstract" not in n.lower()]
+        if not otras and len(resto) < len(q) + ("menús" in que): continue
     if q: lineas.append(f"{que} ({', '.join(sorted({x.rsplit('/', 1)[-1][:-6].split('$')[0] for x in q})[:3])})")
 # Lo que trae para el mundo como archivos sí pasa; se dice para poder probarlo.
 nom = lambda n: n.split("/")

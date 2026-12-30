@@ -65,6 +65,12 @@ def metodo(c, texto):
     return ""
 ENTERO = re.compile(r"\b(?:iconst_(\d)|bipush\s+(\d+)|sipush\s+(\d+))")
 def entero(l): m = ENTERO.search(l); return next(g for g in m.groups() if g) if m else None
+def valor_enum(l, campo):
+    """Cómo se escribe un valor de una lista propia del mod: `NONE("empty")` es `empty`."""
+    k = re.search(r"// Field (\S+)\." + campo + ":", l); m = metodo(k[1], "static {}") if k and k[1] in clases else ""
+    t = re.search(r"// String " + campo + r"\n((?:(?!putstatic).*\n)*).*putstatic\s+#\d+\s+// Field " + campo + ":", m)
+    x = re.search(r"// String ([a-z0-9_]+)$", t[1], re.M) if t else None
+    return x[1] if x else campo.lower()
 info, por_nombre, choque = {}, {}, set()
 nombres = {f.relative_to(ns/"blockstates").with_suffix("").as_posix() for ns in (raiz/"assets").iterdir() for f in (ns/"blockstates").rglob("*.json")}
 for c in clases:
@@ -75,7 +81,7 @@ for c in clases:
     for t in re.finditer(r"getstatic\s+#\d+\s+" + CAMPO + r"\n((?:(?!setValue|getstatic\s+#\d+\s+// Field \S*:L\S*Property;).*\n)+?).*setValue:", m):
         p = propiedad(c, t[1], t[2]); l = t[3]; n = entero(l); e = re.search(r"// Field \S*?\.?([A-Z0-9_]+):", l)
         if "Boolean.valueOf" in l: d[p] = "true" if n == "1" else "false"
-        elif e: d[p] = e[1].lower()
+        elif e: d[p] = valor_enum(l, e[1])
         elif n is not None: d[p] = n
     if ancestro(c) == "LanternBlock": props |= {"hanging", "waterlogged"}; d = {"hanging": "false", "waterlogged": "false"} | d
     info[c] = {"props": props, "defecto": d, "opuesto": "getOpposite" in metodo(c, " getStateForPlacement(")
@@ -320,7 +326,8 @@ for ns in sorted((raiz/"assets").iterdir()):
         elif v.get("axis") == {"x", "y", "z"}: base, tiene = "bone_block", {"axis"}
         else: base, tiene = "stone", set()
         if (base == "oak_fence_gate" and i["opuesto"]) or (base == "white_glazed_terracotta" and not i["opuesto"]):
-            bs = volver(bs); escribir(f, bs)
+            g = giro(alta.get(n, {}).get("clase")) if base != "oak_fence_gate" else None   # la base mira al contrario que quien coloca
+            bs = volver(bs, 2 - g if g else 2); escribir(f, bs); girados += g in (1, 3)
         elif base == "white_glazed_terracotta" and (g := giro(alta.get(n, {}).get("clase"))) in (1, 3):
             bs = volver(bs, 2 - g); escribir(f, bs); girados += 1
         propias = {k: x for k, x in v.items() if k not in tiene}
