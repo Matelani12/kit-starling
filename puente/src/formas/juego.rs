@@ -264,6 +264,12 @@ pub fn contenido(host: &mut dyn ServerHost, s: &Sitio) -> Vec<String> {
     ids.into_iter().collect()
 }
 
+/// Cuántos caben en una casilla. Uno solo: herramientas, cubos y cosas así.
+pub fn monton(host: &dyn ServerHost, objeto: &str) -> i64 {
+    let clave = Identifier::parse(objeto).ok().and_then(|id| host.item_key(&id));
+    clave.and_then(|k| host.max_stack_size(k)).map_or(1, i64::from)
+}
+
 /// Lo que lleva encima, y el líquido de los cubos: sirve de muestra para elegir qué dar.
 pub fn lo_que_lleva(host: &dyn ServerHost, j: PlayerRef) -> Vec<String> {
     let objetos: std::collections::BTreeSet<String> =
