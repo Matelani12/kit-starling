@@ -166,3 +166,7 @@ Hasta tres a la vez funcionó (con nombres y carpetas propios, y vigilando memor
 `cargo sunrise-mod` solo en copias, parar solo sus procesos, commits locales sin push ni nombre de
 modelo, nada del juego en el repo, informe corto. La sesión principal revisa el código, mira las
 capturas y hace el push.
+
+## Cuando salga un Starling o Sunrise con el PR 8317
+- Usar los parches de `parches/sunrise-nuevo/` (Tinkers', Bosque, Thaumcraft) y `herramientas/puente_pc.sh` (Puente). JEI no necesita cambios.
+  Detalles y qué probar: última sección de `ESTADO.md`. Hasta entonces, el usuario sigue con sus versiones de ahora.

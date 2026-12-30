@@ -493,3 +493,10 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - Con JEI (variantes de laboratorio con `serde` derive) arrancan sin fallos, pero sin mods con metales nuevos: no se ha visto si JEI los enseña.
 - Sin probar: teléfono, moldear en el juego (solo en pruebas de unidad), dos ordenadores. No hay armaduras, arcos ni rasgos especiales de esos materiales.
 - Pruebas de Tinkers': `lab/unidad-tc` + `lab/tags.json` + enlace `/home/user/tconstruct`.
+
+## Los demás mods con el Sunrise nuevo (PR 8317, `e53dbdc`; 30-12-2026)
+- Puente 0.17.0 (con `puente_pc.sh`) compila. JEI 26.3.5 compila sin cambios.
+- Tinkers' 1.1.4, Twilight Forest 4.17.2 y Thaumcraft 0.110.2 no compilaban (104, unos 300 y unos 360 errores). Adaptados: `parches/sunrise-nuevo/` (`git apply` sobre el código de esas versiones). Compilan los tres; pruebas Tinkers' 31 y Thaumcraft 194 bien; el Bosque no tiene pruebas.
+- **No aplicarlos al Starling 0.9.3**: con esos cambios ya no compilan ahí. Son para la próxima versión.
+- Ninguno probado en el juego. Al salir la versión, mirar sobre todo: morir y reaparecer (mochila y bloque en brazos de Tinkers', focos y sellos de Thaumcraft, planeador y escudos del Bosque), cambiar de dimensión con criaturas, y romper partes del dragón con armas de Tinkers' (`effects/melee.rs:53`).
+- `herramientas/revisa_nueva.sh PAQUETE`: errores cortos, con las copias en `lab/NV/mod_{tc,tf,th}` ya montadas.

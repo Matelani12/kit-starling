@@ -1,0 +1,2722 @@
+diff --git a/src/blocks/chests.rs b/src/blocks/chests.rs
+index 118636a..d5a54b2 100644
+--- a/src/blocks/chests.rs
++++ b/src/blocks/chests.rs
+@@ -76,9 +76,7 @@ pub fn opened(host: &mut dyn ServerHost, event: &PlayerContainerOpenEvent<'_>) {
+     change(host, level, &all, before, before + 1);
+ }
+ pub fn closed(host: &mut dyn ServerHost, event: &PlayerContainerCloseEvent<'_>) {
+-    if let Some(who) = event.player.entity().uuid(host) {
+-        leave(host, who);
+-    }
++    leave(host, event.player.uuid());
+ }
+ fn leave(host: &mut dyn ServerHost, who: u128) {
+     let old = OPEN.lock().unwrap_or_else(PoisonError::into_inner).as_mut().and_then(|o| o.remove(&who));
+diff --git a/src/blocks/connect.rs b/src/blocks/connect.rs
+index df759da..8ddab16 100644
+--- a/src/blocks/connect.rs
++++ b/src/blocks/connect.rs
+@@ -307,8 +307,8 @@ impl BlockPart for Hedge {
+     }
+     fn on_destroyed_by_player(&self, host: &mut dyn ServerHost, event: &mut OnDestroyedByPlayerEvent<'_>) -> Option<bool> {
+         let player = host.player(event.player)?;
+-        if player.is_creative(host) != Some(true) {
+-            player.entity().hurt(host, "minecraft:cactus", 3.0, None, None);
++        if player.is_creative(host) != Some(true) && let Some(me) = crate::body_of(host, player) {
++            me.hurt(host, "minecraft:cactus", 3.0, None, None);
+         }
+         None
+     }
+diff --git a/src/blocks/decor.rs b/src/blocks/decor.rs
+index 6a3ee6a..9460d78 100644
+--- a/src/blocks/decor.rs
++++ b/src/blocks/decor.rs
+@@ -230,6 +230,9 @@ pub fn register(r: &mut dyn Registrar) {
+                 inputs: slots.clone(),
+                 outputs: slots,
+                 insert_rules: vec![],
++                items_path: vec![],
++                silent_set_item: false,
++                handler_only: false,
+                 menu: Some("minecraft:generic_9x5".into()),
+             },
+         );
+@@ -369,7 +372,7 @@ fn snuff(u: &mut Use<'_>, spots: &[[f64; 3]]) {
+ }
+ /// `isShiftKeyDown` del que hace clic, en los dos lados.
+ fn sneaking(host: &dyn Host, player: u128) -> bool {
+-    host.player(player).and_then(|w| w.entity().is_shift_key_down(host)) == Some(true)
++    host.player(player).and_then(|w| crate::body_of(host, w).and_then(|e| e.is_shift_key_down(host))) == Some(true)
+ }
+ fn may_build(host: &dyn Host, player: u128) -> bool {
+     host.player(player).and_then(|w| w.may_build(host)) != Some(false)
+@@ -466,7 +469,7 @@ pub fn squish(host: &mut dyn ServerHost, level: LevelRef, p: Pos, by: u32) {
+         let _ = level.set_block(host, p, gone, all());
+     }
+     level.play_sound(host, &format!("{SOUND}.bug.squish"), center(p), SoundSource::Blocks, 1.0, 1.0, None);
+-    let loot = level.roll_loot(host, &format!("twilightforest:blocks/{bug}_squish"), center(p), None, None);
++    let loot = level.roll_loot(host, &format!("twilightforest:blocks/{bug}_squish"), center(p), None, None, 0.0);
+     for stack in loot.ok().flatten().unwrap_or_default() {
+         let _ = level.pop_resource(host, p, stack);
+     }
+@@ -542,7 +545,8 @@ impl Jar {
+             _ => return Self::wiggle(u),
+         };
+         let Some(tag) = packed(u.host, &full) else { return Self::wiggle(u) };
+-        let yaw = u.player.entity().rotation(u.host).map_or(0.0, |r| r[0]) + 180.0;
++        let Some(me) = crate::body_of(u.host, u.player) else { return };
++        let yaw = me.rotation(u.host).map_or(0.0, |r| r[0]) + 180.0;
+         let turn = (yaw / 22.5).round() as i32 & 15;
+         Self::wobble(u, true, |c| {
+             c.insert("item".into(), tag);
+@@ -589,11 +593,11 @@ impl ResourceHandler<ItemResource> for JarItems {
+     fn resource(&self, host: &mut dyn ServerHost, _: usize) -> Option<ItemResource> {
+         self.inside(host).map(|i| ItemResource::of(&i))
+     }
+-    fn amount(&self, host: &mut dyn ServerHost, _: usize) -> u32 {
+-        self.inside(host).map_or(0, |i| i.count() as u32)
++    fn amount(&self, host: &mut dyn ServerHost, _: usize) -> i64 {
++        self.inside(host).map_or(0, |i| i64::from(i.count() as u32))
+     }
+-    fn capacity(&self, host: &mut dyn ServerHost, _: usize, of: Option<&ItemResource>) -> u32 {
+-        of.map_or(64, |r| host.max_stack_size(r.item()).unwrap_or(64) as u32)
++    fn capacity(&self, host: &mut dyn ServerHost, _: usize, of: Option<&ItemResource>) -> i64 {
++        of.map_or(64, |r| i64::from(host.max_stack_size(r.item()).unwrap_or(64) as u32))
+     }
+     fn insert_at(
+         &self, host: &mut dyn ServerHost, _: &TransactionContext, _: usize, of: &ItemResource, amount: u32,
+@@ -1422,11 +1426,12 @@ pub fn scoop(host: &mut dyn ServerHost, event: &mut FillBucketEvent<'_>) -> Flow
+     let full = ["water", "lava"].into_iter().find(|n| look.is(s, "multilogged", n));
+     let bucket = full.and_then(|n| ItemStack::new(look.item_key(&Identifier::parse(&format!("minecraft:{n}_bucket")).ok()?)?, 1));
+     let (Some(n), Some(bucket)) = (full, bucket) else { return Flow::Continue };
++    let Some(me) = crate::body_of(host, player) else { return Flow::Cancel };
+     let dry = look.with(s, "multilogged", "air");
+     let _ = level.set_block(host, p, dry, all());
+     let sound = if n == "lava" { "minecraft:item.bucket.fill_lava" } else { "minecraft:item.bucket.fill" };
+     level.play_sound(host, sound, center(p), SoundSource::Blocks, 1.0, 1.0, None);
+-    if let Some(who) = host.living(player.entity()) {
++    if let Some(who) = host.living(me) {
+         let empty = event.stack.item();
+         let held = [Hand::Main, Hand::Off].into_iter().find_map(|h| who.with_hand_item(host, h, |i| (i.item() == empty).then(|| (h, i.count()))).flatten());
+         if let Some((hand, count)) = held.filter(|_| player.has_infinite_materials(host) != Some(true)) {
+@@ -1455,7 +1460,7 @@ impl BlockPart for Heavy {
+         for y in 0..=fast {
+             let p = [event.pos.x, event.pos.y - y, event.pos.z];
+             if level.block_state(host, p).is_some_and(|s| k.critters.contains(&s.block())) {
+-                squish(host, level, p, event.entity.id());
++                squish(host, level, p, event.entity.id().get());
+             }
+         }
+     }
+diff --git a/src/blocks/devices.rs b/src/blocks/devices.rs
+index 4ec4d16..ea2cbb0 100644
+--- a/src/blocks/devices.rs
++++ b/src/blocks/devices.rs
+@@ -162,8 +162,9 @@ impl Gear<'_> {
+         let here = center(self.p);
+         let mut best: Option<(f64, PlayerRef)> = None;
+         let _ = self.level.visit_online_players(self.host, &mut |who| {
+-            if let Some(at) = who.entity().position(self.host)
+-                && who.entity().is_alive(self.host) == Some(true)
++            if let Some(me) = crate::body_of(self.host, who)
++                && let Some(at) = me.position(self.host)
++                && me.is_alive(self.host) == Some(true)
+                 && who.is_spectator(self.host) != Some(true)
+             {
+                 let far: f64 = (0..3).map(|i| (at[i] - here[i]).powi(2)).sum();
+@@ -230,7 +231,7 @@ impl Gear<'_> {
+             return;
+         }
+         let Some(who) = self.nearest(16.0) else { return };
+-        let e = who.entity();
++        let Some(e) = crate::body_of(self.host, who) else { return };
+         let [yaw, pitch] = e.rotation(self.host).unwrap_or([0.0; 2]);
+         let way = match (pitch * 4.0 / 360.0 + 1.5).floor() as i32 & 3 {
+             0 => Direction::Up,
+@@ -410,7 +411,7 @@ impl Gear<'_> {
+             });
+             for (e, boss) in found {
+                 if boss {
+-                    crate::mobs::boss::ghast::caught(e.id());
++                    crate::mobs::boss::ghast::caught(e.id().get());
+                 }
+                 let Some(at) = e.position(self.host) else { continue };
+                 let up = if boss { 2.5 } else { 1.5 };
+diff --git a/src/blocks/logs.rs b/src/blocks/logs.rs
+index e0b90df..e58da79 100644
+--- a/src/blocks/logs.rs
++++ b/src/blocks/logs.rs
+@@ -131,11 +131,15 @@ impl BlockPart for Standing {
+         let hit = event.click.hit.face;
+         if let Asked::Server(mut u) = Asked::item(host, event)? {
+             let touched = SIDES.into_iter().find(|d| d.normal() == hit).filter(|d| !vertical(*d));
+-            let toward = touched.unwrap_or_else(|| {
+-                let yaw = u.player.entity().rotation(u.host).map_or(0.0, |r| r[0]);
+-                [Direction::South, Direction::West, Direction::North, Direction::East][((yaw / 90.0 + 0.5).floor() as i32 & 3) as usize]
+-                    .opposite()
+-            });
++            let toward = match touched {
++                Some(side) => side,
++                None => {
++                    let Some(me) = crate::body_of(u.host, u.player) else { return Some(InteractionResult::Fail) };
++                    let yaw = me.rotation(u.host).map_or(0.0, |r| r[0]);
++                    [Direction::South, Direction::West, Direction::North, Direction::East][((yaw / 90.0 + 0.5).floor() as i32 & 3) as usize]
++                        .opposite()
++                }
++            };
+             let look = &*u.host as &dyn Host;
+             let (variant, sound) = if held == self.things.vine {
+                 ("vine", "minecraft:block.vine.place")
+diff --git a/src/blocks/mod.rs b/src/blocks/mod.rs
+index 24462a7..7d261a3 100644
+--- a/src/blocks/mod.rs
++++ b/src/blocks/mod.rs
+@@ -281,22 +281,22 @@ impl Use<'_> {
+         }
+         let left = self.stack.take().and_then(|s| s.shrink(n));
+         let slot = self.slot();
+-        if let Some(who) = self.host.living(self.player.entity()) {
++        if let Some(who) = crate::body_of(self.host, self.player).and_then(|e| self.host.living(e)) {
+             let _ = who.set_equipment(self.host, slot, left);
+         }
+     }
+     /// `stack.hurtAndBreak(1, player, hand)`.
+     pub fn wear(&mut self) {
+         let slot = self.slot();
+-        if let Some(who) = self.host.living(self.player.entity()) {
++        if let Some(who) = crate::body_of(self.host, self.player).and_then(|e| self.host.living(e)) {
+             who.hurt_and_break(self.host, slot, 1);
+         }
+     }
+     /// Lo que da una tabla de botín de interacción (`dropFromBlockInteractLootTable`).
+     pub fn loot(&mut self, table: &str) -> Vec<ItemStack> {
+         let tool = self.stack.clone();
+-        let who = Some(self.player.entity());
+-        self.level.roll_loot(self.host, table, center(self.pos), tool.as_ref(), who).ok().flatten().unwrap_or_default()
++        let Some(me) = crate::body_of(self.host, self.player) else { return Vec::new() };
++        self.level.roll_loot(self.host, table, center(self.pos), tool.as_ref(), Some(me), 0.0).ok().flatten().unwrap_or_default()
+     }
+     pub fn drop(&mut self, stack: ItemStack, up: f64) {
+         let [x, y, z] = self.pos.map(f64::from);
+diff --git a/src/blocks/plants.rs b/src/blocks/plants.rs
+index 303025b..95468c1 100644
+--- a/src/blocks/plants.rs
++++ b/src/blocks/plants.rs
+@@ -274,7 +274,9 @@ impl BlockPart for Bush {
+             let _ = level.set_block(host, event.pos, s, all());
+         } else {
+             let creative = player.is_creative(host) == Some(true);
+-            let _ = level.destroy_block(host, event.pos, !creative, event.tool, Some(player.entity()), false);
++            if let Some(me) = crate::body_of(host, player) {
++                let _ = level.destroy_block(host, event.pos, !creative, event.tool, Some(me), false);
++            }
+             let snow = host.block_state_id("minecraft:snow")?;
+             let snow = (&*host as &dyn Host).with(snow, "layers", &layers.to_string());
+             let _ = level.set_block(host, event.pos, snow, all());
+@@ -322,12 +324,12 @@ impl BlockPart for Bush {
+ }
+ /// Si el jugador corta con tijeras, los bloques de follaje caen en cinco golpes.
+ pub fn sheared(host: &dyn Host, player: PlayerRef, shears: TagKey<ItemKey>) -> bool {
+-    let who = host.living(player.entity());
++    let who = crate::body_of(host, player).and_then(|e| host.living(e));
+     who.and_then(|w| w.with_hand_item(host, Hand::Main, |s| s.item())).is_some_and(|i| i.is_in_tag(host.tags(), shears) == Some(true))
+ }
+ /// La altura dentro del bloque a la que mira el jugador.
+ fn hit_height(host: &dyn Host, player: PlayerRef, p: Pos) -> Option<f64> {
+-    let e = player.entity();
++    let e = crate::body_of(host, player)?;
+     let (eye, look) = (e.eye_position(host)?, e.view_vector(host)?);
+     let (mut near, mut far) = (0.0_f64, 6.0_f64);
+     for i in 0..3 {
+@@ -415,7 +417,7 @@ impl BlockPart for Soil {
+         if event.random.next_int_bound(5) != 0 {
+             return;
+         }
+-        let Some(who) = host.local_player().and_then(|p| host.living(p.entity())) else { return };
++        let Some(who) = host.local_player().and_then(|p| crate::body_of(host, p)).and_then(|e| host.living(e)) else { return };
+         if ![Hand::Main, Hand::Off].into_iter().any(|h| who.with_hand_item(host, h, |s| s.item() == self.beans) == Some(true)) {
+             return;
+         }
+diff --git a/src/blocks/scene.rs b/src/blocks/scene.rs
+index bdd90ee..61d6e47 100644
+--- a/src/blocks/scene.rs
++++ b/src/blocks/scene.rs
+@@ -278,7 +278,7 @@ impl Scene {
+         let at = |p: Pos| level.block_state(look, p);
+         let has = |s: Option<BlockState>, d: Direction| s.is_some_and(|s| s.block() == me && look.yes(s, name(d)));
+         let (s, p, draw) = (event.state, event.pos, &mut *event.draw);
+-        let held = look.living(who.entity());
++        let held = crate::body_of(look, who).and_then(|e| look.living(e));
+         let glowing = [Hand::Main, Hand::Off]
+             .into_iter()
+             .any(|h| held.and_then(|w| w.with_hand_item(look, h, |i| i.item())).and_then(|i| i.id(look)) == Some("twilightforest:red_thread"));
+@@ -434,7 +434,7 @@ pub fn tentacles(body: &mut mod_api::ModelPart, age: f32) {
+ impl BlockPart for Scene {}
+ #[mod_api::sunrise_part]
+ impl BlockEntityPart for Scene {
+-    fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
++    fn block_entity_update_tag(&self, _: &dyn Host, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
+         matches!(self.kind, Kind::Jar | Kind::Candelabra | Kind::Skull | Kind::Chest | Kind::Rack).then(|| {
+             let mut c = event.entity.nbt().clone();
+             c.remove(&"Items".into());
+@@ -449,7 +449,7 @@ impl BlockEntityPart for Scene {
+         let host = event.subject.host();
+         let on = self.kind == Kind::Skull && (&*host as &dyn Host).yes(s, "powered");
+         let near = self.kind == Kind::Firefly
+-            && host.local_player().and_then(|w| w.entity().position(&*host)).is_some_and(|q| (0..3).map(|i| (q[i] - f64::from(p[i]) - 0.5).powi(2)).sum::<f64>() < 256.0);
++            && host.local_player().and_then(|w| crate::body_of(&*host, w).and_then(|e| e.position(&*host))).is_some_and(|q| (0..3).map(|i| (q[i] - f64::from(p[i]) - 0.5).powi(2)).sum::<f64>() < 256.0);
+         let (mote, song, pitch) = critters::live(p, |b| {
+             b.worn += i32::from(on);
+             let (song, note) = if self.kind == Kind::Cicada { b.sing() } else { (false, near && b.dice().next(20) == 0) };
+diff --git a/src/blocks/slider.rs b/src/blocks/slider.rs
+index 4421729..0df522d 100644
+--- a/src/blocks/slider.rs
++++ b/src/blocks/slider.rs
+@@ -81,7 +81,7 @@ fn felt(host: &dyn Host, level: LevelRef, p: Pos, s: BlockState) -> bool {
+     let by = |p: Pos| {
+         let c = center(p);
+         crate::progress::around(host, level, c, FEELS).into_iter().any(|w| {
+-            let near = w.entity().position(host).is_some_and(|q| (0..3).map(|i| (q[i] - c[i]).powi(2)).sum::<f64>() < FEELS * FEELS);
++            let near = crate::body_of(host, w).and_then(|e| e.position(host)).is_some_and(|q| (0..3).map(|i| (q[i] - c[i]).powi(2)).sum::<f64>() < FEELS * FEELS);
+             near && w.is_spectator(host) != Some(true)
+         })
+     };
+diff --git a/src/blocks/sorting.rs b/src/blocks/sorting.rs
+index 4455d59..567cc89 100644
+--- a/src/blocks/sorting.rs
++++ b/src/blocks/sorting.rs
+@@ -6,7 +6,7 @@ use mod_api::{HostTransaction, ITEMS, ItemResource, ResourceHandler};
+ const RANGE: i32 = 16;
+ 
+ fn contents(host: &mut dyn ServerHost, chest: &dyn ResourceHandler<ItemResource>) -> Vec<(ItemResource, u32)> {
+-    (0..chest.size(host)).filter_map(|i| Some((chest.resource(host, i)?, chest.amount(host, i)))).collect()
++    (0..chest.size(host)).filter_map(|i| Some((chest.resource(host, i)?, chest.amount(host, i).clamp(0, i64::from(u32::MAX)) as u32))).collect()
+ }
+ pub fn run(host: &mut dyn ServerHost, level: LevelRef, p: Pos) {
+     let Some(found) = level.block_entities(host, p.map(|v| v - RANGE), p.map(|v| v + RANGE + 1)) else { return };
+diff --git a/src/blocks/spawner.rs b/src/blocks/spawner.rs
+index d1639eb..b5874ad 100644
+--- a/src/blocks/spawner.rs
++++ b/src/blocks/spawner.rs
+@@ -174,7 +174,7 @@ pub fn spill(host: &mut dyn ServerHost, level: LevelRef, p: Pos) {
+     if loot.is_empty() {
+         return;
+     }
+-    for s in level.roll_loot(host, &loot, center(p), None, None).ok().flatten().unwrap_or_default() {
++    for s in level.roll_loot(host, &loot, center(p), None, None, 0.0).ok().flatten().unwrap_or_default() {
+         let c = center(p);
+         let _ = level.spawn_item(host, c[0], c[1], c[2], s, 10);
+     }
+@@ -228,7 +228,7 @@ pub fn tick(host: &mut dyn ClientHost) {
+         ask.extend(old.into_iter().filter(|(_, v)| v.is_some()).map(|(p, _)| p));
+     }
+     if !ask.is_empty() {
+-        let level = host.local_player().and_then(|p| p.entity().level(host));
++        let level = host.local_player().and_then(|p| crate::body_of(host, p).and_then(|e| e.level(host)));
+         for p in ask {
+             let mine = level.and_then(|l| l.block(host, p)) == Some(k.me);
+             let fumes = mine.then(|| k.fumes.get_existing(&mut *host, Holder::BlockEntity(p), |v| v.cloned()).ok().flatten().unwrap_or_default().motes);
+diff --git a/src/client/boats.rs b/src/client/boats.rs
+index d03e863..d181ac5 100644
+--- a/src/client/boats.rs
++++ b/src/client/boats.rs
+@@ -32,7 +32,7 @@ pub fn forget() {
+ pub fn look(host: &mut dyn ClientHost) {
+     let mut near = Vec::new();
+     if let Some(player) = host.local_player()
+-        && let (Some(level), Some(me)) = (player.level(&*host), player.entity().position(&*host))
++        && let (Some(level), Some(me)) = (player.level(&*host), crate::body_of(&*host, player).and_then(|e| e.position(&*host)))
+     {
+         let _ = level.visit_entities_in(&*host, me.map(|v| v - 96.0), me.map(|v| v + 96.0), &mut |e| {
+             if e.kind(&*host).is_some_and(|k| k.id(&*host).is_some_and(|k| is_boat(k.as_ref()))) {
+diff --git a/src/client/items.rs b/src/client/items.rs
+index 5502e4f..e0ce637 100644
+--- a/src/client/items.rs
++++ b/src/client/items.rs
+@@ -24,12 +24,12 @@ pub fn shielded(id: u32) -> i32 {
+     SHIELDS.lock().unwrap_or_else(PoisonError::into_inner).as_ref().and_then(|m| m.get(&id).copied()).unwrap_or(0)
+ }
+ pub fn tick(host: &mut dyn ClientHost, player: PlayerRef) {
+-    let e = player.entity();
++    let Some(e) = crate::body_of(&*host, player) else { return };
+     let n = items::wands::seen(host, player.uuid());
+-    SHIELDS.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().insert(e.id(), n);
++    SHIELDS.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().insert(e.id().get(), n);
+     let Some(now) = e.eye_position(host) else { return };
+     let mut all = EYES.lock().unwrap_or_else(PoisonError::into_inner);
+-    let v = all.get_or_insert_default().entry(e.id()).or_insert([now; 2]);
++    let v = all.get_or_insert_default().entry(e.id().get()).or_insert([now; 2]);
+     *v = [v[1], now];
+ }
+ /// Lo que va del centro de una bola lanzada a los ojos de su dueño.
+@@ -67,7 +67,7 @@ pub fn ring(draw: &mut dyn BlockEntityDrawContext, sheet: RenderTypeRef, age: f3
+ }
+ /// Tensar un arco acerca la vista.
+ pub fn zoom(host: &dyn ClientHost, event: &mut ComputeFovModifierEvent) {
+-    let Some(who) = host.living(event.player.entity()) else { return };
++    let Some(who) = crate::body_of(host, event.player).and_then(|e| host.living(e)) else { return };
+     let Some(hand) = who.used_item_hand(host) else { return };
+     let bow = who.with_hand_item(host, hand, |s| s.item().id(host).is_some_and(|n| n.starts_with("twilightforest:") && n.ends_with("_bow")));
+     if bow != Some(true) {
+diff --git a/src/client/maps.rs b/src/client/maps.rs
+index f5da38c..2536cd6 100644
+--- a/src/client/maps.rs
++++ b/src/client/maps.rs
+@@ -31,7 +31,8 @@ pub fn draw(host: &dyn ClientHost, event: &mut MapDecorationsEvent<'_>) {
+     }
+     let Some(me) = host.local_player() else { return };
+     let here = me.level(host).and_then(|l| l.dimension().id(host).map(str::to_owned));
+-    let (Some([x, y, z]), Some([yaw, _])) = (me.entity().position(host), me.entity().rotation(host)) else { return };
++    let Some(body) = crate::body_of(host, me) else { return };
++    let (Some([x, y, z]), Some([yaw, _])) = (body.position(host), body.rotation(host)) else { return };
+     if here.as_deref() != Some(&*p.dimension) {
+         return;
+     }
+diff --git a/src/client/mobs.rs b/src/client/mobs.rs
+index 7996c11..9de1f1c 100644
+--- a/src/client/mobs.rs
++++ b/src/client/mobs.rs
+@@ -463,7 +463,7 @@ fn grazing(left: i32, partial: f32, pitch: f32) -> [f32; 2] {
+ struct Skin(Kind);
+ impl EntityRenderer for Skin {
+     fn submit(&self, entity: &EntityRenderState, draw: &mut dyn BlockEntityDrawContext) -> Result<(), String> {
+-        let Some(l) = entity.living else { return Ok(()) };
++        let Some(l) = entity.living() else { return Ok(()) };
+         let s = seen(|s| {
+             let s = s.get_mut(&entity.id)?;
+             s.red |= l.has_red_overlay || l.death_time > 0.0;
+@@ -1534,7 +1534,7 @@ struct Fling(Shot);
+ impl EntityRenderer for Fling {
+     fn submit(&self, entity: &EntityRenderState, draw: &mut dyn BlockEntityDrawContext) -> Result<(), String> {
+         let (Some(t), Some(k)) = (THINGS.get(), mobs::keys()) else { return Ok(()) };
+-        let load = entity.attachments.as_ref().and_then(|a| a.get(&k.shot).ok().flatten().cloned()).unwrap_or_default();
++        let load = entity.attachments().and_then(|a| a.get(&k.shot).ok().flatten().cloned()).unwrap_or_default();
+         if matches!(self.0, Shot::Block | Shot::Ice | Shot::Icicle) {
+             let rest = if self.0 == Shot::Block { "minecraft:stone" } else { "minecraft:packed_ice" };
+             if let Some(b) = t.blocks.get(&load.block).or_else(|| t.blocks.get(rest)) {
+@@ -1717,7 +1717,7 @@ struct Flesh(&'static str);
+ impl EntityRenderer for Flesh {
+     fn submit(&self, entity: &EntityRenderState, draw: &mut dyn BlockEntityDrawContext) -> Result<(), String> {
+         let Some(k) = mobs::keys() else { return Ok(()) };
+-        let limb = entity.attachments.as_ref().and_then(|a| a.get(&k.limb).ok().flatten().copied()).unwrap_or_default();
++        let limb = entity.attachments().and_then(|a| a.get(&k.limb).ok().flatten().copied()).unwrap_or_default();
+         let red = seen(|s| s.get(&(limb.owner as u32)).is_some_and(|s| s.red));
+         let tint = if red { RED } else { WHITE };
+         if self.0.starts_with("hydra") {
+diff --git a/src/client/paintings.rs b/src/client/paintings.rs
+index 0d401fd..317db7c 100644
+--- a/src/client/paintings.rs
++++ b/src/client/paintings.rs
+@@ -97,7 +97,8 @@ fn axes(facing: i32) -> ([f64; 3], [f64; 3]) {
+ pub fn tick(host: &mut dyn ClientHost) {
+     let Some((gold, player)) = GOLD.get().copied().zip(host.local_player()) else { return };
+     let host = &*host;
+-    let (Some(level), Some(me)) = (player.level(host), player.entity().position(host)) else { return };
++    let Some(body) = crate::body_of(host, player) else { return };
++    let (Some(level), Some(me)) = (player.level(host), body.position(host)) else { return };
+     let mut near = Vec::new();
+     let mut flash = false;
+     let _ = level.visit_entities_in(host, me.map(|v| v - 64.0), me.map(|v| v + 64.0), &mut |e| {
+@@ -108,7 +109,7 @@ pub fn tick(host: &mut dyn ClientHost) {
+         }
+         ControlFlow::Continue(())
+     });
+-    let who = host.living(player.entity());
++    let who = host.living(body);
+     let mut harm = false;
+     if let Some(w) = who {
+         let _ = w.visit_effects(host, &mut |e| {
+@@ -120,7 +121,7 @@ pub fn tick(host: &mut dyn ClientHost) {
+         [Hand::Main, Hand::Off].into_iter().any(|h| w.with_hand_item(host, h, |s| s.item().is_in_tag(host.tags(), gold) == Some(true)) == Some(true))
+     });
+     room(|r| {
+-        r.known.retain(|id, _| near.iter().any(|e| e.id() == *id));
++        r.known.retain(|id, _| near.iter().any(|e| e.id().get() == *id));
+         r.hung.clear();
+         (r.gold, r.harm) = (held, harm);
+         // `skyFlashTime`: dos con el rayo, y uno menos por tic.
+@@ -131,7 +132,7 @@ pub fn tick(host: &mut dyn ClientHost) {
+                 let c = e.client_nbt(host)?;
+                 Some((kind(&crate::items::text(&c, "variant")?)?, crate::items::int(&c, "facing")?))
+             };
+-            let Some((kind, facing)) = *r.known.entry(e.id()).or_insert_with(look) else { continue };
++            let Some((kind, facing)) = *r.known.entry(e.id().get()).or_insert_with(look) else { continue };
+             let Some(at) = e.position(host) else { continue };
+             let (n, right) = axes(facing);
+             let [w, h] = KINDS[kind].size;
+diff --git a/src/client/rain.rs b/src/client/rain.rs
+index f86c2da..dd5078a 100644
+--- a/src/client/rain.rs
++++ b/src/client/rain.rs
+@@ -106,7 +106,7 @@ fn blocks(level: LevelRef, look: &dyn Host, p: [i32; 3]) -> bool {
+ }
+ pub fn tick(host: &mut dyn ClientHost) {
+     let Some(k) = KEYS.get() else { return };
+-    let Some((eye, level)) = host.local_player().and_then(|p| Some((p.entity().eye_position(host)?, p.level(host)?))) else { return };
++    let Some((eye, level)) = host.local_player().and_then(|p| Some((crate::body_of(host, p)?.eye_position(host)?, p.level(host)?))) else { return };
+     let [ex, ey, ez] = crate::items::floor(eye);
+     let look: &dyn Host = &*host;
+     let here = level.client_biome(look, [ex, ey, ez]);
+diff --git a/src/client/sky.rs b/src/client/sky.rs
+index 2c2d847..321d96b 100644
+--- a/src/client/sky.rs
++++ b/src/client/sky.rs
+@@ -106,7 +106,7 @@ fn quarts(at: [f64; 3]) -> ([i32; 3], [f64; 3]) {
+ }
+ pub fn tick(host: &dyn ClientHost) {
+     let mut around = AROUND.lock().unwrap_or_else(PoisonError::into_inner);
+-    let here = host.local_player().and_then(|p| Some((p.entity().eye_position(host)?, p.level(host)?)));
++    let here = host.local_player().and_then(|p| Some((crate::body_of(host, p)?.eye_position(host)?, p.level(host)?)));
+     let Some((eye, level)) = here.filter(|(_, l)| l.dimension().id(host) == Some(FOREST) && !host.shader_pack_active()) else {
+         *around = None;
+         return;
+@@ -165,7 +165,7 @@ pub fn load(assets: &dyn RenderAssets) {
+ }
+ pub fn fog(host: &dyn ClientHost, event: &ComputeFogColorEvent<'_>) {
+     let blind = || {
+-        let me = host.local_player().and_then(|p| host.living(p.entity()));
++        let me = host.local_player().and_then(|p| crate::body_of(host, p)).and_then(|e| host.living(e));
+         me.zip(BLIND.get()).is_some_and(|(me, all)| all.iter().any(|e| me.effect(host, *e).is_some()))
+     };
+     let shut = matches!(event.fog_type, FogType::Lava | FogType::PowderSnow) || blind();
+diff --git a/src/client/travel.rs b/src/client/travel.rs
+index 767ca75..8c1b8cc 100644
+--- a/src/client/travel.rs
++++ b/src/client/travel.rs
+@@ -110,7 +110,7 @@ pub fn input(host: &dyn ClientHost, event: &mut MovementInputUpdateEvent<'_>) {
+         FORWARD.store(false, Ordering::Relaxed);
+         return;
+     }
+-    let who = host.local_player().and_then(|p| host.living(p.entity()));
++    let who = host.local_player().and_then(|p| crate::body_of(host, p)).and_then(|e| host.living(e));
+     if kit.has(Perk::Ranger)
+         && let Some(who) = who
+         && let Some(hand) = who.used_item_hand(host)
+@@ -152,13 +152,13 @@ pub fn turn(event: &mut CalculatePlayerTurnEvent) {
+ 
+ pub fn tick(host: &mut dyn ClientHost, player: PlayerRef) -> Option<()> {
+     travel::ground(&*host);
+-    let e = player.entity();
++    let e = crate::body_of(&*host, player)?;
+     let kit = travel::learn(&*host, player)?;
+     flap(&*host, player);
+     if host.local_player() != Some(player) {
+         return None;
+     }
+-    MINE.store(e.id(), Ordering::Relaxed);
++    MINE.store(e.id().get(), Ordering::Relaxed);
+     paint(host);
+     let who = host.living(e)?;
+     let [x, mut y, z] = e.delta_movement(host)?;
+@@ -332,12 +332,12 @@ pub fn seen(id: u32, what: u8) {
+ }
+ /// `determineWingState`
+ fn flap(host: &dyn Host, player: PlayerRef) -> Option<()> {
+-    let e = player.entity();
++    let e = crate::body_of(host, player)?;
+     let at = e.position(host)?;
+     let grounded = e.on_ground(host) == Some(true);
+     let wet = e.is_in_water(host) == Some(true);
+     let mut all = guard(&WINGS);
+-    let w = all.get_or_insert_default().entry(e.id()).or_default();
++    let w = all.get_or_insert_default().entry(e.id().get()).or_default();
+     let flying = player.abilities(host).is_some_and(|a| a.flying);
+     w.top = if grounded || wet || flying { at[1] } else { w.top.max(at[1]) };
+     w.left -= 1;
+@@ -471,10 +471,10 @@ impl EntityRenderLayer for Worn {
+             });
+         }
+         if wings || belt {
+-            let walk = entity.living.as_ref().map_or(0.0, |l| l.walk_animation_speed);
++            let walk = entity.living().map_or(0.0, |l| l.walk_animation_speed);
+             let turn = guard(&WINGS).get_or_insert_default().entry(entity.id).or_default().pose(entity.age, walk).map(|v| v as f32);
+             let far = (entity.distance_to_camera_sq.sqrt() * 0.002) as f32;
+-            let low = entity.living.as_ref().is_some_and(|l| l.pose == Pose::Crouching);
++            let low = entity.living().is_some_and(|l| l.pose == Pose::Crouching);
+             models::with("travellers_armor_leggings", |m| {
+                 only(m, &["body"]);
+                 follow(m, model, "body");
+@@ -696,10 +696,11 @@ fn display(host: &dyn ClientHost, draw: &mut dyn DrawContext) -> Option<()> {
+     }
+     let player = host.local_player()?;
+     let level = player.level(host)?;
+-    let gear = travel::worn(host, host.living(player.entity())?, EquipmentSlot::Head)?;
++    let me = crate::body_of(host, player)?;
++    let gear = travel::worn(host, host.living(me)?, EquipmentSlot::Head)?;
+     let d = travel::Display::read(host, &gear);
+     let font = Identifier::parse("minecraft:default").ok()?;
+-    let at = player.entity().position(host)?;
++    let at = me.position(host)?;
+     // Cada línea: el dibujito que lleva delante y el texto.
+     type Icon = Option<(&'static str, [f32; 2])>;
+     let mut lines: Vec<(Icon, Text)> = Vec::new();
+@@ -764,7 +765,7 @@ fn chart(host: &dyn ClientHost, draw: &mut dyn DrawContext, player: PlayerRef, l
+         return None;
+     }
+     // La flecha: un triángulo que mira a donde mira el jugador.
+-    let yaw = player.entity().rotation(host)?[0].to_radians();
++    let yaw = crate::body_of(host, player)?.rotation(host)?[0].to_radians();
+     let p = place(at[0], at[2]);
+     let (s, c) = yaw.sin_cos();
+     let corner = |dx: f32, dy: f32, r: f32| [x + p[0] + (dx * -c - dy * s) * r, y + p[1] + (dx * -s + dy * c) * r];
+diff --git a/src/client/view.rs b/src/client/view.rs
+index f0b6e47..7654439 100644
+--- a/src/client/view.rs
++++ b/src/client/view.rs
+@@ -54,7 +54,7 @@ pub fn tick(host: &mut dyn ClientHost) {
+         all.retain(|r| r.1 > 0);
+         all.clone()
+     };
+-    let me = host.local_player().and_then(|p| Some((p.entity().position(host)?, p.level(host)?)));
++    let me = host.local_player().and_then(|p| Some((crate::body_of(host, p)?.position(host)?, p.level(host)?)));
+     if let Some((at, level)) = me {
+         for (p, left) in live {
+             let c = crate::blocks::center(p);
+@@ -92,7 +92,7 @@ pub fn outline(host: &dyn ClientHost, event: &BlockHighlightEvent) -> Flow {
+     if event.state.block().id(host).is_some_and(|n| n.starts_with("twilightforest:") && n.ends_with("_miniature_structure")) {
+         return Flow::Cancel;
+     }
+-    let big = host.local_player().and_then(|p| host.living(p.entity())?.with_hand_item(host, Hand::Main, |s| {
++    let big = host.local_player().and_then(|p| host.living(crate::body_of(host, p)?)?.with_hand_item(host, Hand::Main, |s| {
+         s.item().id(host).is_some_and(|n| n == "twilightforest:giant_pickaxe" || n.starts_with("twilightforest:giant_") && !n.ends_with("_sword"))
+     }));
+     if big != Some(true) || host.block_states().is_air(event.state) == Some(true) {
+@@ -129,13 +129,13 @@ fn sign(host: &dyn ClientHost, draw: &mut dyn DrawContext) -> Option<()> {
+     if entity.kind(host)?.id(host)? != "twilightforest:quest_ram" {
+         return None;
+     }
+-    let me = host.living(host.local_player()?.entity())?;
++    let me = host.living(crate::body_of(host, host.local_player()?)?)?;
+     let dye = me.with_hand_item(host, Hand::Main, |s| {
+         let id = s.item().id(host)?.to_string();
+         let color = id.strip_prefix("minecraft:")?.strip_suffix("_wool")?.to_owned();
+         mobs::nature::DYES.iter().position(|d| *d == color)
+     })??;
+-    let has = super::mobs::wool(entity.id()) & 1 << dye != 0;
++    let has = super::mobs::wool(entity.id().get()) & 1 << dye != 0;
+     let [w, h] = draw.size();
+     let name = if has { "twilightforest:questing_ram_check" } else { "twilightforest:questing_ram_x" };
+     draw.sprite_whole(name, [((w - 1.0) / 2.0).floor() - 3.0, ((h - 1.0) / 2.0).floor() - 11.0, 7.0, 7.0], None);
+diff --git a/src/client/weather.rs b/src/client/weather.rs
+index 87dbf6c..a94657b 100644
+--- a/src/client/weather.rs
++++ b/src/client/weather.rs
+@@ -79,7 +79,7 @@ fn boxed(b: &[i32], grow: i32) -> Box6 {
+ 
+ pub fn tick(host: &mut dyn ClientHost) {
+     let Some((k, who)) = keys().zip(host.local_player()) else { return };
+-    let e = who.entity();
++    let Some(e) = crate::body_of(&*host, who) else { return };
+     let Some((level, at)) = e.level(host).zip(e.position(host)) else { return };
+     let (holder, [x, y, z]) = (Holder::Player(who.uuid()), at.map(|c| c.floor() as i32));
+     let locks = k.locks.get_existing(&mut *host, holder, |v| v.cloned()).ok().flatten().unwrap_or_default();
+diff --git a/src/commands.rs b/src/commands.rs
+index fc19ff0..1024d56 100644
+--- a/src/commands.rs
++++ b/src/commands.rs
+@@ -109,15 +109,15 @@ fn has(b: [i32; 6], p: Pos) -> bool {
+ }
+ 
+ fn travel_there(host: &mut dyn ServerHost, c: &CommandInvocation) -> Done {
+-    let Some(who) = c.player() else { return fail("teleport.player_only") };
++    let Some(me) = c.player_body().map(PlayerBodyRef::entity) else { return fail("teleport.player_only") };
+     let Some(there) = host.level(FOREST) else { return fail("teleport.dimension_missing") };
+-    let heights = who.entity().level(host).and_then(|l| l.height(host)).zip(there.height(host));
++    let heights = me.level(host).and_then(|l| l.height(host)).zip(there.height(host));
+     let Some(((y0, h0), (y1, h1))) = heights else { return fail("teleport.dimension_missing") };
+     let [x, y, z] = c.position;
+     let y = (y - f64::from(y0)) / f64::from(h0 - 1) * f64::from(h1 - 1) + f64::from(y1);
+     let fits = y.floor() as i32 >= y1 && (y.floor() as i32) < y1 + h1 && x.abs() < 3e7 && z.abs() < 3e7;
+-    let turn = who.entity().rotation(host);
+-    if !fits || !who.entity().teleport_to_level(host, FOREST, [x, y, z], turn) {
++    let turn = me.rotation(host);
++    if !fits || !me.teleport_to_level(host, FOREST, [x, y, z], turn) {
+         return Err(Text::translate("commands.teleport.invalidPosition", vec![]).into());
+     }
+     tell(host, say("teleport.success", [x, y, z].map(|v| word(format!("{v:.1}"))).to_vec()));
+@@ -182,9 +182,10 @@ fn locate(host: &mut dyn ServerHost, c: &CommandInvocation) -> Done {
+     );
+     let [x, y, z] = p;
+     for who in players {
++        let Some(me) = crate::body_of(host, who) else { continue };
+         let Some(name) = who.name(host).map(str::to_owned) else { continue };
+         let line = format!("execute in {id} positioned {x} {y} {z} run loot give {name} loot {table}");
+-        let out = who.entity().run_command_with_output(host, &line, PermissionLevel::Gamemasters, true);
++        let out = me.run_command_with_output(host, &line, PermissionLevel::Gamemasters, true);
+         if !out.success {
+             eprintln!("twilightforest: el mapa a {what} no salió: {:?}", out.feedback);
+         }
+@@ -207,7 +208,8 @@ fn book(host: &mut dyn ServerHost, c: &CommandInvocation) -> Done {
+     };
+     for b in books.into_iter().flatten() {
+         if let Ok(Some(rest)) = who.give_stack(host, b)
+-            && let Some((level, p)) = who.entity().level(host).zip(who.entity().position(host))
++            && let Some(me) = crate::body_of(host, who)
++            && let Some((level, p)) = me.level(host).zip(me.position(host))
+         {
+             let _ = level.spawn_item(host, p[0], p[1], p[2], rest, 10);
+         }
+@@ -249,7 +251,7 @@ fn gear(host: &mut dyn ServerHost, c: &CommandInvocation, add: bool) -> Done {
+     let id = named(c, "modifier").unwrap_or_default();
+     let known = id.strip_prefix("twilightforest:").or_else(|| id.strip_prefix("minecraft:")).and_then(travel::named);
+     let Some(p) = known else { return Err(say("invalid_modifier", vec![word(id)]).into()) };
+-    let hand = host.living(who.entity());
++    let hand = crate::body_of(host, who).and_then(|e| host.living(e));
+     let held = hand.and_then(|w| w.with_equipment(host, EquipmentSlot::MainHand, |i| i.project()).flatten());
+     let Some((hand, (mut s, piece))) = hand.zip(held.and_then(|s| travel::piece(&s).map(|p| (s, p)))) else { return fail("not_travellers_gear") };
+     if !travel::insertable(p) {
+diff --git a/src/dust.rs b/src/dust.rs
+index cabca90..7a58c4d 100644
+--- a/src/dust.rs
++++ b/src/dust.rs
+@@ -127,7 +127,7 @@ static LEAF: AtomicU32 = AtomicU32::new(0x0048_B518);
+ 
+ pub fn tick(host: &mut dyn ClientHost) {
+     if let Some(me) = host.local_player()
+-        && let Some(at) = me.entity().position(host)
++        && let Some(at) = crate::body_of(host, me).and_then(|e| e.position(host))
+         && let Some(leaves) = host.block_state_id("twilightforest:fallen_leaves")
+         && let Some(c) = host.block_tint_color(leaves, 0, crate::items::floor(at))
+     {
+@@ -187,7 +187,8 @@ fn hop(host: &mut dyn ClientHost) {
+ fn tread(host: &mut dyn ClientHost) {
+     static LAST: Mutex<Option<[f64; 3]>> = Mutex::new(None);
+     let Some((me, level)) = host.local_player().and_then(|p| Some((p, p.level(host)?))) else { return };
+-    let Some(at) = me.entity().position(host) else { return };
++    let Some(body) = crate::body_of(host, me) else { return };
++    let Some(at) = body.position(host) else { return };
+     let last = LAST.lock().unwrap_or_else(PoisonError::into_inner).replace(at).unwrap_or(at);
+     let v = [0, 1, 2].map(|i| at[i] - last[i]);
+     let pace = v[0].hypot(v[2]);
+@@ -205,7 +206,7 @@ fn tread(host: &mut dyn ClientHost) {
+     }
+     // Corriendo se suman las del andar y las de la carrera.
+     let odds = if pace < 1e-3 { 0.0125 } else if pace > 0.24 { 0.6 } else { 0.25 };
+-    if pace > 2.0 || me.entity().on_ground(host) != Some(true) || dice() > odds {
++    if pace > 2.0 || body.on_ground(host) != Some(true) || dice() > odds {
+         return;
+     }
+     let below = crate::items::floor([at[0], at[1] - 0.2, at[2]]);
+@@ -219,7 +220,7 @@ fn tread(host: &mut dyn ClientHost) {
+ /// partículas de un mod. Mismas cuentas: 667 sitios a 16 bloques y 667 a 32 por tic.
+ fn wander(host: &mut dyn ClientHost) {
+     let dice = || f64::from(crate::client::view::dice());
+-    let Some((eye, level)) = host.local_player().and_then(|p| Some((p.entity().position(host)?, p.level(host)?))) else { return };
++    let Some((eye, level)) = host.local_player().and_then(|p| Some((crate::body_of(host, p)?.position(host)?, p.level(host)?))) else { return };
+     if level.dimension().id(host) != Some("twilightforest:twilight_forest") {
+         return;
+     }
+diff --git a/src/items/boats.rs b/src/items/boats.rs
+index f7a32dc..4d0b4fd 100644
+--- a/src/items/boats.rs
++++ b/src/items/boats.rs
+@@ -33,7 +33,7 @@ static ITEMS: OnceLock<Vec<ItemKey>> = OnceLock::new();
+ static HIT: Mutex<Option<(u32, bool)>> = Mutex::new(None);
+ 
+ pub fn hull(host: &mut dyn Host, e: EntityRef) -> Option<usize> {
+-    HULL.get()?.get_existing(host, Holder::Entity(e.id()), |h| h.copied()).ok()??.index()
++    HULL.get()?.get_existing(host, Holder::Entity(e.id().get()), |h| h.copied()).ok()??.index()
+ }
+ /// Qué se coge al elegirla con el botón central.
+ pub fn gives(host: &mut dyn Host, e: EntityRef) -> Option<ItemKey> {
+@@ -96,7 +96,7 @@ impl ItemPart for Boat {
+ fn spot(host: &dyn Host, player: PlayerRef, level: LevelRef) -> Result<[f64; 3], InteractionResult> {
+     let hit = aim(host, player, ClipFluid::Any).ok_or(InteractionResult::Pass)?;
+     let at = hit.location;
+-    let me = player.entity();
++    let me = crate::body_of(host, player).ok_or(InteractionResult::Pass)?;
+     let (Some(eye), Some(view)) = (me.eye_position(host), me.view_vector(host)) else { return Err(InteractionResult::Pass) };
+     let far = along(eye, view, 5.0);
+     let (lo, hi) = ([0, 1, 2].map(|i| eye[i].min(far[i]) - 1.0), [0, 1, 2].map(|i| eye[i].max(far[i]) + 1.0));
+@@ -119,7 +119,7 @@ pub fn launch(host: &mut dyn ServerHost, level: LevelRef, i: usize, at: [f64; 3]
+     let kind = format!("minecraft:{}_{}", WOODS[i / 2].1, Hull::name(i).1);
+     let turn = Tag::List(vec![Tag::Float(yaw.to_bits()), Tag::Float(0)].into());
+     let e = level.summon(host, &kind, at, Compound::from_iter([("Rotation".into(), turn)])).ok()??;
+-    let _ = HULL.get()?.set(host, Holder::Entity(e.id()), Hull(i as u8 + 1));
++    let _ = HULL.get()?.set(host, Holder::Entity(e.id().get()), Hull(i as u8 + 1));
+     Some(e)
+ }
+ 
+@@ -150,7 +150,7 @@ pub fn wrecked(host: &mut dyn ServerHost, kind: &str, pos: [f64; 3]) {
+     }
+     let Some((level, e, i)) = near.into_iter().find_map(|(l, e)| Some((l, e, hull(host, e)?))) else { return };
+     let hit = HIT.lock().unwrap_or_else(PoisonError::into_inner).take();
+-    let creative = hit.is_some_and(|(id, c)| id == e.id() && c);
++    let creative = hit.is_some_and(|(id, c)| id == e.id().get() && c);
+     let drops = !matches!(level.game_rule(&*host, "minecraft:entity_drops"), Ok(Some(GameRuleValue::Bool(false))));
+     if e.discard(host)
+         && !creative
+diff --git a/src/items/bows.rs b/src/items/bows.rs
+index 4b45020..12e29f3 100644
+--- a/src/items/bows.rs
++++ b/src/items/bows.rs
+@@ -178,7 +178,7 @@ impl Bow {
+                 nbt.insert("Fire".into(), Tag::Short(2000));
+             }
+             if let Ok(Some(e)) = by.level.summon(by.host, kind, at, nbt) {
+-                arrows(|m| m.insert(e.id(), Arrow { bow: self, target: None, level: by.level }));
++                arrows(|m| m.insert(e.id().get(), Arrow { bow: self, target: None, level: by.level }));
+             }
+         }
+         by.wear(1);
+@@ -195,7 +195,7 @@ pub fn joined(host: &dyn Host, event: &EntityJoinLevelEvent<'_>) {
+         && let Some(bow) = event.subject.tags(host).and_then(|t| Bow::ALL.into_iter().find(|b| t.contains(b.tag())))
+         && let Some(level) = event.subject.level(host)
+     {
+-        arrows(|m| m.insert(event.subject.id(), Arrow { bow, target: None, level }));
++        arrows(|m| m.insert(event.subject.id().get(), Arrow { bow, target: None, level }));
+     }
+ }
+ 
+@@ -245,7 +245,7 @@ pub fn fly(host: &mut dyn ServerHost, level: LevelRef) {
+                 }
+                 let now = now.filter(|_| aim.is_some()).map(EntityRef::id);
+                 arrows(|m| {
+-                    m.entry(id).and_modify(|a| a.target = now);
++                    m.entry(id).and_modify(|a| a.target = now.map(EntityId::get));
+                 });
+             }
+             Bow::Ender | Bow::Triple => {}
+@@ -332,7 +332,7 @@ pub fn impact(host: &mut dyn ServerHost, event: &mut ProjectileImpactEvent<'_>)
+             }
+             host.living(me)?.player(host)?;
+             // Mover a nadie aquí anularía el flechazo: el cambio espera a que acabe el tic.
+-            SWAPS.push((me.id(), hit.id()));
++            SWAPS.push((me.id().get(), hit.id().get()));
+         }
+         Bow::Seeker | Bow::Triple => {}
+     }
+diff --git a/src/items/charms.rs b/src/items/charms.rs
+index 0f92ee4..3b728f8 100644
+--- a/src/items/charms.rs
++++ b/src/items/charms.rs
+@@ -85,7 +85,7 @@ fn mortal(host: &dyn Host, entity: u32) -> Option<PlayerRef> {
+ /// Antes de morir. `true` si un amuleto lo evita.
+ pub fn dying(host: &mut dyn ServerHost, entity: u32) -> bool {
+     let (Some(k), Some(who)) = (KEYS.get(), mortal(host, entity)) else { return false };
+-    let Some(me) = host.living(who.entity()) else { return false };
++    let Some(me) = crate::body_of(host, who).and_then(|e| host.living(e)) else { return false };
+     let best = spend(host, who, k.life[1]).is_some();
+     if best || spend(host, who, k.life[0]).is_some() {
+         let max = me.max_health(host).unwrap_or(20.0);
+@@ -165,7 +165,7 @@ fn keep(host: &mut dyn ServerHost, who: PlayerRef, k: &Keys) {
+ }
+ /// Vacía los bolsillos en un cofre que se pondrá en un momento.
+ fn stock(host: &mut dyn ServerHost, who: PlayerRef, worn: i32) {
+-    let (Some(level), Some(at)) = (who.level(host), who.entity().position(host)) else { return };
++    let (Some(level), Some(at)) = (who.level(host), crate::body_of(host, who).and_then(|e| e.position(host))) else { return };
+     let mut items = Vec::new();
+     for (i, s) in pack(host, who) {
+         let _ = who.set_inventory_slot(host, i, None);
+@@ -268,15 +268,16 @@ pub fn back(host: &mut dyn ServerHost, player: u128) {
+ }
+ /// El amuleto gastado da vueltas un rato alrededor de quien lo llevaba.
+ fn glow(host: &mut dyn ServerHost, who: PlayerRef, charm: &str, sound: &str) {
+-    let (Some(level), Some(eye)) = (who.level(host), who.entity().eye_position(host)) else { return };
++    let Some(me) = crate::body_of(host, who) else { return };
++    let (Some(level), Some(eye)) = (who.level(host), me.eye_position(host)) else { return };
+     level.play_sound(host, &format!("twilightforest:item.twilightforest.charm.{sound}"), eye, SoundSource::Players, 1.5, 1.0, None);
+     let mut spawn = EntitySpawn::new(SpawnBody::General);
+-    spawn.owner = Some(who.entity());
++    spawn.owner = Some(me);
+     if let Some(e) = level.spawn_entity(host, Shot::Charm.id(), eye, &spawn)
+         && let Some(k) = crate::mobs::keys()
+     {
+-        let load = shots::Load { owner: who.entity().id() as i32, block: format!("twilightforest:{charm}"), n: 0 };
+-        let _ = k.shot.set(&mut *host, Holder::Entity(e.id()), load);
++        let load = shots::Load { owner: me.wire_id(), block: format!("twilightforest:{charm}"), n: 0 };
++        let _ = k.shot.set(&mut *host, Holder::Entity(e.id().get()), load);
+     }
+ }
+ /// `CharmEffect.tick`
+diff --git a/src/items/dials.rs b/src/items/dials.rs
+index 518aae8..d142a37 100644
+--- a/src/items/dials.rs
++++ b/src/items/dials.rs
+@@ -101,7 +101,7 @@ impl ItemPart for Dial {
+         Some(InteractionResult::Success)
+     }
+     fn should_cause_reequip_animation(&self, _: &dyn ClientHost, event: &mut ShouldCauseReequipAnimationEvent<'_>) {
+-        event.reequip &= event.slot_changed || event.old.is_none_or(|o| o.item() != event.stack.item());
++        event.reequip &= event.slot_changed || event.old.item() != event.stack.item();
+     }
+     fn tooltip(&self, _: &dyn ClientHost, event: &mut TooltipEvent<'_, '_>) {
+         let (dimension, phase) = tuned(event.stack);
+@@ -265,7 +265,7 @@ impl ItemPart for Meter {
+         Some(InteractionResult::Success)
+     }
+     fn should_cause_reequip_animation(&self, _: &dyn ClientHost, event: &mut ShouldCauseReequipAnimationEvent<'_>) {
+-        event.reequip &= event.slot_changed || event.old.is_none_or(|o| o.item() != event.stack.item());
++        event.reequip &= event.slot_changed || event.old.item() != event.stack.item();
+     }
+     fn tooltip(&self, _: &dyn ClientHost, event: &mut TooltipEvent<'_, '_>) {
+         if let Some(id) = text(&data(event.stack), "filter") {
+@@ -321,7 +321,7 @@ impl Scan {
+ /// Un golpe al aire borra lo medido.
+ pub fn swing(host: &mut dyn ClientHost) {
+     let Some(k) = KEYS.get() else { return };
+-    let Some(me) = host.local_player().and_then(|p| host.living(p.entity())) else { return };
++    let Some(me) = host.local_player().and_then(|p| crate::body_of(host, p)).and_then(|e| host.living(e)) else { return };
+     let full = |s: ItemStackView<'_>| s.item() == k.meter && s.project().is_some_and(|s| wipeable(&data(&s)));
+     if me.with_hand_item(host, Hand::Main, full) == Some(true) {
+         let _ = k.wipe.send(host, &true);
+@@ -358,7 +358,7 @@ pub fn flashes(s: &ItemStack) -> bool {
+ /// Lo que se lee arriba a la izquierda con el medidor en la mano.
+ pub fn hud(event: &mut RegisterGuiLayersEvent<'_>) {
+     let paint = |host: &dyn ClientHost, draw: &mut dyn DrawContext| {
+-        let (Some(k), Some(me)) = (KEYS.get(), host.local_player().and_then(|p| host.living(p.entity()))) else { return };
++        let (Some(k), Some(me)) = (KEYS.get(), host.local_player().and_then(|p| crate::body_of(host, p)).and_then(|e| host.living(e))) else { return };
+         if host.hud_mode() != HudMode::AllVisible {
+             return;
+         }
+diff --git a/src/items/fight.rs b/src/items/fight.rs
+index 798ea2a..5390cc8 100644
+--- a/src/items/fight.rs
++++ b/src/items/fight.rs
+@@ -65,18 +65,17 @@ impl MobEffectPart for Frosted {
+     fn should_apply_effect_tick_this_tick(&self, _: &dyn Host, event: &mut ShouldApplyEffectTickThisTickEvent) {
+         event.apply = true;
+     }
+-    fn apply_effect_tick(&self, _: &dyn Host, event: &mut ApplyEffectTickEvent<'_>) {
++    fn apply_effect_tick(&self, _: &mut dyn ServerHost, event: &mut ApplyEffectTickEvent<'_>) {
+         COLD.push((event.holder, event.amplifier));
+     }
+ }
+ /// Los helados de cada dimensión, con cuánta fuerza y si lo siguen estando: a los demás clientes no les llegan los
+ /// efectos de nadie, y se les cuenta aparte para que vean el hielo.
+-static CHILLED: Mutex<Vec<(LevelRef, u32, i32, bool)>> = Mutex::new(Vec::new());
++static CHILLED: Mutex<Vec<(LevelRef, u32, i32, bool, Holder)>> = Mutex::new(Vec::new());
+ pub fn chilled(host: &mut dyn ClientHost, holder: Holder) -> i32 {
+     KEYS.get().and_then(|k| k.chill.as_ref()).and_then(|k| k.get_existing(host, holder, |v| v.copied()).ok().flatten()).unwrap_or(0)
+ }
+-fn tell(host: &mut dyn ServerHost, id: u32, n: i32) {
+-    let holder = host.players().server_players().into_iter().find(|p| p.entity().id() == id).map_or(Holder::Entity(id), |p| Holder::Player(p.uuid()));
++fn tell(host: &mut dyn ServerHost, holder: Holder, n: i32) {
+     if let Some(k) = KEYS.get().and_then(|k| k.chill.as_ref()) {
+         let _ = k.set(host, holder, n);
+     }
+@@ -87,30 +86,32 @@ fn notice(host: &mut dyn ServerHost, level: LevelRef, now: &[(LivingRef, i32)])
+         let mut all = CHILLED.lock().unwrap_or_else(PoisonError::into_inner);
+         all.iter_mut().filter(|c| c.0 == level).for_each(|c| c.3 = false);
+         for (who, more) in now {
+-            let (id, n) = (who.entity().id(), more + 1);
++            let (id, n) = (who.entity().id().get(), more + 1);
++            // Se apunta ahora, con el cuerpo presente: un jugador muerto ya no lo tiene al deshelarse.
++            let holder = who.player(host).map_or(Holder::Entity(id), |p| Holder::Player(p.uuid()));
+             match all.iter_mut().find(|c| c.0 == level && c.1 == id) {
+                 Some(c) => {
+                     if c.2 != n {
+-                        news.push((id, n));
++                        news.push((holder, n));
+                     }
+-                    (c.2, c.3) = (n, true);
++                    (c.2, c.3, c.4) = (n, true, holder);
+                 }
+                 None => {
+-                    all.push((level, id, n, true));
+-                    news.push((id, n));
++                    all.push((level, id, n, true, holder));
++                    news.push((holder, n));
+                 }
+             }
+         }
+         all.retain(|c| {
+             let gone = c.0 == level && !c.3;
+             if gone {
+-                news.push((c.1, 0));
++                news.push((c.4, 0));
+             }
+             !gone
+         });
+     }
+-    for (id, n) in news {
+-        tell(host, id, n);
++    for (holder, n) in news {
++        tell(host, holder, n);
+     }
+ }
+ pub fn freeze(host: &mut dyn ServerHost, level: LevelRef) {
+@@ -287,7 +288,7 @@ fn after(entity: i32, what: After) {
+ }
+ pub fn charging(host: &dyn Host, who: LivingRef) {
+     let Some(k) = KEYS.get() else { return };
+-    let id = who.id() as i32;
++    let id = who.wire_id();
+     let runs = who.entity().is_sprinting(host) == Some(true) && who.with_hand_item(host, Hand::Main, |s| k.axes.contains(&s.item())) == Some(true);
+     if let Ok(mut all) = CHARGING.lock()
+         && all.contains(&id) != runs
+diff --git a/src/items/maps.rs b/src/items/maps.rs
+index 09c27cb..cd52e33 100644
+--- a/src/items/maps.rs
++++ b/src/items/maps.rs
+@@ -335,7 +335,7 @@ fn deliver(host: &mut dyn ServerHost, who: PlayerRef, id: i32) {
+ }
+ /// Quien lleva un mapa a la vista lo va dibujando.
+ pub fn carry(host: &mut dyn ServerHost, who: PlayerRef, id: i32) {
+-    let me = who.entity();
++    let Some(me) = crate::body_of(host, who) else { return };
+     let (Some(k), Some(level), Some(at)) = (KEYS.get(), who.level(host), me.position(host)) else { return };
+     let step = me.tick_count(host).unwrap_or(0);
+     let here = level.dimension().id(host).map(str::to_owned);
+@@ -424,12 +424,12 @@ impl ItemPart for Filled {
+         if event.selected || slot == 40 {
+             carry(host, who, id);
+         }
+-        if who.entity().tick_count(host).unwrap_or(0) % 5 == 0 {
++        if crate::body_of(host, who).is_some_and(|e| e.tick_count(host).unwrap_or(0) % 5 == 0) {
+             deliver(host, who, id);
+         }
+     }
+     fn should_cause_reequip_animation(&self, _: &dyn ClientHost, event: &mut ShouldCauseReequipAnimationEvent<'_>) {
+-        event.reequip &= event.slot_changed || event.old.is_none_or(|o| number(o) != number(event.stack));
++        event.reequip &= event.slot_changed || number(event.old) != number(event.stack);
+     }
+     fn tooltip(&self, host: &dyn ClientHost, event: &mut TooltipEvent<'_, '_>) {
+         let Some(id) = number(event.stack) else { return };
+diff --git a/src/items/mod.rs b/src/items/mod.rs
+index 95217c0..84618b1 100644
+--- a/src/items/mod.rs
++++ b/src/items/mod.rs
+@@ -154,21 +154,30 @@ pub struct By<'a> {
+     pub level: LevelRef,
+     pub player: PlayerRef,
+     pub hand: Hand,
++    /// El cuerpo de ahora; `By` no dura más que el gancho.
++    body: EntityRef,
+ }
+ impl<'a> By<'a> {
+     pub fn new(host: &'a mut dyn ServerHost, player: u128, hand: Hand) -> Option<Self> {
+         let player = host.player(player)?;
+-        Some(Self { level: player.level(host)?, player, hand, host })
++        let body = crate::body_of(host, player)?;
++        Some(Self { level: player.level(host)?, player, hand, host, body })
++    }
++    /// Para quien ya se tiene al jugador y su nivel.
++    pub fn of(host: &'a mut dyn ServerHost, level: LevelRef, player: PlayerRef, hand: Hand) -> Option<Self> {
++        let body = crate::body_of(host, player)?;
++        Some(Self { level, player, hand, host, body })
+     }
+     /// Quien suelta o sigue usando un objeto: solo vale para jugadores.
+     pub fn using(host: &'a mut dyn ServerHost, entity: Option<i32>) -> Option<Self> {
+         let who = host.living(host.entity(u32::try_from(entity?).ok()?)?)?;
+         let hand = who.used_item_hand(host).unwrap_or(Hand::Main);
+         let player = who.player(host)?;
+-        Some(Self { level: player.level(host)?, player, hand, host })
++        let body = crate::body_of(host, player)?;
++        Some(Self { level: player.level(host)?, player, hand, host, body })
+     }
+     pub fn entity(&self) -> EntityRef {
+-        self.player.entity()
++        self.body
+     }
+     pub fn living(&self) -> Option<LivingRef> {
+         self.host.living(self.entity())
+diff --git a/src/items/place.rs b/src/items/place.rs
+index b8285dd..c0ebad7 100644
+--- a/src/items/place.rs
++++ b/src/items/place.rs
+@@ -120,7 +120,7 @@ impl LilyPad {
+ }
+ /// Lo que mira el jugador, con su alcance.
+ pub fn aim(host: &dyn Host, player: PlayerRef, fluid: ClipFluid) -> Option<ClipHit> {
+-    let e = player.entity();
++    let e = crate::body_of(host, player)?;
+     let from = e.eye_position(host)?;
+     let reach = host.living(e).and_then(|l| l.attribute_value(host, "minecraft:block_interaction_range")).unwrap_or(4.5);
+     let far = along(from, e.view_vector(host)?, reach);
+diff --git a/src/items/thrown.rs b/src/items/thrown.rs
+index 0a4e787..dd4e4e3 100644
+--- a/src/items/thrown.rs
++++ b/src/items/thrown.rs
+@@ -101,10 +101,11 @@ impl ItemPart for Hurled {
+         if on(&OUT, |m| m.get(&key).copied()).is_some_and(|e| by.host.entity(e).is_some()) {
+             return Some(InteractionResult::Fail);
+         }
+-        let e = shots::fling(by.host, by.level, by.player.entity(), self.0, 1.5, 0.0)?;
++        let me = by.entity();
++        let e = shots::fling(by.host, by.level, me, self.0, 1.5, 0.0)?;
+         let v = e.delta_movement(by.host).unwrap_or_default();
+-        on(&TRIPS, |m| m.insert(e.id(), Trip { v, ..Trip::default() }));
+-        on(&OUT, |m| m.insert(key, e.id()));
++        on(&TRIPS, |m| m.insert(e.id().get(), Trip { v, ..Trip::default() }));
++        on(&OUT, |m| m.insert(key, e.id().get()));
+         if self.0 == Shot::Ball {
+             let pitch = 1.0 / (by.random() * 0.4 + 1.2);
+             by.sound("twilightforest:item.twilightforest.block_and_chain.fire", 0.5, pitch);
+@@ -126,8 +127,8 @@ impl ItemPart for Hurled {
+     }
+ }
+ fn home(shot: Shot, host: &mut dyn ServerHost, e: EntityRef, owner: Option<EntityRef>) {
+-    on(&TRIPS, |m| m.remove(&e.id()));
+-    on(&OUT, |m| m.retain(|_, v| *v != e.id()));
++    on(&TRIPS, |m| m.remove(&e.id().get()));
++    on(&OUT, |m| m.retain(|_, v| *v != e.id().get()));
+     if let Some(w) = owner.and_then(|o| host.living(o))
+         && let Some(hand) = w.used_item_hand(host)
+         && w.with_hand_item(host, hand, |s| s.item().id(host).is_some_and(|n| n.ends_with(if shot == Shot::Ball { ":block_and_chain" } else { ":cube_of_annihilation" }))) == Some(true)
+@@ -148,7 +149,7 @@ fn unit(a: [f64; 3]) -> [f64; 3] {
+ }
+ pub fn fly(shot: Shot, host: &mut dyn ServerHost, level: LevelRef, e: EntityRef, [at, v]: [[f64; 3]; 2], owner: Option<EntityRef>) {
+     let Some(me) = owner.filter(|o| o.is_alive(host) == Some(true) && o.level(host) == Some(level)) else { return home(shot, host, e, owner) };
+-    let Some(trip) = on(&TRIPS, |m| m.get(&e.id()).copied()) else { return home(shot, host, e, owner) };
++    let Some(trip) = on(&TRIPS, |m| m.get(&e.id().get()).copied()) else { return home(shot, host, e, owner) };
+     let (Some(k), Some(eye), Some(feet)) = (KEYS.get(), me.eye_position(host), me.position(host)) else { return };
+     let ball = shot == Shot::Ball;
+     let mut trip = trip;
+@@ -160,7 +161,7 @@ pub fn fly(shot: Shot, host: &mut dyn ServerHost, level: LevelRef, e: EntityRef,
+         _ => None,
+     };
+     let end = wall.as_ref().map_or(next, |h| h.location);
+-    let limbs = crate::mobs::boss::parts::near(host, level, at.map(|c| c - 4.0), at.map(|c| c + 4.0), me.id() as i32);
++    let limbs = crate::mobs::boss::parts::near(host, level, at.map(|c| c - 4.0), at.map(|c| c + 4.0), me.wire_id());
+     let mount = me.vehicle(host);
+     let struck = {
+         let host = &*host;
+@@ -275,7 +276,7 @@ pub fn fly(shot: Shot, host: &mut dyn ServerHost, level: LevelRef, e: EntityRef,
+     };
+     let (yaw, pitch) = (turned[0].atan2(turned[2]).to_degrees() as f32, turned[1].atan2(turned[0].hypot(turned[2])).to_degrees() as f32);
+     e.set_rotation(host, yaw, pitch);
+-    on(&TRIPS, |m| m.insert(e.id(), trip));
++    on(&TRIPS, |m| m.insert(e.id().get(), trip));
+ }
+ /// La bola que alguien tiene en la mano y su nivel de destrucción.
+ fn wielded(host: &dyn Host, me: EntityRef) -> Option<(LivingRef, Hand, i32)> {
+@@ -296,7 +297,7 @@ fn weight(host: &dyn Host, me: EntityRef, to: EntityRef) -> f32 {
+ }
+ /// Quien se cubre con un escudo lo pierde un rato.
+ fn shield(host: &mut dyn ServerHost, p: PlayerRef) {
+-    let Some(w) = host.living(p.entity()) else { return };
++    let Some(w) = crate::body_of(host, p).and_then(|e| host.living(e)) else { return };
+     let Some(hand) = w.used_item_hand(host) else { return };
+     let id = w.with_hand_item(host, hand, |s| s.item().id(host).map(str::to_owned)).flatten();
+     if let Some(id) = id.filter(|n| n.ends_with("shield")) {
+@@ -345,7 +346,8 @@ impl ItemPart for Bomb {
+             let mut by = By::new(h, event.player, event.hand)?;
+             let pitch = 0.4 / (by.random() * 0.4 + 0.8);
+             by.sound("twilightforest:item.twilightforest.ice_bomb.fired", 0.5, pitch);
+-            shots::fling(by.host, by.level, by.player.entity(), Shot::Ice, 1.25, 5.0);
++            let me = by.entity();
++            shots::fling(by.host, by.level, me, Shot::Ice, 1.25, 5.0);
+             by.used(self.item);
+             by.consume();
+         }
+@@ -403,7 +405,8 @@ impl ItemPart for Queen {
+         if !by.free() && by.stack().is_none_or(|s| tired(by.host, &s, 1)) {
+             return;
+         }
+-        if shots::fling(by.host, by.level, by.player.entity(), Shot::Worm, 1.5, 0.0).is_some() {
++        let me = by.entity();
++        if shots::fling(by.host, by.level, me, Shot::Worm, 1.5, 0.0).is_some() {
+             by.wear_kindly(2);
+             by.sound(SQUISH, 1.0, 1.0);
+             event.used = true;
+@@ -484,7 +487,7 @@ pub fn perch(host: &mut dyn ServerHost, level: LevelRef, p: Pos, face: BlockFace
+     }
+ }
+ fn splat(host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3]) {
+-    for s in level.roll_loot(host, "twilightforest:blocks/moonworm_failed_to_place", at, None, None).ok().flatten().unwrap_or_default() {
++    for s in level.roll_loot(host, "twilightforest:blocks/moonworm_failed_to_place", at, None, None, 0.0).ok().flatten().unwrap_or_default() {
+         let _ = level.spawn_item(host, at[0], at[1], at[2], s, 10);
+     }
+     level.play_sound(host, "twilightforest:block.twilightforest.bug.squish", at, SoundSource::Neutral, 1.0, 1.0, None);
+diff --git a/src/items/tools.rs b/src/items/tools.rs
+index 33d6b2d..0fb58fe 100644
+--- a/src/items/tools.rs
++++ b/src/items/tools.rs
+@@ -206,7 +206,7 @@ impl ItemPart for Powder {
+     }
+     fn use_item(&self, host: HostSide<'_>, event: &mut UseItemEvent<'_>) -> Option<InteractionResult> {
+         if let HostSide::Client(h) = host {
+-            let e = h.player(event.player)?.entity();
++            let e = crate::body_of(h, h.player(event.player)?)?;
+             let c = along(e.eye_position(h)?, e.view_vector(h)?, 2.0);
+             for _ in 0..30 {
+                 let p = c.map(|v| v - 1.0 + scatter() * 2.0);
+@@ -343,7 +343,7 @@ impl ItemPart for Fan {
+     fn use_item(&self, host: HostSide<'_>, event: &mut UseItemEvent<'_>) -> Option<InteractionResult> {
+         match host {
+             HostSide::Client(h) => {
+-                let e = h.player(event.player)?.entity();
++                let e = crate::body_of(h, h.player(event.player)?)?;
+                 let up = e.on_ground(h) == Some(false) && e.is_swimming(h) != Some(true);
+                 let v = e.delta_movement(h)?;
+                 if h.living(e).and_then(|l| l.is_gliding(h)) == Some(true) {
+@@ -369,7 +369,8 @@ impl ItemPart for Fan {
+                 let low = floor(c.map(|v| v - 2.0));
+                 for i in 0..125 {
+                     let p = [low[0] + i % 5, low[1] + i / 5 % 5, low[2] + i / 25];
+-                    fanned += i32::from(self.blow(by.host, by.level, Some(by.player.entity()), p));
++                    let me = by.entity();
++                    fanned += i32::from(self.blow(by.host, by.level, Some(me), p));
+                 }
+                 by.wear(fanned + 1);
+                 by.level.send_particles(by.host, &crate::dust::plain(self.cloud), None, along(eye, look, 1.5), [0.5; 3], 0.2, 20);
+@@ -384,7 +385,7 @@ impl ItemPart for Fan {
+ static FANNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+ /// El impulso en el aire vuelve a estar listo al tocar suelo.
+ pub fn landed(host: &dyn Host, player: PlayerRef) {
+-    let e = player.entity();
++    let Some(e) = crate::body_of(host, player) else { return };
+     if e.on_ground(host) == Some(true) || e.is_swimming(host) == Some(true) {
+         FANNED.store(false, std::sync::atomic::Ordering::Relaxed);
+     }
+@@ -446,7 +447,7 @@ impl ItemPart for Magnet {
+ /// Reloj de bolsillo: rápido en la barra, y más en la mano.
+ pub fn tick(host: &mut dyn ServerHost, player: PlayerRef) {
+     let Some(k) = KEYS.get() else { return };
+-    let Some(who) = host.living(player.entity()) else { return };
++    let Some(who) = crate::body_of(host, player).and_then(|e| host.living(e)) else { return };
+     super::fight::charging(host, who);
+     super::wands::tick(host, player);
+     let give = |host: &mut dyn ServerHost, e: EffectKey| {
+@@ -496,7 +497,8 @@ thread_local! {
+ /// se ha encargado del bloque.
+ pub fn break_block(host: &mut dyn ServerHost, p: Pos, s: BlockState, cancelled: bool) -> bool {
+     let Some((k, player)) = KEYS.get().zip(host.players().acting_player()) else { return false };
+-    let Some(who) = host.living(player.entity()) else { return false };
++    let Some(me) = crate::body_of(host, player) else { return false };
++    let Some(who) = host.living(me) else { return false };
+     let Some(tool) = who.with_hand_item(host, Hand::Main, |i| i.item()) else { return false };
+     if tool != k.maze_pick && s.is_in_tag(host.tags(), k.maze_stone) == Some(true) && host.max_damage(tool).is_some_and(|d| d > 0) {
+         who.hurt_and_break(host, EquipmentSlot::MainHand, 16);
+@@ -522,7 +524,7 @@ pub fn break_block(host: &mut dyn ServerHost, p: Pos, s: BlockState, cancelled:
+     for q in cube.into_iter().filter(|q| *q != p || giant.is_some()) {
+         level.block_break_effect(host, q, s);
+         if giant.is_some() {
+-            let _ = level.destroy_block(host, q, false, None, Some(player.entity()), false);
++            let _ = level.destroy_block(host, q, false, None, Some(me), false);
+         } else {
+             player.destroy_block(host, q, true);
+         }
+diff --git a/src/items/travel.rs b/src/items/travel.rs
+index 621e335..ae36032 100644
+--- a/src/items/travel.rs
++++ b/src/items/travel.rs
+@@ -303,7 +303,7 @@ pub fn worn(host: &dyn Host, who: LivingRef, slot: EquipmentSlot) -> Option<Item
+ }
+ /// Mira la ropa de un jugador y la apunta para lo que se pregunta sin mundo delante.
+ pub fn learn(host: &dyn Host, player: PlayerRef) -> Option<Kit> {
+-    let e = player.entity();
++    let e = crate::body_of(host, player)?;
+     let who = host.living(e)?;
+     let mut kit = Kit { sneaks: e.is_shift_key_down(host) == Some(true), ..Kit::default() };
+     let ghost = player.is_spectator(host) == Some(true);
+@@ -325,7 +325,7 @@ pub fn learn(host: &dyn Host, player: PlayerRef) -> Option<Kit> {
+     }
+     let mut all = guard(&KITS);
+     let all = all.get_or_insert_default();
+-    all.insert(e.id(), kit);
++    all.insert(e.id().get(), kit);
+     WALKERS.store(all.values().filter(|k| k.boots).count() as u32, Ordering::Relaxed);
+     Some(kit)
+ }
+@@ -361,7 +361,7 @@ impl BlockPart for Terrain {
+         }
+     }
+     fn friction(&self, _: LevelSide<'_>, event: &mut FrictionEvent) {
+-        if WALKERS.load(Ordering::Relaxed) > 0 && event.entity.is_some_and(|e| kit(e.id()).has(Perk::Free)) {
++        if WALKERS.load(Ordering::Relaxed) > 0 && event.entity.is_some_and(|e| kit(e.id().get()).has(Perk::Free)) {
+             event.friction = 0.6;
+         }
+     }
+@@ -623,7 +623,9 @@ pub fn worn_down(host: &mut dyn ServerHost, event: &mut ArmorHurtEvent<'_>) {
+     }
+     let Some(player) = event.player.filter(|_| hurt).and_then(|p| host.player(p)) else { return };
+     let now = player.level(host).and_then(|l| l.game_time(host)).unwrap_or(0);
+-    state(player.entity().id(), |s| s.hurt = now);
++    if let Some(me) = crate::body_of(host, player) {
++        state(me.id().get(), |s| s.hurt = now);
++    }
+     if cracked {
+         player.play_sound(host, "minecraft:entity.item.break", SoundSource::Players, 1.0, 1.0);
+     }
+@@ -738,8 +740,8 @@ fn attribute(host: &mut dyn ServerHost, who: LivingRef, what: &str, id: &str, am
+ pub fn tick(host: &mut dyn ServerHost, player: PlayerRef) -> Option<()> {
+     let k = KEYS.get()?;
+     ground(&*host);
+-    let (e, kit) = (player.entity(), learn(&*host, player)?);
+-    if (kit.on, kit.boots) == (0, false) && guard(&STATES).as_ref().is_none_or(|m| !m.contains_key(&e.id())) {
++    let (e, kit) = (crate::body_of(&*host, player)?, learn(&*host, player)?);
++    if (kit.on, kit.boots) == (0, false) && guard(&STATES).as_ref().is_none_or(|m| !m.contains_key(&e.id().get())) {
+         return None;
+     }
+     let who = host.living(e)?;
+@@ -756,23 +758,23 @@ pub fn tick(host: &mut dyn ServerHost, player: PlayerRef) -> Option<()> {
+     if hide && who.effect(host, k.hidden).is_none_or(|e| e.duration < 3) {
+         who.add_effect(host, &ActiveEffect::new(k.hidden, 10, 0, false, false, false));
+     }
+-    let (last, was) = state(e.id(), |s| (s.at.replace(at), std::mem::replace(&mut s.hid, hide)));
++    let (last, was) = state(e.id().get(), |s| (s.at.replace(at), std::mem::replace(&mut s.hid, hide)));
+     if was && !hide && who.effect(host, k.hidden).is_some_and(|e| e.duration <= 10) {
+         who.remove_effect(host, k.hidden);
+     }
+     // Agachado no se suben escalones altos.
+     let low = kit.boots && crouched;
+-    if state(e.id(), |s| std::mem::replace(&mut s.low, low)) != low {
++    if state(e.id().get(), |s| std::mem::replace(&mut s.low, low)) != low {
+         attribute(host, who, "minecraft:step_height", "boots_high_step", (kit.has(Perk::Step) && !low).then_some(0.5));
+     }
+     // Sobre el agua se anda como en tierra.
+     let surf = kit.has(Perk::Water) && !kit.deep && !kit.sneaks && e.is_in_water(host) == Some(true);
+-    if state(e.id(), |s| std::mem::replace(&mut s.surf, surf)) != surf {
++    if state(e.id().get(), |s| std::mem::replace(&mut s.surf, surf)) != surf {
+         attribute(host, who, "minecraft:water_movement_efficiency", "boots_water_walk", surf.then_some(1.0));
+     }
+     // La arena de almas y la miel no frenan.
+     let free = kit.has(Perk::Free);
+-    if state(e.id(), |s| std::mem::replace(&mut s.free, free)) != free {
++    if state(e.id().get(), |s| std::mem::replace(&mut s.free, free)) != free {
+         attribute(host, who, "minecraft:movement_efficiency", "boots_unrestrained", free.then_some(1.0));
+     }
+     let step = last.map_or([0.0; 3], |l| [0, 1, 2].map(|i| at[i] - l[i]));
+@@ -780,7 +782,7 @@ pub fn tick(host: &mut dyn ServerHost, player: PlayerRef) -> Option<()> {
+     if surf && flat > 0.01 && level.game_time(host).is_some_and(|t| t % 3 == 1) {
+         level.send_particles(host, &crate::dust::plain(k.splash), None, [at[0], at[1] + 0.4, at[2]], [0.3, 0.0, 0.3], 0.1, 2);
+     }
+-    if grounded && state(e.id(), |s| std::mem::take(&mut s.soft)) {
++    if grounded && state(e.id().get(), |s| std::mem::take(&mut s.soft)) {
+         attribute(host, who, "minecraft:safe_fall_distance", "boots_double_jump_safe_fall_distance", None);
+     }
+     if kit.has(Perk::Glide) && kit.sneaks && !grounded && step[1] > -0.5 {
+@@ -799,7 +801,7 @@ pub fn tick(host: &mut dyn ServerHost, player: PlayerRef) -> Option<()> {
+ }
+ /// Moverse da la mitad de hambre (`checkMovementStatistics`).
+ fn spare(host: &mut dyn ServerHost, player: PlayerRef, d: [f64; 3], grounded: bool) {
+-    let e = player.entity();
++    let Some(e) = crate::body_of(host, player) else { return };
+     let far = d.iter().map(|v| v * v).sum::<f64>().sqrt();
+     let sprints = e.is_sprinting(host) == Some(true);
+     let mut spent = if e.is_passenger(host) == Some(true) || far > 10.0 {
+@@ -811,7 +813,7 @@ fn spare(host: &mut dyn ServerHost, player: PlayerRef, d: [f64; 3], grounded: bo
+     } else {
+         0.0
+     };
+-    if state(e.id(), |s| std::mem::take(&mut s.jumped)) {
++    if state(e.id().get(), |s| std::mem::take(&mut s.jumped)) {
+         spent += if sprints { 0.2 } else { 0.05 };
+     }
+     let half = spent as f32 / 2.0;
+@@ -821,7 +823,7 @@ fn spare(host: &mut dyn ServerHost, player: PlayerRef, d: [f64; 3], grounded: bo
+ }
+ fn mend(host: &mut dyn ServerHost, level: LevelRef, who: LivingRef, at: [f64; 3]) {
+     let now = level.game_time(host).unwrap_or(0);
+-    if now - state(who.entity().id(), |s| s.hurt) <= 200 {
++    if now - state(who.entity().id().get(), |s| s.hurt) <= 200 {
+         return;
+     }
+     let mut chance: f64 = 0.001;
+@@ -873,7 +875,7 @@ fn show(host: &mut dyn ServerHost, player: PlayerRef, who: LivingRef, level: Lev
+     let mut h = DefaultHasher::new();
+     (&found.colors, found.center).hash(&mut h);
+     let stamp = Some((id, h.finish()));
+-    if state(who.entity().id(), |s| std::mem::replace(&mut s.map, stamp)) != stamp {
++    if state(who.entity().id().get(), |s| std::mem::replace(&mut s.map, stamp)) != stamp {
+         let _ = k.screen.send(host, player, &found);
+     }
+     Some(())
+@@ -911,7 +913,7 @@ const SOUNDS: &str = "twilightforest:item.twilightforest.travellers_gear.";
+ impl Act {
+     fn run(self, host: &mut dyn ServerHost, player: PlayerRef) -> Option<()> {
+         let k = KEYS.get()?;
+-        let e = player.entity();
++        let e = crate::body_of(host, player)?;
+         let kit = learn(&*host, player)?;
+         let who = host.living(e)?;
+         let level = player.level(host)?;
+@@ -923,7 +925,7 @@ impl Act {
+         match self.what {
+             Self::JUMP if kit.has(Perk::Double) => {
+                 let _ = e.reset_fall_distance(&mut *host);
+-                state(e.id(), |s| (s.soft, s.jumped) = (true, true));
++                state(e.id().get(), |s| (s.soft, s.jumped) = (true, true));
+                 attribute(host, who, "minecraft:safe_fall_distance", "boots_double_jump_safe_fall_distance", Some(2.0));
+                 say(host, "double_jump", 1.5, (voice - 1.0) * 1.1 + 0.98);
+                 level.send_particles(host, &crate::dust::plain(k.flap), None, along(at, [0.0, 1.0, 0.0], 1.2), [0.25, 0.1, 0.25], 0.1, 10);
+@@ -968,7 +970,7 @@ impl Act {
+             }
+             _ => return None,
+         }
+-        let _ = k.seen.send_to_all(host, &Seen { who: e.id() as i32, what: self.what });
++        let _ = k.seen.send_to_all(host, &Seen { who: e.wire_id(), what: self.what });
+         Some(())
+     }
+ }
+diff --git a/src/items/wands.rs b/src/items/wands.rs
+index ccdffd0..c8a4b09 100644
+--- a/src/items/wands.rs
++++ b/src/items/wands.rs
+@@ -140,12 +140,13 @@ impl ItemPart for Wand {
+                 Wand::Twilight => {
+                     let pitch = (by.random() - by.random()) * 0.2 + 1.0;
+                     by.sound("twilightforest:item.twilightforest.twilight_scepter.use", 1.0, pitch);
+-                    shots::fling(by.host, by.level, by.player.entity(), Shot::Wand, 1.5, 0.0);
++                    let me = by.entity();
++                    shots::fling(by.host, by.level, me, Shot::Wand, 1.5, 0.0);
+                     by.drain();
+                 }
+                 Wand::Zombie => rise(&mut by),
+                 Wand::Fortification => {
+-                    let id = by.entity().id() as i32;
++                    let id = by.entity().wire_id();
+                     let uuid = event.player;
+                     guards(|g| {
+                         let g = g.entry(id).or_insert(Guard { uuid, now: Shields::default(), kept: Shields::default(), timer: 0, rest: 0, broken: None });
+@@ -179,7 +180,8 @@ impl ItemPart for Wand {
+     fn inventory_tick(&self, host: &mut dyn ServerHost, event: &mut InventoryTickEvent<'_>) {
+         let ItemPlace::PlayerSlot { player, slot } = *event.place else { return };
+         let Some(who) = host.player(player) else { return };
+-        if who.entity().tick_count(host).unwrap_or(1) % 20 != 0 {
++        let Some(me) = crate::body_of(host, who) else { return };
++        if me.tick_count(host).unwrap_or(1) % 20 != 0 {
+             return;
+         }
+         let Some(mut s) = event.place.with_stack(host, |s| s.project()).flatten() else { return };
+@@ -372,8 +374,9 @@ impl Guard {
+ pub fn grant(host: &mut dyn ServerHost, player: PlayerRef, amount: i32, temporary: bool, set: bool) {
+     // Que ya esté apuntado antes de tocarlo.
+     tick(host, player);
++    let Some(me) = crate::body_of(host, player) else { return };
+     guards(|all| {
+-        let Some(g) = all.get_mut(&(player.entity().id() as i32)) else { return };
++        let Some(g) = all.get_mut(&(me.wire_id())) else { return };
+         if temporary {
+             if set || g.now.temporary <= 0 {
+                 g.timer = 240;
+@@ -386,7 +389,8 @@ pub fn grant(host: &mut dyn ServerHost, player: PlayerRef, amount: i32, temporar
+ }
+ pub fn tick(host: &mut dyn ServerHost, player: PlayerRef) {
+     let Some(k) = KEYS.get() else { return };
+-    let (id, uuid) = (player.entity().id() as i32, player.uuid());
++    let Some(me) = crate::body_of(host, player) else { return };
++    let (id, uuid) = (me.wire_id(), player.uuid());
+     let known = guards(|g| g.get(&id).copied()).filter(|g| g.uuid == uuid);
+     let mut g = known.unwrap_or_else(|| {
+         let kept = k.shields.get_existing(host, Holder::Player(uuid), |v| v.copied().unwrap_or_default()).unwrap_or_default();
+@@ -397,15 +401,15 @@ pub fn tick(host: &mut dyn ServerHost, player: PlayerRef) {
+     if let Some(from) = g.broken.take() {
+         say = Some("break");
+         player.award_stat(host, StatType::Custom, "twilightforest:tf_shields_broken", 1);
+-        shards(host, player.entity(), from);
++        shards(host, me, from);
+     }
+     if player.is_creative(host) != Some(true) && g.now.temporary > 0 {
+         if g.timer <= 0 {
+             g.crack();
+             say = Some("expire");
+         } else {
+-            let crown = host.living(player.entity()).and_then(|w| w.with_equipment(host, EquipmentSlot::Head, |i| i.item() == k.crown)) == Some(true);
+-            if !crown || player.entity().tick_count(host).unwrap_or(0) % 3 != 0 {
++            let crown = host.living(me).and_then(|w| w.with_equipment(host, EquipmentSlot::Head, |i| i.item() == k.crown)) == Some(true);
++            if !crown || me.tick_count(host).unwrap_or(0) % 3 != 0 {
+                 g.timer -= 1;
+             }
+         }
+@@ -446,7 +450,8 @@ pub fn hud(event: &mut RegisterGuiLayersEvent<'_>) {
+     let draw = |host: &dyn ClientHost, draw: &mut dyn DrawContext| {
+         let Some(me) = host.local_player() else { return };
+         let plays = matches!(me.game_mode(host), Some(GameMode::Survival | GameMode::Adventure));
+-        let n = crate::client::items::shielded(me.entity().id()).min(10);
++        let Some(body) = crate::body_of(host, me) else { return };
++        let n = crate::client::items::shielded(body.id().get()).min(10);
+         if n <= 0 || !plays || host.hud_mode() != HudMode::AllVisible {
+             return;
+         }
+diff --git a/src/lib.rs b/src/lib.rs
+index 7734b97..28a623c 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -16,6 +16,12 @@ mod worldgen;
+ use mod_api::runtime::Flow;
+ use mod_api::*;
+ 
++/// La entidad del cuerpo que el jugador tiene ahora. `None` si ya no está o si no tiene cuerpo (entre morir y
++/// reaparecer): entonces no se hace nada. No se guarda de un tick a otro.
++pub(crate) fn body_of(host: &dyn Host, player: PlayerRef) -> Option<EntityRef> {
++    player.body(host).map(PlayerBodyRef::entity)
++}
++
+ #[derive(Default)]
+ struct TwilightForest;
+ 
+@@ -85,7 +91,9 @@ impl Hooks for TwilightForest {
+             HostSide::Client(host) => {
+                 items::landed(host, event.player);
+                 client::items::tick(host, event.player);
+-                client::ice::tick(host, event.player.entity().id(), Holder::Player(event.player.uuid()));
++                if let Some(me) = crate::body_of(host, event.player) {
++                    client::ice::tick(host, me.id().get(), Holder::Player(event.player.uuid()));
++                }
+                 client::travel::tick(host, event.player);
+             }
+         }
+@@ -292,11 +300,11 @@ impl Hooks for TwilightForest {
+         Flow::Continue
+     }
+     fn player_spawn_phantoms(&self, host: &mut dyn ServerHost, event: &mut PlayerSpawnPhantomsEvent<'_>) -> Option<PhantomSpawnResult> {
+-        let who = host.player(event.player)?.entity().id();
++        let who = crate::body_of(host, host.player(event.player)?)?.id().get();
+         items::travel::kit(who).has(items::travel::Perk::Night).then_some(PhantomSpawnResult::Deny)
+     }
+-    fn gaze_disguise(&self, _: &dyn Host, event: &mut GazeDisguiseEvent) {
+-        event.disguised |= items::travel::kit(event.player.entity().id()).has(items::travel::Perk::Night);
++    fn gaze_disguise(&self, host: &dyn Host, event: &mut GazeDisguiseEvent) {
++        event.disguised |= crate::body_of(host, event.player).is_some_and(|e| items::travel::kit(e.id().get()).has(items::travel::Perk::Night));
+     }
+     fn render_arm(&self, host: &dyn ClientHost, event: &mut RenderArmEvent<'_>) -> Flow {
+         client::travel::arm(host, event);
+diff --git a/src/mobs/boss/ghast.rs b/src/mobs/boss/ghast.rs
+index 04d3ff1..a1ebc2f 100644
+--- a/src/mobs/boss/ghast.rs
++++ b/src/mobs/boss/ghast.rs
+@@ -35,7 +35,7 @@ pub fn caught(id: u32) {
+ }
+ /// `hurtServer`: lo que le duele, le cambia el humor.
+ pub fn hurt(me: &mut Me<'_>, l: &mut Ghast, amount: f32) {
+-    if on(&TRAPPED, |m| m.contains_key(&me.e.id())) {
++    if on(&TRAPPED, |m| m.contains_key(&me.e.id().get())) {
+         l.until = 18.0;
+         return;
+     }
+@@ -73,7 +73,7 @@ fn brood(me: &mut Me<'_>, l: &Ghast) {
+                 continue;
+             }
+             let Some(e) = hatch(me.host, me.level, "twilightforest:carminite_ghastling", at, SpawnReason::MobSummoned) else { continue };
+-            with(me.host, e.id(), |g| {
++            with(me.host, e.id().get(), |g| {
+                 g.mark(TEMPORARY, true);
+                 g.who.set_attribute_base(g.host, "minecraft:max_health", 6.0);
+                 g.who.set_health(g.host, 6.0);
+@@ -84,7 +84,7 @@ fn brood(me: &mut Me<'_>, l: &Ghast) {
+ }
+ /// Las crías que tiene cerca una caja.
+ fn young(me: &mut Me<'_>, lo: [f64; 3], hi: [f64; 3]) -> Vec<LivingRef> {
+-    beings(me.host, me.level, lo, hi, Some(me.e)).into_iter().filter(|w| known(w.id()).is_some_and(|k| k.0 == Kind::CarminiteGhastling)).collect()
++    beings(me.host, me.level, lo, hi, Some(me.e)).into_iter().filter(|w| known(w.id().get()).is_some_and(|k| k.0 == Kind::CarminiteGhastling)).collect()
+ }
+ fn sky(me: &Me<'_>, [x, y, z]: Pos) -> bool {
+     me.level.can_see_sky(me.host, [x, y + 1, z]) == Some(true)
+@@ -135,13 +135,13 @@ pub fn think(me: &mut Me<'_>, b: &mut Boss) {
+         me.boost("minecraft:knockback_resistance", "heavy", 1.0, AttributeOperation::AddValue, true);
+         scan(me, l);
+     }
+-    let caught = on(&TRAPPED, |m| match m.get_mut(&id) {
++    let caught = on(&TRAPPED, |m| match m.get_mut(&id.get()) {
+         Some(n) if *n > 0 => {
+             *n -= 1;
+             true
+         }
+         Some(_) => {
+-            m.remove(&id);
++            m.remove(&id.get());
+             false
+         }
+         None => false,
+@@ -186,7 +186,7 @@ pub fn think(me: &mut Me<'_>, b: &mut Boss) {
+                     if e.block_position(me.host).is_some_and(|p| me.level.can_see_sky(me.host, p) == Some(true)) {
+                         me.strike(e, "ghast_tear", 3.0);
+                     }
+-                } else if known(e.id()).is_some_and(|k| k.0 == Kind::CarminiteGhastling) {
++                } else if known(e.id().get()).is_some_and(|k| k.0 == Kind::CarminiteGhastling) {
+                     let _ = e.push(me.host, [0.0, 1.0, 0.0]);
+                 }
+             }
+diff --git a/src/mobs/boss/hydra.rs b/src/mobs/boss/hydra.rs
+index 6987e93..20b3cd5 100644
+--- a/src/mobs/boss/hydra.rs
++++ b/src/mobs/boss/hydra.rs
+@@ -154,11 +154,11 @@ pub fn passed() -> bool {
+ }
+ /// `attackEntityFromPart`: en la boca abierta entra entero; en lo demás, la octava parte.
+ pub fn struck(host: &mut dyn ServerHost, owner: EntityRef, index: i32, how: &str, amount: f32, direct: Option<EntityRef>, by: Option<EntityRef>) -> bool {
+-    if by.is_some_and(|b| parts::limb(host, b).is_some_and(|l| l.owner == owner.id() as i32)) || by.is_some_and(|b| distant(owner.position(host), b.position(host), how)) {
++    if by.is_some_and(|b| parts::limb(host, b).is_some_and(|l| l.owner == owner.wire_id())) || by.is_some_and(|b| distant(owner.position(host), b.position(host), how)) {
+         return false;
+     }
+     let hit = usize::try_from(index).ok().filter(|i| *i < HEADS);
+-    let dealt = mind(owner.id(), |m| {
++    let dealt = mind(owner.id().get(), |m| {
+         let Some((i, h)) = hit.zip(m.boss.as_mut()).and_then(|(i, b)| b.hydra.heads.get_mut(i).map(|h| (i, h))) else { return Some((amount / 8.0).round()) };
+         if h.dead() {
+             return None;
+@@ -194,7 +194,7 @@ fn shape(b: &mut Boss, me: &mut Me<'_>) {
+         let name = ["hydra_body", "hydra_tail", "hydra_leg", "hydra_leg"].get(i.wrapping_sub(HEADS)).copied().unwrap_or("hydra_head");
+         let Some(p) = parts::grow(me, name, i as i32, at) else { return };
+         if i == 0 {
+-            me.m.look.a = p.e.id() as i32;
++            me.m.look.a = p.e.wire_id();
+         }
+         b.parts.push(p);
+     }
+@@ -237,7 +237,7 @@ fn decide(me: &mut Me<'_>, y: &mut Hydra) {
+         let host = &*me.host;
+         let near = around(host, me.level, at, 48.0)
+             .into_iter()
+-            .map(PlayerRef::entity)
++            .filter_map(|p| crate::body_of(host, p))
+             .filter(|e| host.living(*e).is_some_and(|w| w.alive(host) == Some(true) && fair(host, w)) && me.far(*e) < 48.0)
+             .min_by(|a, b| me.far(*a).total_cmp(&me.far(*b)));
+         if near.is_some() {
+@@ -310,7 +310,7 @@ fn others(me: &mut Me<'_>, y: &mut Hydra, at: [f64; 3]) {
+         let host = &*me.host;
+         beings(host, me.level, at.map(|v| v - 20.0), at.map(|v| v + 21.0), Some(me.e))
+             .into_iter()
+-            .filter(|w| w.alive(host) == Some(true) && fair(host, *w) && known(w.id()).is_none_or(|k| k.0 != Kind::Hydra))
++            .filter(|w| w.alive(host) == Some(true) && fair(host, *w) && known(w.id().get()).is_none_or(|k| k.0 != Kind::Hydra))
+             .map(LivingRef::entity)
+             .filter(|e| Some(*e) != y.prey && y.heads.iter().all(|h| h.prey != Some(*e)) && me.sees(*e))
+             .min_by(|a, b| me.far(*a).total_cmp(&me.far(*b)))
+@@ -379,7 +379,7 @@ fn pose_all(me: &mut Me<'_>, b: &mut Boss) {
+         let (at, yaw, pitch) = (h.at, h.yaw, h.pitch);
+         let open = (h.stance(i)[3] * 1000.0) as i32;
+         let shut = i32::from(h.dying > 20) << 3 | i32::from(h.now != Dead) << 4 | ((h.dying - 20) / 10).clamp(0, 5);
+-        let l = parts::Limb { owner: me.e.id() as i32, index: i as i32, a: open | (h.now as i32) << 12, b: shut };
++        let l = parts::Limb { owner: me.e.wire_id(), index: i as i32, a: open | (h.now as i32) << 12, b: shut };
+         let mut piece = b.parts[i];
+         piece.put(me, at, yaw, pitch);
+         piece.tell(me, l);
+diff --git a/src/mobs/boss/knights.rs b/src/mobs/boss/knights.rs
+index 55f7d52..7e65b4d 100644
+--- a/src/mobs/boss/knights.rs
++++ b/src/mobs/boss/knights.rs
+@@ -98,9 +98,9 @@ pub fn muster(host: &mut dyn ServerHost, level: LevelRef, p: Pos, s: &Sheet) ->
+         let at = [c[0] + a.cos() * 4.0, f64::from(p[1]), c[2] + a.sin() * 4.0];
+         let Some(e) = born(host, level, at, p, s) else { continue };
+         n += 1;
+-        change(e.id(), |r| *r = Rank { number: i, total: 6, at, ..Rank::default() });
++        change(e.id().get(), |r| *r = Rank { number: i, total: 6, at, ..Rank::default() });
+         if i == 5 && hardness(host, level) == 3 {
+-            with(host, e.id(), |k| k.give(EquipmentSlot::OffHand, Some("twilightforest:knightmetal_shield")));
++            with(host, e.id().get(), |k| k.give(EquipmentSlot::OffHand, Some("twilightforest:knightmetal_shield")));
+         }
+     }
+     n > 0
+@@ -108,14 +108,14 @@ pub fn muster(host: &mut dyn ServerHost, level: LevelRef, p: Pos, s: &Sheet) ->
+ /// La barra es del primero, y cuenta la vida de todos.
+ pub fn bar(me: &Me<'_>) -> Option<f32> {
+     let id = me.e.id();
+-    let r = rank(id);
++    let r = rank(id.get());
+     if !me.alive() {
+         return me.m.boss.as_ref().is_some_and(|b| b.knight.last).then_some(0.0);
+     }
+     if r.number != 0 {
+         return None;
+     }
+-    let near = others(id);
++    let near = others(id.get());
+     let (mut now, mut full) = (0.0, 0.0);
+     for (k, _) in &near {
+         if let Some(w) = me.host.entity(*k).and_then(|e| me.host.living(e)) {
+@@ -133,23 +133,23 @@ fn arm(me: &mut Me<'_>, l: &mut Knight, which: i32) {
+ /// Lo que toca cuando se acaba una formación.
+ fn next(me: &mut Me<'_>, l: &mut Knight) {
+     let id = me.e.id();
+-    let near = others(id);
+-    match rank(id).form {
+-        Form::Aim => switch(id, Form::Charge),
+-        Form::Charge if near.len() > 1 => switch(id, Form::Wait),
++    let near = others(id.get());
++    match rank(id.get()).form {
++        Form::Aim => switch(id.get(), Form::Charge),
++        Form::Charge if near.len() > 1 => switch(id.get(), Form::Wait),
+         Form::Charge => {
+             let n = me.roll(3);
+-            switch(id, Form::Aim);
++            switch(id.get(), Form::Aim);
+             arm(me, l, n);
+         }
+         Form::Wait if near.len() > 1 => {
+             let lead = near[1].1;
+-            switch(id, lead.form);
+-            change(id, |r| r.ticks = lead.ticks);
++            switch(id.get(), lead.form);
++            change(id.get(), |r| r.ticks = lead.ticks);
+         }
+-        Form::Wait => switch(id, Form::Aim),
++        Form::Wait => switch(id.get(), Form::Aim),
+         _ => {
+-            let mine = rank(id).number;
++            let mine = rank(id.get()).number;
+             if near.iter().any(|x| x.1.number < mine) {
+                 return;
+             }
+@@ -161,7 +161,7 @@ fn next(me: &mut Me<'_>, l: &mut Knight) {
+                 5 => Form::Across(1.0, false),
+                 _ => Form::Across(-1.0, false),
+             };
+-            switch(id, form);
++            switch(id.get(), form);
+             for (k, _) in near.iter().filter(|x| !x.1.form.charging()) {
+                 switch(*k, form);
+             }
+@@ -208,34 +208,34 @@ pub fn think(me: &mut Me<'_>, b: &mut Boss) {
+     if !l.begun {
+         l.begun = true;
+         let (a, n) = (me.m.look.a, me.m.look.b);
+-        let new = on(&RANKS, |m| !m.contains_key(&id));
+-        change(id, |r| {
++        let new = on(&RANKS, |m| !m.contains_key(&id.get()));
++        change(id.get(), |r| {
+             r.at = at;
+             if new {
+                 (r.number, r.total) = (a, n);
+             }
+         });
+-        number(id);
++        number(id.get());
+         if new {
+             // Se une a lo que estén haciendo los demás.
+-            if let Some((_, lead)) = others(id).into_iter().filter(|x| x.0 != id).min_by_key(|x| x.1.number) {
+-                switch(id, lead.form);
+-                change(id, |r| r.ticks = lead.ticks);
++            if let Some((_, lead)) = others(id.get()).into_iter().filter(|x| x.0 != id.get()).min_by_key(|x| x.1.number) {
++                switch(id.get(), lead.form);
++                change(id.get(), |r| r.ticks = lead.ticks);
+             }
+         }
+         me.m.look.a = -1;
+         me.busy(true);
+     }
+-    change(id, |r| {
++    change(id.get(), |r| {
+         r.at = at;
+         r.ticks += 1;
+     });
+-    let r = rank(id);
++    let r = rank(id.get());
+     me.e.set_no_physics(me.host, r.ticks % 20 != 0);
+     if r.ticks >= r.form.lasts() {
+         next(me, l);
+     }
+-    let r = rank(id);
++    let r = rank(id.get());
+     if r.number != me.m.look.a {
+         arm(me, l, r.number.rem_euclid(3));
+     }
+@@ -317,26 +317,26 @@ pub fn die(me: &mut Me<'_>, b: &mut Boss) -> bool {
+     let (id, t) = (me.e.id(), b.dying);
+     let l = &mut b.knight;
+     if t == 1 {
+-        change(id, |r| r.dead = true);
+-        let left = others(id);
++        change(id.get(), |r| r.dead = true);
++        let left = others(id.get());
+         for (k, _) in &left {
+             number(*k);
+         }
+         me.e.set_no_physics(me.host, true);
+         if let Some((heir, _)) = left.first() {
+             // Lo que llevaba pasa a otro.
+-            let mine = on(&LOOT, |m| m.remove(&id)).unwrap_or_default();
++            let mine = on(&LOOT, |m| m.remove(&id.get())).unwrap_or_default();
+             on(&LOOT, |m| m.entry(*heir).or_default().extend(mine));
+         } else {
+             l.last = true;
+             let at = me.at();
+-            let more = me.level.roll_loot(me.host, "twilightforest:gameplay/knight_phantom_defeated", at, None, Some(me.e)).ok().flatten().unwrap_or_default();
+-            on(&LOOT, |m| m.entry(id).or_default().extend(more));
++            let more = me.level.roll_loot(me.host, "twilightforest:gameplay/knight_phantom_defeated", at, None, Some(me.e), 0.0).ok().flatten().unwrap_or_default();
++            on(&LOOT, |m| m.entry(id.get()).or_default().extend(more));
+             let c = me.home().map_or(at, center);
+             crate::progress::near(me.host, me.level, c, 32.0, "progress_knights", Some("all_knights"));
+         }
+     }
+-    let alone = others(id).is_empty();
++    let alone = others(id.get()).is_empty();
+     if alone {
+         l.end += 1;
+     }
+@@ -344,7 +344,7 @@ pub fn die(me: &mut Me<'_>, b: &mut Boss) -> bool {
+     let (at, [w, h]) = (me.at(), me.tall());
+     me.shove(if n <= 18 { [0.0, 0.015, 0.0] } else { [0.0; 3] });
+     if alone && l.end >= 18 {
+-        let age = f64::from(me.m.age) + f64::from(id) * 8.0;
++        let age = f64::from(me.m.age) + f64::from(id.get()) * 8.0;
+         let end = me.home().map_or(at, |[x, y, z]| center([x, y - 1, z]));
+         let from = [at[0], at[1] + 1.0, at[2]];
+         let p = along(from, sub(end, from), (f64::from(l.end - 17) / 70.0).min(1.0));
+@@ -359,7 +359,7 @@ pub fn die(me: &mut Me<'_>, b: &mut Boss) -> bool {
+         me.puff("poof", [at[0], at[1] + h / 2.0, at[2]], [w * 0.6, h * 0.3, w * 0.6], 0.02, 10);
+         me.puff("smoke", [at[0], at[1] + h / 2.0, at[2]], [w * 0.6, h * 0.3, w * 0.6], 0.02, 10);
+     } else {
+-        let age = f64::from(me.m.age) + f64::from(id) * 8.0;
++        let age = f64::from(me.m.age) + f64::from(id.get()) * 8.0;
+         smoke(me, [at[0], at[1] + 1.0, at[2]], age);
+     }
+     alone && l.end >= 88
+diff --git a/src/mobs/boss/lich.rs b/src/mobs/boss/lich.rs
+index f812fdf..ddd2512 100644
+--- a/src/mobs/boss/lich.rs
++++ b/src/mobs/boss/lich.rs
+@@ -48,18 +48,18 @@ fn minions(id: u32) -> Vec<u32> {
+ pub fn minion(me: &mut Me<'_>) {
+     let id = me.e.id();
+     let boss = |id: u32| known(id).is_some_and(|(k, f)| k == Kind::Lich && f & (DYING | TEMPORARY) == 0);
+-    if on(&MASTERS, |m| m.get(&id).copied()).is_some_and(boss) {
++    if on(&MASTERS, |m| m.get(&id.get()).copied()).is_some_and(boss) {
+         return;
+     }
+     let at = me.at();
+     let new = beings(me.host, me.level, [at[0] - 32.0, at[1] - 16.0, at[2] - 32.0], [at[0] + 32.0, at[1] + 16.0, at[2] + 32.0], Some(me.e))
+         .into_iter()
+-        .find(|w| boss(w.id()) && minions(w.id()).len() < 3);
++        .find(|w| boss(w.id().get()) && minions(w.id().get()).len() < 3);
+     let Some(new) = new else {
+         me.e.discard(me.host);
+         return;
+     };
+-    on(&MASTERS, |m| m.insert(id, new.id()));
++    on(&MASTERS, |m| m.insert(id.get(), new.id().get()));
+     let prey = me.host.mob(new.entity()).and_then(|l| l.target(me.host));
+     me.mob.set_target(me.host, prey);
+     if let Some(to) = new.entity().eye_position(me.host) {
+@@ -143,7 +143,7 @@ fn to_sight(me: &mut Me<'_>, l: &mut Lich, t: EntityRef) -> bool {
+ /// `teleportToNewTarget`: cambia de presa y se va a donde la vea, con sus dobles.
+ fn to_new(me: &mut Me<'_>, l: &mut Lich, range: f64, call: bool) -> bool {
+     let at = me.at();
+-    let near: Vec<EntityRef> = around(me.host, me.level, at, range).into_iter().map(|w| w.entity()).filter(|e| me.host.living(*e).is_some_and(|w| fair(me.host, w) && w.alive(me.host) == Some(true))).collect();
++    let near: Vec<EntityRef> = around(me.host, me.level, at, range).into_iter().filter_map(|w| crate::body_of(me.host, w)).filter(|e| me.host.living(*e).is_some_and(|w| fair(me.host, w) && w.alive(me.host) == Some(true))).collect();
+     let t = if near.is_empty() { me.prey() } else { let i = me.roll(near.len() as i32) as usize; Some(near[i]) };
+     let Some(t) = t else { return false };
+     let w = me.host.living(t);
+@@ -171,7 +171,7 @@ fn copy(me: &mut Me<'_>, l: &mut Lich, t: EntityRef) {
+     let Some(e) = hatch(me.host, me.level, "twilightforest:lich", at, SpawnReason::MobSummoned) else { return };
+     let (master, home, foe) = (me.e.id(), me.home(), me.host.living(t));
+     let cool = 60 + me.roll(3) - me.roll(3);
+-    with(me.host, e.id(), |c| {
++    with(me.host, e.id().get(), |c| {
+         c.m.look = Look { flags: TEMPORARY | DAZED, a: 0, b: 0 };
+         if let Some(h) = home {
+             c.mob.restrict_to(c.host, h, 30);
+@@ -179,10 +179,10 @@ fn copy(me: &mut Me<'_>, l: &mut Lich, t: EntityRef) {
+         c.mob.set_target(c.host, foe);
+         c.give(EquipmentSlot::MainHand, Some("twilightforest:twilight_scepter"));
+         if let Some(b) = c.m.boss.as_mut() {
+-            b.lich = Lich { begun: true, cool, vanish: 20, master, ..Lich::default() };
++            b.lich = Lich { begun: true, cool, vanish: 20, master: master.get(), ..Lich::default() };
+         }
+     });
+-    l.clones.push(e.id());
++    l.clones.push(e.id().get());
+ }
+ fn no_copies(me: &mut Me<'_>, l: &mut Lich) {
+     for id in l.clones.drain(..) {
+@@ -228,7 +228,7 @@ fn appear(me: &mut Me<'_>, l: &mut Lich) -> bool {
+ }
+ 
+ pub fn think(me: &mut Me<'_>, b: &mut Boss) {
+-    let blows = blows(me.e.id());
++    let blows = blows(me.e.id().get());
+     let l = &mut b.lich;
+     if me.is(TEMPORARY) {
+         // Un doble hace lo que su dueño, y se va con él.
+@@ -255,7 +255,7 @@ pub fn think(me: &mut Me<'_>, b: &mut Boss) {
+         me.sound("fortification_shield.add", 1.5, 1.0);
+     }
+     l.clones.retain(|id| known(*id).is_some());
+-    let own = minions(me.e.id());
++    let own = minions(me.e.id().get());
+     let phase = match (me.m.look.a, me.m.look.b) {
+         (1.., _) => 1,
+         (_, 1..) => 2,
+@@ -459,7 +459,7 @@ fn summon(me: &mut Me<'_>, l: &mut Lich, t: EntityRef) {
+     let Some(at) = sight(me, t, "twilightforest:lich_does_not_teleport_to", |me, p| outside(me, p)) else { return };
+     let Some(e) = hatch(me.host, me.level, "twilightforest:lich_minion", at, SpawnReason::MobSummoned) else { return };
+     let id = me.e.id();
+-    on(&MASTERS, |m| m.insert(e.id(), id));
++    on(&MASTERS, |m| m.insert(e.id().get(), id.get()));
+     if me.hard() == 3 && l.babies < 2 && me.roll(100) <= 20 {
+         l.babies += 1;
+         if let Some(m) = me.host.mob(e) {
+@@ -594,7 +594,7 @@ pub fn die(me: &mut Me<'_>, b: &mut Boss) -> bool {
+     if t == 115 {
+         me.give(EquipmentSlot::MainHand, None);
+     } else if t < 115
+-        && let Some(e) = around(me.host, me.level, at, 20.0).first().map(|w| w.entity())
++        && let Some(e) = around(me.host, me.level, at, 20.0).first().and_then(|w| crate::body_of(me.host, *w))
+     {
+         me.face(e);
+     }
+diff --git a/src/mobs/boss/mod.rs b/src/mobs/boss/mod.rs
+index a784465..fadf297 100644
+--- a/src/mobs/boss/mod.rs
++++ b/src/mobs/boss/mod.rs
+@@ -137,9 +137,9 @@ pub fn sweep(host: &mut dyn ServerHost, level: LevelRef) {
+     }
+     let mut spots = Vec::new();
+     let _ = level.visit_online_players(host, &mut |p| {
+-        let e = p.entity();
++        let Some(e) = crate::body_of(host, p) else { return std::ops::ControlFlow::Continue(()) };
+         if let Some(at) = e.position(host) {
+-            spots.push((e.id(), at));
++            spots.push((e.id().get(), at));
+         }
+         std::ops::ControlFlow::Continue(())
+     });
+@@ -170,7 +170,7 @@ impl BlockEntityPart for Den {
+         let (host, s) = (event.subject.host(), self.0);
+         let c = center(p);
+         let close = around(host, level, c, s.range).into_iter().any(|who| {
+-            let e = who.entity();
++            let Some(e) = crate::body_of(host, who) else { return false };
+             let near = e.position(host).is_some_and(|q| len(sub(q, c)) < s.range && q[1] < c[1] - 0.5 + s.above && q[1] > c[1] - 0.5 - s.below);
+             near && e.spectator(host) != Some(true) && e.is_alive(host) == Some(true)
+         });
+@@ -233,8 +233,8 @@ pub fn think(me: &mut Me<'_>, still: bool) {
+     let (Some(mut b), Some(s)) = (me.m.boss.take(), of(me.m.kind)) else { return };
+     let home = me.home();
+     on(&HOMES, |m| match home {
+-        Some(h) => m.insert(me.e.id(), h),
+-        None => m.remove(&me.e.id()),
++        Some(h) => m.insert(me.e.id().get(), h),
++        None => m.remove(&me.e.id().get()),
+     });
+     show(me, s);
+     if !me.alive() {
+@@ -269,14 +269,14 @@ pub fn think(me: &mut Me<'_>, still: bool) {
+ /// La barra: la ven los que ven al jefe.
+ fn show(me: &mut Me<'_>, s: &Sheet) {
+     let id = me.e.id();
+-    let name = format!("twilightforest:boss_{id}");
++    let name = format!("twilightforest:boss_{}", id.get());
+     let full = if me.alive() { me.who.health(me.host).unwrap_or(0.0) / me.who.max_health(me.host).unwrap_or(1.0) } else { 0.0 };
+     let (part, color, overlay) = match me.m.kind {
+         Kind::KnightPhantom => match knights::bar(me) {
+             Some(part) => (part, s.color, s.overlay),
+             None => {
+                 // Ya no es el primero: su barra pasa a otro.
+-                if on(&BARS, |m| m.remove(&id)).is_some()
++                if on(&BARS, |m| m.remove(&id.get())).is_some()
+                     && let Some(b) = me.host.boss_bar(&name)
+                 {
+                     b.remove(me.host);
+@@ -296,7 +296,7 @@ fn show(me: &mut Me<'_>, s: &Sheet) {
+             let title = me.e.custom_name(me.host).ok().flatten().unwrap_or_else(|| text::Text::translate(format!("entity.twilightforest.{}{}", me.m.kind.name(), if me.m.kind == Kind::KnightPhantom { ".plural" } else { "" }), Vec::new()));
+             let Ok(Some(b)) = me.host.create_boss_bar(&name, title) else { return };
+             b.set_max(me.host, 1000);
+-            on(&BARS, |m| m.insert(id, name));
++            on(&BARS, |m| m.insert(id.get(), name));
+             b
+         }
+     };
+@@ -327,7 +327,7 @@ fn audience(host: &mut dyn ServerHost, e: EntityRef, bar: BossBarRef) {
+ }
+ /// Un jefe demasiado lejos para moverse: su barra no se le queda puesta a quien ya no lo ve.
+ pub fn idle(host: &mut dyn ServerHost, e: EntityRef) {
+-    let Some(name) = on(&BARS, |m| m.get(&e.id()).cloned()) else { return };
++    let Some(name) = on(&BARS, |m| m.get(&e.id().get()).cloned()) else { return };
+     if let Some(bar) = host.boss_bar(&name) {
+         audience(host, e, bar);
+     }
+@@ -426,11 +426,11 @@ fn hoard(me: &mut Me<'_>, s: &Sheet) {
+         return;
+     }
+     let at = me.at();
+-    let loot = match on(&LOOT, |m| m.remove(&me.e.id())) {
++    let loot = match on(&LOOT, |m| m.remove(&me.e.id().get())) {
+         Some(l) => l,
+         None => {
+             let table = format!("twilightforest:entities/{}", me.m.kind.name());
+-            me.level.roll_loot(me.host, &table, at, None, Some(me.e)).ok().flatten().unwrap_or_default()
++            me.level.roll_loot(me.host, &table, at, None, Some(me.e), 0.0).ok().flatten().unwrap_or_default()
+         }
+     };
+     let mut slots: Vec<u32> = (0..27).collect();
+diff --git a/src/mobs/boss/parts.rs b/src/mobs/boss/parts.rs
+index b3c660e..88c592f 100644
+--- a/src/mobs/boss/parts.rs
++++ b/src/mobs/boss/parts.rs
+@@ -93,14 +93,14 @@ impl EntityPart for Flesh {
+     }
+ }
+ pub fn limb(host: &mut dyn ServerHost, e: EntityRef) -> Option<Limb> {
+-    keys()?.limb.get_existing(host, Holder::Entity(e.id()), |l| l.copied()).ok().flatten()
++    keys()?.limb.get_existing(host, Holder::Entity(e.id().get()), |l| l.copied()).ok().flatten()
+ }
+ /// Le crece un trozo.
+ pub fn grow(me: &mut Me<'_>, name: &str, index: i32, at: [f64; 3]) -> Option<Piece> {
+     let e = me.level.spawn_entity(me.host, &format!("twilightforest:{name}"), at, &EntitySpawn::new(SpawnBody::General))?;
+-    let l = Limb { owner: me.e.id() as i32, index, a: 0, b: 0 };
+-    let _ = keys()?.limb.set(&mut *me.host, Holder::Entity(e.id()), l);
+-    on(&OWNERS, |m| m.insert(e.id(), me.e.id()));
++    let l = Limb { owner: me.e.wire_id(), index, a: 0, b: 0 };
++    let _ = keys()?.limb.set(&mut *me.host, Holder::Entity(e.id().get()), l);
++    on(&OWNERS, |m| m.insert(e.id().get(), me.e.id().get()));
+     Some(Piece { e, at, yaw: 0.0, pitch: 0.0, fuse: 0 })
+ }
+ impl Piece {
+@@ -109,7 +109,7 @@ impl Piece {
+         if limb(me.host, self.e) != Some(l)
+             && let Some(k) = keys()
+         {
+-            let _ = k.limb.set(&mut *me.host, Holder::Entity(self.e.id()), l);
++            let _ = k.limb.set(&mut *me.host, Holder::Entity(self.e.id().get()), l);
+         }
+     }
+     pub fn put(&mut self, me: &mut Me<'_>, at: [f64; 3], yaw: f32, pitch: f32) {
+@@ -122,7 +122,7 @@ impl Piece {
+ pub fn near(host: &dyn Host, level: LevelRef, lo: [f64; 3], hi: [f64; 3], but: i32) -> Vec<EntityRef> {
+     let mut found = Vec::new();
+     let _ = level.visit_entities_in(host, lo, hi, &mut |e| {
+-        if on(&OWNERS, |m| m.get(&e.id()).is_some_and(|o| *o as i32 != but)) {
++        if on(&OWNERS, |m| m.get(&e.id().get()).is_some_and(|o| *o as i32 != but)) {
+             found.push(e);
+         }
+         std::ops::ControlFlow::Continue(())
+diff --git a/src/mobs/boss/queen.rs b/src/mobs/boss/queen.rs
+index 618c1c0..0c4b469 100644
+--- a/src/mobs/boss/queen.rs
++++ b/src/mobs/boss/queen.rs
+@@ -43,7 +43,7 @@ fn reset(me: &mut Me<'_>, q: &mut Queen) {
+ fn crystals(me: &Me<'_>) -> usize {
+     let at = me.at();
+     let all = beings(me.host, me.level, [at[0] - 32.0, at[1] - 16.0, at[2] - 32.0], [at[0] + 33.0, at[1] + 17.0, at[2] + 33.0], Some(me.e));
+-    all.into_iter().filter(|w| known(w.id()).is_some_and(|k| k.0 == Kind::IceCrystal)).count()
++    all.into_iter().filter(|w| known(w.id().get()).is_some_and(|k| k.0 == Kind::IceCrystal)).count()
+ }
+ /// `makeNewHoverSpot`
+ fn hover(me: &mut Me<'_>, q: &mut Queen, t: EntityRef, up: f64, wide: f64) {
+@@ -186,7 +186,7 @@ fn breathe(me: &mut Me<'_>) {
+     let from = [at[0], at[1] + 0.25, at[2]];
+     let hit = {
+         let host = &*me.host;
+-        let mine = me.e.id() as i32;
++        let mine = me.e.wire_id();
+         let limbs = parts::near(host, me.level, at.map(|c| c - 20.0), at.map(|c| c + 20.0), mine);
+         me.level
+             .ray_trace_nearest_entity(host, from, crate::items::along(from, v, 20.0), 0.1, Some(me.e), &mut |x| host.living(x).map_or_else(|| limbs.contains(&x), |w| fair(host, w)))
+@@ -214,7 +214,7 @@ fn crystal(me: &mut Me<'_>, t: EntityRef) {
+             }
+         }
+     }
+-    with(me.host, e.id(), |c| {
++    with(me.host, e.id().get(), |c| {
+         c.mark(TEMPORARY, true);
+         c.mob.set_target(c.host, foe);
+     });
+@@ -243,7 +243,7 @@ fn shields(me: &mut Me<'_>, b: &mut Boss, at: [f64; 3]) {
+         }
+         for w in beings(me.host, me.level, [to[0] - 0.175, to[1] + 0.2, to[2] - 0.175], [to[0] + 0.175, to[1] + 0.55, to[2] + 0.175], Some(me.e)) {
+             let e = w.entity();
+-            if !fair(me.host, w) || known(w.id()).is_some_and(|k| k.0 == Kind::IceCrystal) {
++            if !fair(me.host, w) || known(w.id().get()).is_some_and(|k| k.0 == Kind::IceCrystal) {
+                 continue;
+             }
+             let d = unit(sub(e.position(me.host).unwrap_or(to), to));
+diff --git a/src/mobs/boss/yeti.rs b/src/mobs/boss/yeti.rs
+index cdfd977..42ff2d5 100644
+--- a/src/mobs/boss/yeti.rs
++++ b/src/mobs/boss/yeti.rs
+@@ -22,7 +22,7 @@ fn cry(me: &mut Me<'_>, name: &str) {
+ pub fn think(me: &mut Me<'_>, b: &mut Boss) {
+     let y = &mut b.yeti;
+     let prey = me.prey();
+-    let now = prey.map_or(0, |t| t.id());
++    let now = prey.map_or(0, |t| t.id().get());
+     if now != 0 && now != y.prey {
+         cry(me, "alert");
+     }
+diff --git a/src/mobs/hurt.rs b/src/mobs/hurt.rs
+index d43d069..6e45182 100644
+--- a/src/mobs/hurt.rs
++++ b/src/mobs/hurt.rs
+@@ -184,9 +184,9 @@ fn grab(me: &mut Me<'_>, victim: EntityRef) -> bool {
+ /// Suelta a quien lleve encima.
+ pub fn release(host: &mut dyn ServerHost, from: EntityRef) -> Option<EntityRef> {
+     let who = rider(host, from)?;
+-    locked(&LOOSE).push(who.id());
++    locked(&LOOSE).push(who.id().get());
+     who.stop_riding(host);
+-    locked(&LOOSE).retain(|x| *x != who.id());
++    locked(&LOOSE).retain(|x| *x != who.id().get());
+     Some(who)
+ }
+ /// `HostileMountEvents`: de un captor no se baja nadie por su cuenta.
+@@ -202,7 +202,7 @@ pub fn dismount(host: &dyn Host, event: &EntityMountEvent<'_>) -> bool {
+ /// luego para todo golpe de un jugador a su montura, así que `Player.attack` se hace aquí.
+ pub fn struggle(host: &mut dyn ServerHost, event: &AttackEntityEvent<'_>) -> bool {
+     let Some(p) = host.players().acting_player() else { return false };
+-    let me = p.entity();
++    let Some(me) = crate::body_of(host, p) else { return false };
+     let Some(it) = host.entity(id(event.entity)).filter(|e| me.vehicle(&*host) == Some(*e)) else { return false };
+     if !matches!(species(&*host, it), Some(Kind::Yeti | Kind::AlphaYeti | Kind::PinchBeetle)) {
+         return false;
+@@ -282,7 +282,7 @@ pub fn settle(host: &mut dyn ServerHost, level: LevelRef) {
+             After::Rider { victim, by } => {
+                 let Some(victim) = host.entity(victim) else { continue };
+                 let Some(jockey) = host.entity(by).and_then(|e| rider(host, e)) else { continue };
+-                with(host, jockey.id(), |me| {
++                with(host, jockey.id().get(), |me| {
+                     if me.m.timer > 0 {
+                         return;
+                     }
+@@ -459,7 +459,7 @@ fn land(host: &mut dyn ServerHost, victim: u32, by: u32, fire: bool, amount: f32
+                     me.shove([0.0, 0.25, 0.0]);
+                 }
+                 let at = me.at();
+-                if let Ok(Some(loot)) = me.level.roll_loot(me.host, "twilightforest:gameplay/death_tome_hurt", at, None, Some(me.e)) {
++                if let Ok(Some(loot)) = me.level.roll_loot(me.host, "twilightforest:gameplay/death_tome_hurt", at, None, Some(me.e), 0.0) {
+                     for s in loot {
+                         let _ = me.e.spawn_at_location(me.host, s, 1.0);
+                     }
+@@ -502,7 +502,7 @@ pub fn died(host: &mut dyn ServerHost, entity: u32) {
+                     let k = f64::from(size) / 4.0;
+                     let q = [at[0] + (f64::from(i % 2) - 0.5) * k, at[1] + 0.5, at[2] + (f64::from(i / 2) - 0.5) * k];
+                     if let Some(small) = hatch(host, level, "twilightforest:maze_slime", q, SpawnReason::Triggered) {
+-                        with(host, small.id(), |me| spawn::slime(me.host, me.who, &mut me.m, size / 2));
++                        with(host, small.id().get(), |me| spawn::slime(me.host, me.who, &mut me.m, size / 2));
+                     }
+                 }
+             }
+@@ -510,7 +510,7 @@ pub fn died(host: &mut dyn ServerHost, entity: u32) {
+         Kind::Kobold => {
+             // Los que lo ven morir salen corriendo.
+             for w in crate::items::beings(host, level, at.map(|v| v - 4.0), at.map(|v| v + 4.0), Some(e)) {
+-                mind(w.id(), |m| {
++                mind(w.id().get(), |m| {
+                     if m.kind == Kind::Kobold {
+                         m.timer = 40;
+                     }
+diff --git a/src/mobs/mod.rs b/src/mobs/mod.rs
+index 55313cc..b765b63 100644
+--- a/src/mobs/mod.rs
++++ b/src/mobs/mod.rs
+@@ -323,13 +323,13 @@ struct Hold;
+ impl Goal for Hold {
+     fn can_use(&mut self, cx: &mut GoalContext<'_>) -> bool {
+         let id = cx.mob().entity().id();
+-        if known(id).is_none() {
++        if known(id.get()).is_none() {
+             let mut s = STRAYS.lock().unwrap_or_else(PoisonError::into_inner);
+-            if !s.contains(&id) {
+-                s.push(id);
++            if !s.contains(&id.get()) {
++                s.push(id.get());
+             }
+         }
+-        busy(id)
++        busy(id.get())
+     }
+     fn is_interruptable(&self) -> bool {
+         false
+@@ -353,7 +353,7 @@ pub fn size(host: &dyn Host, event: &mut EntitySizeEvent<'_>) {
+         // El resto de su sitio lo ocupan sus trozos.
+         Kind::Hydra => s = [6.0, 6.0, s[2]],
+         Kind::PinchBeetle if e.is_vehicle(host) == Some(true) => s = [2.2, 1.6, s[2]],
+-        Kind::KnightPhantom if known(e.id()).is_some_and(|k| k.1 & CHARGING != 0) => s = [1.75, 4.0, 3.4],
++        Kind::KnightPhantom if known(e.id().get()).is_some_and(|k| k.1 & CHARGING != 0) => s = [1.75, 4.0, 3.4],
+         _ if baby => {
+             let k = 0.5;
+             s = [s[0] * k, s[1] * k, if kind == Kind::SkeletonDruid { 0.93 } else { s[2] * k }];
+@@ -371,10 +371,10 @@ static BORN: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+ pub fn hatch(host: &mut dyn ServerHost, level: LevelRef, id: &str, at: [f64; 3], why: SpawnReason) -> Option<EntityRef> {
+     let e = level.spawn_mob(host, id, at, why)?;
+     if let Some(kind) = species(host, e)
+-        && known(e.id()).is_none()
++        && known(e.id().get()).is_none()
+     {
+         settle(host, e, kind, true);
+-        BORN.lock().unwrap_or_else(PoisonError::into_inner).push(e.id());
++        BORN.lock().unwrap_or_else(PoisonError::into_inner).push(e.id().get());
+     }
+     Some(e)
+ }
+@@ -383,10 +383,10 @@ pub fn joined(host: &mut dyn ServerHost, event: &EntityJoinLevelEvent<'_>) {
+     let e = event.subject;
+     let born = {
+         let mut all = BORN.lock().unwrap_or_else(PoisonError::into_inner);
+-        let i = all.iter().position(|id| *id == e.id());
++        let i = all.iter().position(|id| *id == e.id().get());
+         i.map(|i| all.swap_remove(i)).is_some()
+     };
+-    if born && mind(e.id(), |m| m.shown.flags = -1).is_some() {
++    if born && mind(e.id().get(), |m| m.shown.flags = -1).is_some() {
+         if let Some(mob) = host.mob(e) {
+             employ(host, mob, kind);
+         }
+@@ -414,7 +414,7 @@ fn employ(host: &mut dyn ServerHost, mob: MobRef, kind: Kind) {
+ /// Le da a un recién llegado su mente, sus ocupaciones y sus cosas.
+ fn settle(host: &mut dyn ServerHost, e: EntityRef, kind: Kind, fresh: bool) {
+     let (Some(k), Some(mob), Some(who)) = (keys(), host.mob(e), host.living(e)) else { return };
+-    let look = k.look.get(&mut *host, Holder::Entity(e.id()), |v| *v).unwrap_or_default();
++    let look = k.look.get(&mut *host, Holder::Entity(e.id().get()), |v| *v).unwrap_or_default();
+     let mut mind = Mind::new(kind, look);
+     mind.home = e.level(host);
+     employ(host, mob, kind);
+@@ -424,8 +424,8 @@ fn settle(host: &mut dyn ServerHost, e: EntityRef, kind: Kind, fresh: bool) {
+     if fresh && look != Look::default() {
+         mind.look = look;
+     }
+-    on(&KNOWN, |m| m.insert(e.id(), (kind, mind.look.flags)));
+-    on(&MINDS, |m| m.insert(e.id(), mind));
++    on(&KNOWN, |m| m.insert(e.id().get(), (kind, mind.look.flags)));
++    on(&MINDS, |m| m.insert(e.id().get(), mind));
+ }
+ pub fn left(id: u32) {
+     on(&KNOWN, |m| m.remove(&id));
+@@ -494,7 +494,7 @@ pub fn tick(host: &mut dyn ServerHost, level: LevelRef) {
+         let pose = Pose {
+             at: me.at(),
+             yaw: e.body_yaw(me.host).unwrap_or(0.0),
+-            rider: me.rider().map(|r| r.id()),
++            rider: me.rider().map(|r| r.id()).map(EntityId::get),
+             riding: e.is_passenger(me.host) == Some(true),
+             size: me.m.look.a,
+         };
+@@ -568,18 +568,18 @@ impl Me<'_> {
+         }
+         let first = self.m.shown.flags == -1;
+         self.m.shown = self.m.look;
+-        on(&KNOWN, |m| m.insert(self.e.id(), (self.m.kind, self.m.look.flags)));
++        on(&KNOWN, |m| m.insert(self.e.id().get(), (self.m.kind, self.m.look.flags)));
+         if let Some(k) = keys()
+             && !(first && self.m.look == Look::default())
+         {
+-            let _ = k.look.set(&mut *self.host, Holder::Entity(self.e.id()), self.m.look);
++            let _ = k.look.set(&mut *self.host, Holder::Entity(self.e.id().get()), self.m.look);
+         }
+     }
+     /// Le cuenta al cliente lo que lleva, si ha cambiado.
+     fn wear(&mut self) {
+         let (host, who) = (&*self.host, self.who);
+         let gear: Gear = SLOTS.map(|(_, slot)| who.with_equipment(host, slot, |s| s.item()).and_then(|i| i.id(host).map(str::to_owned)).unwrap_or_default());
+-        let holder = Holder::Entity(self.e.id());
++        let holder = Holder::Entity(self.e.id().get());
+         if let Some(k) = keys()
+             && k.gear.get_existing(&mut *self.host, holder, |g| g.cloned().unwrap_or_default()).unwrap_or_default() != gear
+         {
+@@ -657,7 +657,7 @@ impl Me<'_> {
+         self.random(|r| (r.next_float() - r.next_float()) * 0.2) + base
+     }
+     pub fn busy(&mut self, yes: bool) {
+-        on(&BUSY, |m| if yes { m.insert(self.e.id(), ()) } else { m.remove(&self.e.id()) });
++        on(&BUSY, |m| if yes { m.insert(self.e.id().get(), ()) } else { m.remove(&self.e.id().get()) });
+     }
+     pub fn go(&mut self, at: [f64; 3], speed: f64) -> bool {
+         self.mob.move_to(self.host, at, speed)
+@@ -733,5 +733,5 @@ impl Me<'_> {
+ }
+ /// Ni en creativo ni de espectador.
+ pub fn fair(host: &dyn Host, who: LivingRef) -> bool {
+-    who.player(host).is_none_or(|p| p.is_creative(host) != Some(true) && p.entity().spectator(host) != Some(true))
++    who.player(host).is_none_or(|p| p.is_creative(host) != Some(true) && crate::body_of(host, p).is_some_and(|e| e.spectator(host) != Some(true)))
+ }
+diff --git a/src/mobs/nature.rs b/src/mobs/nature.rs
+index 2b65951..414146a 100644
+--- a/src/mobs/nature.rs
++++ b/src/mobs/nature.rs
+@@ -53,7 +53,7 @@ fn breed(me: &mut Me<'_>) {
+         if me.m.age % 20 == 0 && me.mob.is_done(me.host) == Some(true) {
+             let (c, kind) = (me.at(), me.m.kind);
+             let near = beings(me.host, me.level, [c[0] - 8.0, c[1] - 4.0, c[2] - 8.0], [c[0] + 8.0, c[1] + 4.0, c[2] + 8.0], Some(me.e));
+-            let parent = near.into_iter().filter(|w| known(w.id()).is_some_and(|k| k.0 == kind) && w.baby(me.host) != Some(true)).map(|w| (me.far(w.entity()), w)).min_by(|a, b| a.0.total_cmp(&b.0));
++            let parent = near.into_iter().filter(|w| known(w.id().get()).is_some_and(|k| k.0 == kind) && w.baby(me.host) != Some(true)).map(|w| (me.far(w.entity()), w)).min_by(|a, b| a.0.total_cmp(&b.0));
+             if let Some((far, w)) = parent
+                 && far > 3.0
+                 && let Some(p) = w.entity().position(me.host)
+@@ -76,7 +76,7 @@ fn breed(me: &mut Me<'_>) {
+     }
+     let (c, kind) = (me.at(), me.m.kind);
+     let near = beings(me.host, me.level, c.map(|v| v - 8.0), c.map(|v| v + 8.0), Some(me.e));
+-    let mate = near.into_iter().find(|w| known(w.id()).is_some_and(|k| k.0 == kind) && mind(w.id(), |m| m.love > 0) == Some(true));
++    let mate = near.into_iter().find(|w| known(w.id().get()).is_some_and(|k| k.0 == kind) && mind(w.id().get(), |m| m.love > 0) == Some(true));
+     let Some(mate) = mate else {
+         me.m.timer = 0;
+         me.busy(false);
+@@ -97,13 +97,13 @@ fn breed(me: &mut Me<'_>) {
+     me.m.rest = 6000;
+     me.m.timer = 0;
+     me.busy(false);
+-    let other = mind(mate.id(), |m| {
++    let other = mind(mate.id().get(), |m| {
+         m.love = 0;
+         m.rest = 6000;
+         m.timer = 0;
+         m.look.a
+     });
+-    on(&BUSY, |b| b.remove(&mate.id()));
++    on(&BUSY, |b| b.remove(&mate.id().get()));
+     let id = format!("twilightforest:{}", kind.name());
+     let odd = me.roll(20) == 0 && kind == Kind::DwarfRabbit;
+     let color = if odd { me.roll(3) } else if me.roll(2) == 0 { me.m.look.a } else { other.unwrap_or(0) };
+@@ -111,7 +111,7 @@ fn breed(me: &mut Me<'_>) {
+         if let Some(m) = me.host.mob(cub) {
+             m.set_baby(me.host, true);
+         }
+-        mind(cub.id(), |m| m.look = Look { a: color, ..m.look });
++        mind(cub.id().get(), |m| m.look = Look { a: color, ..m.look });
+     }
+     let xp = me.roll(7) as u32 + 1;
+     me.level.award_experience(me.host, c[0], c[1], c[2], xp);
+@@ -248,7 +248,7 @@ fn ram(me: &mut Me<'_>) {
+         if me.m.timer > 80 {
+             me.mark(SHEARED, true);
+             let at = me.at();
+-            if let Ok(Some(loot)) = me.level.roll_loot(me.host, "twilightforest:gameplay/questing_ram_rewards", at, None, Some(me.e)) {
++            if let Ok(Some(loot)) = me.level.roll_loot(me.host, "twilightforest:gameplay/questing_ram_rewards", at, None, Some(me.e), 0.0) {
+                 for s in loot {
+                     let _ = me.e.spawn_at_location(me.host, s, 1.0);
+                 }
+@@ -343,10 +343,12 @@ pub fn interact(side: HostSide<'_>, event: &EntityInteractEvent<'_>) -> Option<I
+     };
+     let e = host.entity(u32::try_from(event.entity).ok()?)?;
+     let player = host.players().acting_player()?;
+-    let done = hurt::with(host, e.id(), |me| serve(me, player, &id)).unwrap_or(false);
++    let done = hurt::with(host, e.id().get(), |me| serve(me, player, &id)).unwrap_or(false);
+     if done && !id.is_empty() {
+-        let mut by = crate::items::By { level: e.level(host)?, player, hand: event.hand, host };
+-        by.consume();
++        let level = e.level(host)?;
++        if let Some(mut by) = crate::items::By::of(host, level, player, event.hand) {
++            by.consume();
++        }
+     }
+     Some(if done { InteractionResult::Success } else { InteractionResult::Pass })
+ }
+@@ -375,7 +377,7 @@ fn serve(me: &mut Me<'_>, player: PlayerRef, id: &str) -> bool {
+             me.mark(SHEARED, true);
+             me.sound("raven.squawk", 1.0, 1.0);
+             let at = me.at();
+-            if let Ok(Some(loot)) = me.level.roll_loot(me.host, "twilightforest:gameplay/raven_interaction", at, None, Some(me.e)) {
++            if let Ok(Some(loot)) = me.level.roll_loot(me.host, "twilightforest:gameplay/raven_interaction", at, None, Some(me.e), 0.0) {
+                 for s in loot {
+                     let _ = me.e.spawn_at_location(me.host, s, 0.2);
+                 }
+@@ -413,15 +415,15 @@ impl EntityPart for Fleece {
+         let id = event.entity.id();
+         let k = keys()?;
+         let look = match side {
+-            HostSide::Server(h) => k.look.get(h, Holder::Entity(id), |v| *v),
+-            HostSide::Client(h) => k.look.get(h, Holder::Entity(id), |v| *v),
++            HostSide::Server(h) => k.look.get(h, Holder::Entity(id.get()), |v| *v),
++            HostSide::Client(h) => k.look.get(h, Holder::Entity(id.get()), |v| *v),
+         };
+         Some(!look.unwrap_or_default().is(SHEARED))
+     }
+     fn on_sheared(&self, side: HostSide<'_>, event: &mut OnShearedEvent<'_>) {
+         let HostSide::Server(host) = side else { return };
+         let id = event.entity.id();
+-        let got = hurt::with(host, id, |me| {
++        let got = hurt::with(host, id.get(), |me| {
+             me.mark(SHEARED, true);
+             me.sound("minecraft:entity.sheep.shear", 1.0, 1.0);
+             (me.m.look.a, me.roll(3) + 1)
+diff --git a/src/mobs/shots.rs b/src/mobs/shots.rs
+index fc6dacf..9f32666 100644
+--- a/src/mobs/shots.rs
++++ b/src/mobs/shots.rs
+@@ -191,11 +191,11 @@ impl EntityPart for Flight {
+                 event.accepted = true;
+                 let k = if self.0 == Shot::Fireball { 1.0 } else { 1.5 };
+                 let _ = e.set_delta_movement(&mut *host, d.map(|v| v * k));
+-                on(&AIR, |m| m.remove(&e.id()));
++                on(&AIR, |m| m.remove(&e.id().get()));
+                 if let Some(k) = keys() {
+                     let mut load = load(host, e);
+-                    load.owner = by.id() as i32;
+-                    let _ = k.shot.set(&mut *host, Holder::Entity(e.id()), load);
++                    load.owner = by.wire_id();
++                    let _ = k.shot.set(&mut *host, Holder::Entity(e.id().get()), load);
+                 }
+             }
+             Shot::Bomb if direct && !blast => {
+@@ -208,11 +208,11 @@ impl EntityPart for Flight {
+ }
+ pub fn pack(host: &mut dyn ServerHost, e: EntityRef, load: Load) {
+     if let Some(k) = keys() {
+-        let _ = k.shot.set(host, Holder::Entity(e.id()), load);
++        let _ = k.shot.set(host, Holder::Entity(e.id().get()), load);
+     }
+ }
+ fn load(host: &mut dyn ServerHost, e: EntityRef) -> Load {
+-    keys().and_then(|k| k.shot.get(host, Holder::Entity(e.id()), Load::clone).ok()).unwrap_or_default()
++    keys().and_then(|k| k.shot.get(host, Holder::Entity(e.id().get()), Load::clone).ok()).unwrap_or_default()
+ }
+ fn fly(shot: Shot, host: &mut dyn ServerHost, e: EntityRef, at: [f64; 3], v: [f64; 3]) {
+     let (Some(k), Some(level)) = (keys(), e.level(host)) else { return };
+@@ -226,7 +226,7 @@ fn fly(shot: Shot, host: &mut dyn ServerHost, e: EntityRef, at: [f64; 3], v: [f6
+         return crate::blocks::slider::slide(host, level, e, at, v, age, &load);
+     }
+     let owner = u32::try_from(load.owner).ok().filter(|o| *o != 0).and_then(|id| host.entity(id));
+-    let air = on(&AIR, |m| m.get(&e.id()).copied());
++    let air = on(&AIR, |m| m.get(&e.id().get()).copied());
+     match (shot, air) {
+         (Shot::Ball | Shot::Cube, _) => return crate::items::thrown::fly(shot, host, level, e, [at, v], owner),
+         (Shot::Charm, _) => return crate::items::charms::orbit(host, level, e, owner, age, &load.block),
+@@ -268,8 +268,8 @@ fn fly(shot: Shot, host: &mut dyn ServerHost, e: EntityRef, at: [f64; 3], v: [f6
+                 let Some(w) = host.living(x) else { return limbs.contains(&x) };
+                 match shot {
+                     // Los rayos de un lich no paran en otro, ni en uno que está desapareciendo.
+-                    Shot::Bolt | Shot::Bomb if known(x.id()).is_some_and(|(k, f)| k == Kind::Lich && (!player || f & DAZED != 0)) => return false,
+-                    Shot::Weapon if known(x.id()).is_some_and(|(k, _)| k == Kind::KnightPhantom) => return false,
++                    Shot::Bolt | Shot::Bomb if known(x.id().get()).is_some_and(|(k, f)| k == Kind::Lich && (!player || f & DAZED != 0)) => return false,
++                    Shot::Weapon if known(x.id().get()).is_some_and(|(k, _)| k == Kind::KnightPhantom) => return false,
+                     _ => {}
+                 }
+                 w.player(host).is_none() || fair(host, w)
+@@ -280,11 +280,11 @@ fn fly(shot: Shot, host: &mut dyn ServerHost, e: EntityRef, at: [f64; 3], v: [f6
+     if let Some(hit) = struck {
+         // Pasada la primera parte, el lich devuelve lo que le tiran hacia arriba.
+         if matches!(shot, Shot::Bolt | Shot::Bomb)
+-            && known(hit.entity.id()).is_some_and(|(k, f)| k == Kind::Lich && f & (SHIELD | TEMPORARY) == 0)
++            && known(hit.entity.id().get()).is_some_and(|(k, f)| k == Kind::Lich && f & (SHIELD | TEMPORARY) == 0)
+         {
+             let d = level.with_random(&mut *host, |r| [0.5 - r.next_double(), 0.5 - r.next_double()]).unwrap_or_default();
+             let _ = e.set_delta_movement(&mut *host, [d[0] * 0.75, 1.125, d[1] * 0.75]);
+-            let _ = k.shot.set(&mut *host, Holder::Entity(e.id()), Load { owner: hit.entity.id() as i32, ..load });
++            let _ = k.shot.set(&mut *host, Holder::Entity(e.id().get()), Load { owner: hit.entity.wire_id(), ..load });
+             hit.entity.play_sound(host, "twilightforest:entity.twilightforest.fortification_shield.block", 0.5, 1.5);
+             return;
+         }
+@@ -294,8 +294,8 @@ fn fly(shot: Shot, host: &mut dyn ServerHost, e: EntityRef, at: [f64; 3], v: [f6
+         {
+             let speed = v.iter().map(|c| c * c).sum::<f64>().sqrt();
+             let _ = e.set_delta_movement(&mut *host, d.map(|c| c * speed));
+-            on(&AIR, |m| m.remove(&e.id()));
+-            let _ = k.shot.set(&mut *host, Holder::Entity(e.id()), Load { owner: hit.entity.id() as i32, ..load });
++            on(&AIR, |m| m.remove(&e.id().get()));
++            let _ = k.shot.set(&mut *host, Holder::Entity(e.id().get()), Load { owner: hit.entity.wire_id(), ..load });
+             return;
+         }
+         if hurt(shot, host, level, e, hit.entity, owner, &load) {
+@@ -310,7 +310,7 @@ fn fly(shot: Shot, host: &mut dyn ServerHost, e: EntityRef, at: [f64; 3], v: [f6
+         let rest = |host: &mut dyn ServerHost, v: [f64; 3]| {
+             let _ = e.set_pos(&mut *host, hit.location);
+             let _ = e.set_delta_movement(&mut *host, v);
+-            on(&AIR, |m| m.insert(e.id(), Air { landed: age, top: at[1] }));
++            on(&AIR, |m| m.insert(e.id().get(), Air { landed: age, top: at[1] }));
+         };
+         match shot {
+             Shot::Ice => {
+@@ -355,7 +355,7 @@ pub fn parries(host: &dyn Host, who: EntityRef) -> Option<[f64; 3]> {
+     if fresh { who.view_vector(host) } else { None }
+ }
+ pub fn gone(host: &mut dyn ServerHost, e: EntityRef) {
+-    on(&AIR, |m| m.remove(&e.id()));
++    on(&AIR, |m| m.remove(&e.id().get()));
+     e.discard(host);
+ }
+ /// Todo lo que se puede golpear en una caja: seres vivos y trozos de jefe.
+@@ -366,7 +366,7 @@ fn crowd(host: &dyn Host, level: LevelRef, lo: [f64; 3], hi: [f64; 3], mine: i32
+ }
+ /// `FallingIce`: cuelga, avisa y cae.
+ fn drop_ice(host: &mut dyn ServerHost, level: LevelRef, e: EntityRef, at: [f64; 3], v: [f64; 3], age: i32, load: &Load) {
+-    let top = on(&AIR, |m| m.entry(e.id()).or_insert(Air { landed: 0, top: at[1] }).top);
++    let top = on(&AIR, |m| m.entry(e.id().get()).or_insert(Air { landed: 0, top: at[1] }).top);
+     let Some(ice) = host.block_state_id(if load.block.is_empty() { "minecraft:packed_ice" } else { &load.block }) else { return gone(host, e) };
+     let dust = keys().and_then(|k| k.particles.get("block")).copied();
+     let mut v = v;
+@@ -401,7 +401,7 @@ fn drop_ice(host: &mut dyn ServerHost, level: LevelRef, e: EntityRef, at: [f64;
+     if far >= 0.0 {
+         let hurt = (far * [0.0, 0.5, 1.0, 2.0][hardness(host, level) as usize & 3]).floor().min(100.0) as f32;
+         for x in crowd(host, level, [land[0] - 1.5, y, land[2] - 1.5], [land[0] + 1.5, y + 1.0, land[2] + 1.5], load.owner) {
+-            if known(x.id()).is_none_or(|(k, _)| k != Kind::AlphaYeti) {
++            if known(x.id().get()).is_none_or(|(k, _)| k != Kind::AlphaYeti) {
+                 x.hurt(host, "twilightforest:falling_ice", hurt, None, None);
+             }
+         }
+@@ -430,7 +430,7 @@ fn freeze(host: &mut dyn ServerHost, level: LevelRef, e: EntityRef, at: [f64; 3]
+     if t % 20 == 1 {
+         let Some(ice) = host.block_state_id("minecraft:ice") else { return };
+         for x in crate::items::beings(host, level, [at[0] - 3.5, at[1] - 2.0, at[2] - 3.5], [at[0] + 3.5, at[1] + 3.0, at[2] + 3.5], owner) {
+-            if known(x.id()).is_some_and(|(k, _)| k == Kind::Yeti) {
++            if known(x.id().get()).is_some_and(|(k, _)| k == Kind::Yeti) {
+                 let p = crate::items::floor(x.entity().position(host).unwrap_or(at));
+                 for q in [p, [p[0], p[1] + 1, p[2]]] {
+                     let _ = level.set_block(host, q, ice, all());
+@@ -509,7 +509,7 @@ fn smoulder(host: &mut dyn ServerHost, level: LevelRef, e: EntityRef, [at, v]: [
+     let hits = matches!(level.clip(host, low, next, ClipBlock::Collider, ClipFluid::None, CollisionContext::Empty), Ok(ClipOutcome::Hit(h)) if !h.miss);
+     let touch = crowd(host, level, [at[0] - 0.4, at[1], at[2] - 0.4], [at[0] + 0.4, at[1] + 0.75, at[2] + 0.4], load.owner)
+         .into_iter()
+-        .any(|x| x.id() as i32 != load.owner && host.living(x).is_none_or(|w| fair(host, w)));
++        .any(|x| x.wire_id() != load.owner && host.living(x).is_none_or(|w| fair(host, w)));
+     if hits || touch || e.tick_count(host).unwrap_or(0) - a.landed >= 80 {
+         burst(Shot::Mortar, host, e, at);
+         return;
+@@ -548,7 +548,7 @@ fn hurt(shot: Shot, host: &mut dyn ServerHost, level: LevelRef, e: EntityRef, to
+             to.hurt(host, "twilightforest:snowball_fight", 2.0, Some(e), owner);
+         }
+         Shot::Block => {
+-            if known(to.id()).is_some_and(|(k, _)| k == Kind::Troll) {
++            if known(to.id().get()).is_some_and(|(k, _)| k == Kind::Troll) {
+                 return false;
+             }
+             to.hurt(host, "twilightforest:thrown_block", 6.0, Some(e), owner);
+@@ -669,7 +669,7 @@ pub fn explode(host: &mut dyn ServerHost, level: LevelRef, l: Burst) {
+     BOMB.store(false, std::sync::atomic::Ordering::Relaxed);
+     if shot == Shot::Mortar {
+         for x in crowd(host, level, at.map(|v| v - 1.4), at.map(|v| v + 1.6), l.owner) {
+-            let safe = x.id() as i32 == l.owner || known(x.id()).is_some_and(|(k, _)| k.fireproof() && k != Kind::Hydra);
++            let safe = x.wire_id() == l.owner || known(x.id().get()).is_some_and(|(k, _)| k.fireproof() && k != Kind::Hydra);
+             if !safe && x.hurt(host, "twilightforest:hydra_mortar", 18.0, None, owner) == Some(true) && host.living(x).is_some() {
+                 x.set_remaining_fire_ticks(host, 100);
+             }
+@@ -709,7 +709,7 @@ pub fn fling(host: &mut dyn ServerHost, level: LevelRef, owner: EntityRef, shot:
+     spawn.owner = Some(owner);
+     spawn.rotation = Some([v[0].atan2(v[2]).to_degrees() as f32, v[1].atan2(v[0].hypot(v[2])).to_degrees() as f32]);
+     let e = level.spawn_entity(host, shot.id(), [from[0], from[1] - 0.1 - shot.rise(), from[2]], &spawn)?;
+-    let _ = keys()?.shot.set(&mut *host, Holder::Entity(e.id()), Load { owner: owner.id() as i32, ..Load::default() });
++    let _ = keys()?.shot.set(&mut *host, Holder::Entity(e.id().get()), Load { owner: owner.wire_id(), ..Load::default() });
+     Some(e)
+ }
+ /// Lo que dispara un dispensador, sin dueño.
+@@ -721,7 +721,7 @@ pub fn launch(host: &mut dyn ServerHost, level: LevelRef, shot: Shot, from: [f64
+     spawn.velocity = v;
+     spawn.rotation = Some([v[0].atan2(v[2]).to_degrees() as f32, v[1].atan2(v[0].hypot(v[2])).to_degrees() as f32]);
+     let e = level.spawn_entity(host, shot.id(), [from[0], from[1] - shot.rise(), from[2]], &spawn)?;
+-    let _ = keys()?.shot.set(&mut *host, Holder::Entity(e.id()), Load::default());
++    let _ = keys()?.shot.set(&mut *host, Holder::Entity(e.id().get()), Load::default());
+     Some(e)
+ }
+ /// `Projectile.shoot`: hacia `d`, con la mala puntería de un monstruo.
+@@ -740,6 +740,6 @@ pub fn cast(me: &mut Me<'_>, shot: Shot, from: [f64; 3], d: [f64; 3], speed: f64
+     spawn.owner = Some(me.e);
+     spawn.rotation = Some([v[0].atan2(v[2]).to_degrees() as f32, v[1].atan2((v[0] * v[0] + v[2] * v[2]).sqrt()).to_degrees() as f32]);
+     let e = me.level.spawn_entity(me.host, shot.id(), from, &spawn)?;
+-    let _ = keys()?.shot.set(&mut *me.host, Holder::Entity(e.id()), Load { owner: me.e.id() as i32, block: block.to_owned(), n });
++    let _ = keys()?.shot.set(&mut *me.host, Holder::Entity(e.id().get()), Load { owner: me.e.wire_id(), block: block.to_owned(), n });
+     Some(e)
+ }
+diff --git a/src/mobs/spawn.rs b/src/mobs/spawn.rs
+index a510c4b..0bfa4c8 100644
+--- a/src/mobs/spawn.rs
++++ b/src/mobs/spawn.rs
+@@ -209,7 +209,7 @@ pub fn crowded(host: &dyn Host, level: LevelRef, kind: Kind, p: [f64; 3]) -> boo
+     matches!(kind, Kind::GiantMiner | Kind::ArmoredGiant)
+         && beings(host, level, [p[0] - 50.0, p[1] - 5.0, p[2] - 50.0], [p[0] + 50.0, p[1] + 5.0, p[2] + 50.0], None)
+             .iter()
+-            .filter(|w| known(w.id()).is_some_and(|(k, _)| matches!(k, Kind::GiantMiner | Kind::ArmoredGiant)))
++            .filter(|w| known(w.id().get()).is_some_and(|(k, _)| matches!(k, Kind::GiantMiner | Kind::ArmoredGiant)))
+             .count()
+             >= 5
+ }
+diff --git a/src/mobs/tricks.rs b/src/mobs/tricks.rs
+index c85c312..d854985 100644
+--- a/src/mobs/tricks.rs
++++ b/src/mobs/tricks.rs
+@@ -195,7 +195,7 @@ fn tome(me: &mut Me<'_>) {
+ pub fn nearest(me: &Me<'_>, range: f64) -> Option<LivingRef> {
+     let mut best: Option<(f64, LivingRef)> = None;
+     for p in crate::progress::around(me.host, me.level, me.at(), range) {
+-        let e = p.entity();
++        let Some(e) = crate::body_of(me.host, p) else { continue };
+         let d = me.far(e);
+         if d <= range
+             && best.is_none_or(|b| d < b.0)
+@@ -412,7 +412,7 @@ fn chain(me: &mut Me<'_>) {
+         let (v, k) = (me.view(), f64::from(me.m.timer) * 0.5);
+         [p[0] + v[0] * k, me.eye()[1] + 0.25, p[2] + v[2] * k]
+     } else {
+-        let turn = orbit(me.level.game_time(me.host).unwrap_or(0), me.e.id()).to_radians();
++        let turn = orbit(me.level.game_time(me.host).unwrap_or(0), me.e.id().get()).to_radians();
+         [p[0] + turn.cos() * 0.9, p[1] + 1.5 - 0.9 / 4.0, p[2] + turn.sin() * 0.9]
+     };
+     if me.m.rest == 0 || me.is(THROWING) {
+@@ -534,7 +534,7 @@ fn kobold(me: &mut Me<'_>) {
+     if me.prey().is_none() && me.roll(40) == 0 {
+         let c = me.at();
+         let pals = beings(me.host, me.level, [c[0] - 16.0, c[1] - 4.0, c[2] - 16.0], [c[0] + 16.0, c[1] + 4.0, c[2] + 16.0], None);
+-        let pals: Vec<[f64; 3]> = pals.iter().filter(|w| known(w.id()).is_some_and(|(k, _)| k == Kind::Kobold)).filter_map(|w| w.entity().position(me.host)).collect();
++        let pals: Vec<[f64; 3]> = pals.iter().filter(|w| known(w.id().get()).is_some_and(|(k, _)| k == Kind::Kobold)).filter_map(|w| w.entity().position(me.host)).collect();
+         if pals.len() > 1 && pals.len() <= 5 {
+             let n = pals.len() as f64;
+             let mid = [0, 1, 2].map(|i| pals.iter().map(|p| p[i]).sum::<f64>() / n);
+@@ -545,8 +545,8 @@ fn kobold(me: &mut Me<'_>) {
+     }
+ }
+ fn lower_goblin(me: &mut Me<'_>) {
+-    let jockey = me.rider().filter(|r| known(r.id()).is_some_and(|(k, _)| k == Kind::UpperGoblinKnight));
+-    let aiming = jockey.and_then(|r| mind(r.id(), |m| m.timer)).unwrap_or(0) > 0;
++    let jockey = me.rider().filter(|r| known(r.id().get()).is_some_and(|(k, _)| k == Kind::UpperGoblinKnight));
++    let aiming = jockey.and_then(|r| mind(r.id().get(), |m| m.timer)).unwrap_or(0) > 0;
+     me.busy(aiming && me.prey().is_some());
+     if aiming {
+         me.stay();
+@@ -1041,7 +1041,7 @@ fn loyal(me: &mut Me<'_>) {
+         me.e.hurt(me.host, "twilightforest:expired", 2.0, None, None);
+     }
+     let Some(boss) = me.who.owner(me.host).and_then(|id| me.host.player(id)) else { return };
+-    let b = boss.entity();
++    let Some(b) = crate::body_of(me.host, boss) else { return };
+     let foe = me.host.living(b).and_then(|w| w.last_attacker(me.host).or_else(|| w.last_hurt_mob(me.host).map(|x| x.0)));
+     let ok = |me: &Me<'_>, t: EntityRef| {
+         let kind = t.kind(me.host).and_then(|k| k.id(me.host)).map(|k| k.as_str().to_owned()).unwrap_or_default();
+diff --git a/src/odds.rs b/src/odds.rs
+index efff9ae..0dd1358 100644
+--- a/src/odds.rs
++++ b/src/odds.rs
+@@ -108,7 +108,7 @@ pub fn thrown(host: &dyn Host, who: EntityRef, by: EntityRef) {
+     all.push((who, by, who.tick_count(host).unwrap_or(0), who.level(host)));
+ }
+ pub fn logged_out(host: &mut dyn ServerHost, player: u128) {
+-    if let Some(v) = host.player(player).and_then(|p| p.entity().vehicle(host)).filter(|v| v.kind(host).is_some_and(|k| k.id(host).is_some_and(|k| captor(&k)))) {
++    if let Some(v) = host.player(player).and_then(|p| crate::body_of(host, p).and_then(|e| e.vehicle(host))).filter(|v| v.kind(host).is_some_and(|k| k.id(host).is_some_and(|k| captor(&k)))) {
+         mobs::hurt::release(host, v);
+     }
+ }
+@@ -117,7 +117,7 @@ pub fn layer(host: &dyn ClientHost, event: &mut GuiLayerPreEvent<'_>) -> bool {
+     if !matches!(event.layer, "minecraft:vehicle_health" | "minecraft:overlay_message") {
+         return false;
+     }
+-    let Some(me) = host.local_player().filter(|p| held(host, p.entity())) else { return false };
++    let Some(me) = host.local_player().filter(|p| crate::body_of(host, *p).is_some_and(|e| held(host, e))) else { return false };
+     if event.layer == "minecraft:vehicle_health" {
+         hunger(host, me, event.draw);
+     }
+@@ -128,7 +128,7 @@ fn hunger(host: &dyn ClientHost, me: PlayerRef, draw: &mut dyn DrawContext) -> O
+         return None;
+     }
+     let level = me.food(host)?.level;
+-    let sick = KEYS.get().and_then(|k| host.living(me.entity())?.effect(host, k.hunger)).is_some();
++    let sick = KEYS.get().and_then(|k| host.living(crate::body_of(host, me)?)?.effect(host, k.hunger)).is_some();
+     let tail = if sick { "_hunger" } else { "" };
+     let [w, h] = draw.size();
+     for i in 0..10 {
+@@ -156,7 +156,7 @@ pub fn incoming(host: &dyn HitHost, event: &LivingIncomingDamageEvent<'_>) -> bo
+     match event.source.damage_type {
+         "minecraft:in_wall" => mobs::captive(who),
+         "minecraft:fall" => {
+-            let by = locked(&THROWN).iter().find(|t| t.0.id() == who).map(|t| t.1);
++            let by = locked(&THROWN).iter().find(|t| t.0.id().get() == who).map(|t| t.1);
+             by.is_some() && hurt(by, false)
+         }
+         "minecraft:mob_attack" => {
+@@ -204,7 +204,7 @@ fn rise(host: &mut dyn ServerHost, level: LevelRef, name: &str, at: [f64; 3], tu
+     let e = level.spawn_entity(host, "minecraft:zombie", at, &spawn)?;
+     let _ = e.set_custom_name(host, Some(Text::literal(name.to_owned())));
+     e.add_tag(host, REMAINS);
+-    locked(&RISEN).push(e.id());
++    locked(&RISEN).push(e.id().get());
+     let mob = host.mob(e)?;
+     mob.set_baby(host, false);
+     mob.set_can_pick_up_loot(host, true);
+@@ -277,7 +277,7 @@ pub fn joined(host: &mut dyn ServerHost, event: &EntityJoinLevelEvent<'_>) {
+         "minecraft:wolf" => (7, &[PREY[0], PREY[1], PREY[3]]),
+         "minecraft:zombie" => {
+             if event.subject.tags(host).is_some_and(|t| t.contains(REMAINS)) {
+-                locked(&RISEN).push(event.subject.id());
++                locked(&RISEN).push(event.subject.id().get());
+             }
+             return;
+         }
+@@ -303,7 +303,7 @@ pub fn tame(host: &dyn Host, event: &LivingChangeTargetEvent<'_>) -> bool {
+     }
+     let Some(me) = host.living(e).filter(|w| w.is_tamed(host) == Some(true)) else { return false };
+     // Lo que ataca su dueño, sí.
+-    let owner = me.owner(host).and_then(|p| host.player(p)).and_then(|p| host.living(p.entity()));
++    let owner = me.owner(host).and_then(|p| host.player(p)).and_then(|p| crate::body_of(host, p)).and_then(|e| host.living(e));
+     !owner.and_then(|o| o.last_hurt_mob(host)).is_some_and(|(t, _)| t == prey)
+ }
+ /// En el Bosque los endermen no se llevan bloques.
+@@ -349,7 +349,7 @@ pub fn clicked(mut host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) ->
+         let c = crate::blocks::center(p);
+         by.level.play_sound(by.host, "minecraft:item.book.put", c, SoundSource::Blocks, 1.0, 1.0, None);
+         if let Some(e) = by.level.spawn_mob(by.host, "twilightforest:death_tome", [c[0], f64::from(p[1]), c[2]], SpawnReason::SpawnItemUse) {
+-            mobs::hurt::with(by.host, e.id(), |me| me.mark(mobs::LECTERN, true));
++            mobs::hurt::with(by.host, e.id().get(), |me| me.mark(mobs::LECTERN, true));
+             by.consume();
+         }
+     }
+@@ -404,7 +404,7 @@ pub fn dressed(host: &mut dyn ServerHost, event: &LivingEquipmentChangeEvent<'_>
+     }
+     let (Some(level), Some(at)) = (e.level(host), e.position(host)) else { return };
+     for p in crate::progress::around(host, level, at, 64.0) {
+-        let _ = k.line.send(host, p, &Song { who: e.id() as i32, on });
++        let _ = k.line.send(host, p, &Song { who: e.wire_id(), on });
+     }
+ }
+ pub fn client_tick(host: &mut dyn ClientHost) {
+diff --git a/src/portal.rs b/src/portal.rs
+index f0c2ad0..a9ceed6 100644
+--- a/src/portal.rs
++++ b/src/portal.rs
+@@ -436,7 +436,7 @@ fn travel(host: &mut dyn ServerHost, entity: EntityRef, from: Pos) -> Option<()>
+ /// Al cambiar de mundo una criatura cambia de número: el nuevo tampoco vuelve a entrar enseguida.
+ fn arrive(host: &mut dyn ServerHost, level: LevelRef, who: mod_api::EntityUuid) -> Option<EntityRef> {
+     let e = level.entity_by_uuid(host, who)?;
+-    state(|s| s.arrived.insert(e.id(), 300));
++    state(|s| s.arrived.insert(e.id().get(), 300));
+     Some(e)
+ }
+ 
+@@ -521,19 +521,20 @@ fn cross(host: &mut dyn ServerHost, level: Option<LevelRef>) {
+ pub fn watch(host: &mut dyn ServerHost, player: PlayerRef) -> Option<()> {
+     let k = KEYS.get()?;
+     let level = player.level(host)?;
+-    if (level.game_time(host)? + i64::from(player.entity().id())) % 20 != 0 {
++    let me = crate::body_of(host, player)?;
++    if (level.game_time(host)? + i64::from(me.id().get())) % 20 != 0 {
+         return None;
+     }
+     let dimension = level.dimension().id(host)?.to_string();
+     if dimension != ORIGIN && dimension != FOREST {
+         return None;
+     }
+-    let [low, high] = player.entity().bounding_box(host)?;
++    let [low, high] = me.bounding_box(host)?;
+     let mut found = None;
+     let _ = level.visit_entities_in(host, low.map(|v| v - 32.0), high.map(|v| v + 32.0), &mut |e| {
+         let gem = host.item_entity(e).is_some_and(|i| {
+             i.with_stack(host, |s| host.tags().is_in_tag(s.item(), k.activator) == Some(true)) == Some(true)
+-                && i.owner(host).is_some_and(|o| o == player.entity())
++                && i.owner(host).is_some_and(|o| o == me)
+         });
+         if gem && let Some(p) = e.block_position(host).filter(|p| level.block_state(host, *p).is_some_and(|s| s.is_in_tag(host.tags(), k.pool) == Some(true) || s.block() == k.portal)) {
+             found = Some((e, p));
+@@ -543,7 +544,7 @@ pub fn watch(host: &mut dyn ServerHost, player: PlayerRef) -> Option<()> {
+     });
+     let (item, pos) = found?;
+     let Some(pool) = World { host: &mut *host, level, k }.pool(pos) else {
+-        state(|s| s.sparks.insert(item.id(), 20));
++        state(|s| s.sparks.insert(item.id().get(), 20));
+         return None;
+     };
+     let item = host.item_entity(item)?;
+diff --git a/src/progress/locks.rs b/src/progress/locks.rs
+index 277c203..5bfcd7f 100644
+--- a/src/progress/locks.rs
++++ b/src/progress/locks.rs
+@@ -338,7 +338,7 @@ pub fn level_tick(host: &mut dyn ServerHost, level: LevelRef) {
+ /// Cada tick de cada jugador: las zonas cerradas pasan factura y su cliente se entera de lo que tiene vedado.
+ pub fn player_tick(host: &mut dyn ServerHost, who: PlayerRef) {
+     let Some(k) = KEYS.get() else { return };
+-    let e = who.entity();
++    let Some(e) = crate::body_of(host, who) else { return };
+     let age = e.tick_count(host).unwrap_or(0);
+     if age % 5 != 0 {
+         return;
+@@ -363,9 +363,9 @@ pub fn player_tick(host: &mut dyn ServerHost, who: PlayerRef) {
+         let mut near = locked(&NEAR);
+         let near = near.get_or_insert_default();
+         if locks.boxes.is_empty() {
+-            near.remove(&(e.id() as i32));
++            near.remove(&e.wire_id());
+         } else {
+-            near.insert(e.id() as i32, locks.boxes);
++            near.insert(e.wire_id(), locks.boxes);
+         }
+     }
+     if !bound {
+@@ -414,7 +414,7 @@ fn hint(host: &mut dyn ServerHost, level: LevelRef, who: PlayerRef, at: Pos, nam
+     if last.is_some_and(|t| (0..=1200).contains(&(now - t))) {
+         return;
+     }
+-    let Some(eyes) = who.entity().eye_position(host) else { return };
++    let Some(eyes) = crate::body_of(host, who).and_then(|e| e.eye_position(host)) else { return };
+     for _ in 0..20 {
+         let d = level.with_random(&mut *host, |r| {
+             let mut d = |n: i32| r.next_int_bound(n) - r.next_int_bound(n);
+diff --git a/src/progress/mod.rs b/src/progress/mod.rs
+index 936906d..1f88b39 100644
+--- a/src/progress/mod.rs
++++ b/src/progress/mod.rs
+@@ -26,7 +26,7 @@ pub fn stat(host: &mut dyn ServerHost, who: PlayerRef, name: &str) {
+ pub fn around(host: &dyn Host, level: LevelRef, at: [f64; 3], range: f64) -> Vec<PlayerRef> {
+     let mut found = Vec::new();
+     let _ = level.visit_online_players(host, &mut |who| {
+-        if let Some(p) = who.entity().position(host)
++        if let Some(p) = crate::body_of(host, who).and_then(|e| e.position(host))
+             && (0..3).all(|i| (p[i] - at[i]).abs() <= range)
+         {
+             found.push(who);

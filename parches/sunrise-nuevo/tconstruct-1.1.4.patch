@@ -1,0 +1,876 @@
+diff --git a/src/effects/armor.rs b/src/effects/armor.rs
+index b3331d8e..b9930c27 100644
+--- a/src/effects/armor.rs
++++ b/src/effects/armor.rs
+@@ -14,10 +14,10 @@ pub fn armor(id: u32, f: &Facts) -> Worn { worn(id).into_iter().filter(|(s, g)|
+ 
+ pub fn equipment(host: &mut dyn ServerHost, event: &LivingEquipmentChangeEvent<'_>) {
+     let id = event.entity.entity().id();
+-    let old = worn(id).into_iter().find(|e| e.0 == event.slot).map(|e| e.1);
++    let old = worn(id.get()).into_iter().find(|e| e.0 == event.slot).map(|e| e.1);
+     let new = event.to.as_ref().and_then(|v| v.project()).and_then(|s| Gear::of(host, &s));
+     if old.is_none() && new.is_none() { return; }
+-    set_worn(id, event.slot, new.clone());
++    set_worn(id.get(), event.slot, new.clone());
+     if let (Some(a), Some(b)) = (&old, &new) && b.item == a.item && b.tool.materials == a.tool.materials { return; }
+     let (l, f) = (event.entity, facts(host));
+     let bonus = |g: &Gear| g.of_kind(&f, "update_health").filter(|m| m.json["slots"].as_array().is_some_and(|a| a.iter().any(|s| s == slot_name(event.slot)))).fold((false, 0.0), |b, m| (true, b.1 + m.leveled("bonus", m.level, 0.0)));
+@@ -51,7 +51,7 @@ pub fn incoming(level: &mut dyn HitHost, event: &mut LivingIncomingDamageEvent<'
+     let list = armor(id, &f);
+     // agacharse al pegar, y los efectos que abren la guardia
+     let mut scale = 1.0;
+-    if let Some(v) = level.causing().filter(|v| worn::crouching(v.id())) { scale *= v.attribute_value("tconstruct:crouch_damage_multiplier").unwrap_or(1.0) as f32; }
++    if let Some(v) = level.causing().filter(|v| worn::crouching(v.id().get())) { scale *= v.attribute_value("tconstruct:crouch_damage_multiplier").unwrap_or(1.0) as f32; }
+     if let Some(v) = level.victim() {
+         let s = Snap::during(None, v);
+         for (tag, effect) in [("tconstruct:protection/fire", "tconstruct:conductive"), ("tconstruct:protection/magic", "tconstruct:venom")] { if f.damage(&src.ty, tag) { scale *= 2f32.powi(s.effect(&f, effect)); } }
+@@ -250,23 +250,23 @@ pub fn before_damage(level: &mut dyn HitHost, event: &mut LivingDamagePreEvent<'
+ 
+ pub fn immune(host: &dyn Host, l: LivingRef, effect: mod_api::EffectKey) -> bool {
+     let f = facts(host);
+-    armor(l.entity().id(), &f).iter().any(|(_, g)| g.of_kind(&f, "effect_immunity").any(|m| f.effect(m.text("effect")) == Some(effect)))
++    armor(l.entity().id().get(), &f).iter().any(|(_, g)| g.of_kind(&f, "effect_immunity").any(|m| f.effect(m.text("effect")) == Some(effect)))
+ }
+ 
+ // ------------------------------------------------------------------ cada tick
+ pub fn tick(host: &mut dyn ServerHost, p: PlayerRef) {
+     let Some(l) = body(host, p) else { return };
+     let id = l.entity().id();
+-    let list = worn(id);
++    let list = worn(id.get());
+     let f = facts(host);
+-    if list.is_empty() { if lock(&SNAPS).as_mut().and_then(|m| m.remove(&id)).is_some() && let Some(s) = Snap::of(host, l) { worn::tick(host, l, &list, &s, &f); } return; }
++    if list.is_empty() { if lock(&SNAPS).as_mut().and_then(|m| m.remove(&id.get())).is_some() && let Some(s) = Snap::of(host, l) { worn::tick(host, l, &list, &s, &f); } return; }
+     let Some(s) = Snap::of(host, l) else { return };
+     let (at, level) = (s.pos, l.entity().level(host));
+     worn::tick(host, l, &list, &s, &f);
+-    lock(&SNAPS).get_or_insert_with(HashMap::new).insert(id, s);
++    lock(&SNAPS).get_or_insert_with(HashMap::new).insert(id.get(), s);
+     if let Some(level) = level && list.iter().any(|(slot, g)| valid(*slot, g, &f) && g.built.modifiers.iter().any(|m| WATCH.contains(&short(&m.0)))) {
+         for e in nearby(host, level, at.map(|v| v - 8.0), at.map(|v| v + 8.0)) {
+-            if e.id() != id && let Some(x) = host.living(e).and_then(|x| Snap::of(host, x)) { lock(&SNAPS).get_or_insert_with(HashMap::new).insert(e.id(), x); }
++            if e.id() != id && let Some(x) = host.living(e).and_then(|x| Snap::of(host, x)) { lock(&SNAPS).get_or_insert_with(HashMap::new).insert(e.id().get(), x); }
+         }
+     }
+     more::tick(host, l, &list, &f);
+@@ -275,7 +275,7 @@ pub fn tick(host: &mut dyn ServerHost, p: PlayerRef) {
+     for (slot, g) in &list {
+         for m in g.modules(&f) {
+             match m.kind {
+-                "overgrowth" if now % 20 == 0 && chance(m.leveled("chance", m.level, 0.0)) => { wear::add_overslime(id, *slot, g, 1.0); }
++                "overgrowth" if now % 20 == 0 && chance(m.leveled("chance", m.level, 0.0)) => { wear::add_overslime(id.get(), *slot, g, 1.0); }
+                 _ => {}
+             }
+         }
+diff --git a/src/effects/fluids.rs b/src/effects/fluids.rs
+index ed9538fa..de86909b 100644
+--- a/src/effects/fluids.rs
++++ b/src/effects/fluids.rs
+@@ -323,11 +323,11 @@ pub fn spend(host: &mut dyn ServerHost, me: LivingRef, slot: EquipmentSlot, n: i
+     if n <= 0 || free(host, me) { return; }
+     let Some(f) = held(host, me, slot) else { return };
+     let left = (f.amount > n).then(|| f.with(f.amount - n));
+-    edit_custom(host, me.entity().id(), slot, |c| match &left { Some(f) => { c.insert(stack::TANK.into(), stack::fluids_tag(std::slice::from_ref(f))); } None => { c.remove(&JavaString::from(stack::TANK)); } });
++    edit_custom(host, me.entity().id().get(), slot, |c| match &left { Some(f) => { c.insert(stack::TANK.into(), stack::fluids_tag(std::slice::from_ref(f))); } None => { c.remove(&JavaString::from(stack::TANK)); } });
+ }
+ pub fn fill(host: &mut dyn ServerHost, me: LivingRef, slot: EquipmentSlot, id: &str, n: i64) {
+     let now = held(host, me, slot).map_or_else(|| Fluid { id: id.to_owned(), amount: n, ..Default::default() }, |f| { let a = f.amount + n; f.with(a) });
+-    edit_custom(host, me.entity().id(), slot, |c| { c.insert(stack::TANK.into(), stack::fluids_tag(&[now])); });
++    edit_custom(host, me.entity().id().get(), slot, |c| { c.insert(stack::TANK.into(), stack::fluids_tag(&[now])); });
+ }
+ fn splash(host: &mut dyn ServerHost, t: EntityRef) { sound(host, t, "minecraft:entity.generic.splash", 1.5); }
+ /// «Spilling»: un golpe cargado echa el líquido encima.
+diff --git a/src/effects/interact.rs b/src/effects/interact.rs
+index 8f6c23db..4a2eda8c 100644
+--- a/src/effects/interact.rs
++++ b/src/effects/interact.rs
+@@ -30,7 +30,7 @@ pub fn attack_block(host: &mut dyn ServerHost, pos: [i32; 3], face: [i32; 3]) ->
+     let Some(p) = host.players().acting_player() else { return false };
+     let Some(s) = body(host, p).and_then(|me| me.with_equipment(host, EquipmentSlot::MainHand, |v| v.project()).flatten()) else { return false };
+     if !Gear::of(host, &s).is_some_and(|g| g.tool.data.contains_key(crate::core::worktable::LEFT)) { return false; }
+-    let Some(player) = p.entity().uuid(host) else { return false };
++    let Some(player) = crate::effects::uuid_of(host, p) else { return false };
+     click(host, &Click { stack: &s, player, hand: Hand::Main, pos, face, left: true }).is_some()
+ }
+ /// Clic izquierdo a una criatura con «Splashing» en ese botón.
+diff --git a/src/effects/loot.rs b/src/effects/loot.rs
+index 14c74c94..960bb852 100644
+--- a/src/effects/loot.rs
++++ b/src/effects/loot.rs
+@@ -44,7 +44,7 @@ pub fn loot(host: &mut dyn ServerHost, event: &mut LootDropsEvent<'_, '_>) {
+                     if n == s.count() { event.drops.remove(i); } else if n > 0 { let _ = event.drops.set(i, s.clone().times(s.count() - n)); }
+                     got += i64::from(n);
+                 }
+-                if got > 0 { wear::change(p.entity().id(), EquipmentSlot::MainHand, &g, m.json["owner"].as_str().unwrap_or(m.id), got * m.json["amount"].as_i64().unwrap_or(1)); }
++                if got > 0 && let Some(who) = crate::effects::ent(host, p) { wear::change(who.id().get(), EquipmentSlot::MainHand, &g, m.json["owner"].as_str().unwrap_or(m.id), got * m.json["amount"].as_i64().unwrap_or(1)); }
+             },
+             "melting" => {
+                 let mine = c.block.is_none_or(|(_, s)| host.block_states().is_correct_tool_for_drops(tool, s).unwrap_or(false));
+diff --git a/src/effects/melee.rs b/src/effects/melee.rs
+index 6f418c48..583ae867 100644
+--- a/src/effects/melee.rs
++++ b/src/effects/melee.rs
+@@ -5,7 +5,7 @@
+ use super::*;
+ use mod_api::{AttackEntityEvent, CriticalHitEvent, Flow, HitHost, LivingDamagePostEvent, LivingIncomingDamageEvent, SweepAttackEvent, ParticleKey, ParticleOptions};
+ 
+-struct Pending { me: LivingRef, target: u32, slot: EquipmentSlot, gear: Gear, bonus: f32, base: f32, cooldown: f32, critical: f32, knockback: f32, attacker: Snap, victim: Option<Snap>, hit: bool }
++struct Pending { me: LivingRef, target: u32, foe: EntityRef, slot: EquipmentSlot, gear: Gear, bonus: f32, base: f32, cooldown: f32, critical: f32, knockback: f32, attacker: Snap, victim: Option<Snap>, hit: bool }
+ /// Partículas de los golpes, con la clave que da el juego al registrar.
+ pub static PARTICLES: std::sync::OnceLock<HashMap<&'static str, ParticleKey>> = std::sync::OnceLock::new();
+ static NOW: Mutex<Option<HashMap<u32, Pending>>> = Mutex::new(None);
+@@ -50,7 +50,7 @@ pub fn attack_entity(host: &mut dyn ServerHost, event: &mut AttackEntityEvent<'_
+     let Some(p) = host.players().acting_player() else { return Flow::Continue };
+     let f = facts(host);
+     let Some(me) = body(host, p) else { return Flow::Continue };
+-    let target = EntityRef::new(me.entity().epoch(), event.entity as u32);
++    let Some(target) = host.entity(event.entity as u32) else { return Flow::Continue };
+     let Some((slot, g)) = weapon(host, me, &f) else { return Flow::Continue };
+     let Some(attacker) = Snap::of(host, me) else { return Flow::Continue };
+     let on = host.living(target);
+@@ -65,13 +65,13 @@ pub fn attack_entity(host: &mut dyn ServerHost, event: &mut AttackEntityEvent<'_
+             "knockback" if m.text("allow") != "projectile" && entity_is(m.json.get("entity"), victim.as_ref(), &f) => knockback = cx.value(&m, knockback, "", "knockback"),
+             "weapon_mob_effect" if m.json["apply_before_melee"] == true => if let Some(l) = on && cooldown > CHARGED { weapon_effect(host, &m, &f, l); },
+             "fiery_attack" => if target.fire_ticks(host).unwrap_or(1) <= 0 { target.set_remaining_fire_ticks(host, 1); },
+-            "melee_capacity" if m.json["run_before"] == true => capacity(me.entity().id(), slot, &g, &m, 1.0),
++            "melee_capacity" if m.json["run_before"] == true => capacity(me.entity().id().get(), slot, &g, &m, 1.0),
+             _ => {}
+         }
+     }
+-    lock(&NOW).get_or_insert_with(HashMap::new).insert(me.entity().id(), Pending { me, target: target.id(), slot, gear: g, bonus, base, cooldown, critical: 1.0, knockback, attacker, victim, hit: false });
++    lock(&NOW).get_or_insert_with(HashMap::new).insert(me.entity().id().get(), Pending { me, target: target.id().get(), foe: target, slot, gear: g, bonus, base, cooldown, critical: 1.0, knockback, attacker, victim, hit: false });
+     let id = me.entity().id();
+-    later(move |_| { if let Some(m) = lock(&NOW).as_mut() { m.remove(&id); } });
++    later(move |_| { if let Some(m) = lock(&NOW).as_mut() { m.remove(&id.get()); } });
+     Flow::Continue
+ }
+ /// `CapacitySourceModule.apply`: 0 vacía la reserva, lo demás suma o resta.
+@@ -92,12 +92,13 @@ pub fn critical_hit(host: &mod_api::HostSide<'_>, event: &mut CriticalHitEvent<'
+     let Some(p) = host.players().acting_player() else { return };
+     // atributo del mod: cuánto pega de más un crítico
+     if event.critical && let Some(v) = body(&**host, p).and_then(|l| l.attribute_value(&**host, "tconstruct:critical_damage")) && (v - 1.5).abs() > 1e-4 { event.damage_multiplier = v as f32; }
+-    if let Some(x) = lock(&NOW).as_mut().and_then(|m| m.get_mut(&p.entity().id())) { x.critical = if event.critical { event.damage_multiplier } else { 1.0 }; }
++    let Some(who) = crate::effects::ent(&**host, p) else { return };
++    if let Some(x) = lock(&NOW).as_mut().and_then(|m| m.get_mut(&who.id().get())) { x.critical = if event.critical { event.damage_multiplier } else { 1.0 }; }
+ }
+ /// El barrido es de la herramienta, no de la espada de vanilla.
+ pub fn sweep_attack(host: &mod_api::HostSide<'_>, event: &mut SweepAttackEvent<'_>) -> Flow {
+     let mod_api::HostSide::Server(host) = host else { return Flow::Continue };
+-    let mine = host.players().acting_player().is_some_and(|p| lock(&NOW).as_ref().is_some_and(|m| m.contains_key(&p.entity().id())));
++    let mine = host.players().acting_player().and_then(|p| crate::effects::ent(&**host, p)).is_some_and(|e| lock(&NOW).as_ref().is_some_and(|m| m.contains_key(&e.id().get())));
+     if mine { event.sweeping = false; }
+     Flow::Continue
+ }
+@@ -129,7 +130,7 @@ fn after(host: &mut dyn ServerHost, p: Pending, dealt: f32, total: f32) {
+     let f = facts(host);
+     let me = p.me;
+     let from = me.entity();
+-    let target = EntityRef::new(from.epoch(), p.target);
++    let target = p.foe;
+     let charged = p.cooldown > CHARGED;
+     // ataques en área de la herramienta
+     area(host, &p, &f, target, total, charged);
+@@ -170,7 +171,7 @@ fn effects(host: &mut dyn ServerHost, p: &Pending, f: &Facts, target: EntityRef,
+             "spilling" if charged && dealt > 0.0 => fluids::spill(host, me, p.slot, target, None, formula::leveling(m.json, m.level)),
+             "melting" if charged && !extra && dealt > 0.0 && on.is_some() => more::melt_hit(host, me, p.slot, g, f, target, dealt),
+             "melee_instrument" if charged && !extra && p.attacker.sprint => more::horn(host, me),
+-            "melee_capacity" if m.json["run_before"] != true => capacity(e, p.slot, g, &m, 1.0),
++            "melee_capacity" if m.json["run_before"] != true => capacity(e.get(), p.slot, g, &m, 1.0),
+             "enderclearance" => if let Some(l) = on { random_teleport(host, l, m.leveled("diameter", m.level, 16.0) as i64, 16); },
+             _ => {}
+         }
+@@ -295,5 +296,5 @@ fn pending(host: &mut dyn ServerHost, me: LivingRef, slot: EquipmentSlot, target
+     let cx = Cx { gear: g, f, holder: Some(&attacker), attacker: Some(&attacker), target: victim.as_ref(), block: None };
+     let bonus = modified(cx, base) - base;
+     let knockback = g.of_kind(f, "knockback").filter(|m| m.text("allow") != "melee" && entity_is(m.json.get("entity"), victim.as_ref(), f)).fold(0.0, |k, m| cx.value(&m, k, "", "knockback"));
+-    Some(Pending { me, target: target.id(), slot, gear: g.clone(), bonus, base, cooldown, critical: 1.0, knockback, attacker, victim, hit: true })
++    Some(Pending { me, target: target.id().get(), foe: target, slot, gear: g.clone(), bonus, base, cooldown, critical: 1.0, knockback, attacker, victim, hit: true })
+ }
+diff --git a/src/effects/mining.rs b/src/effects/mining.rs
+index 383ac396..fe5ecc3f 100644
+--- a/src/effects/mining.rs
++++ b/src/effects/mining.rs
+@@ -12,7 +12,7 @@ pub fn bonus(player: u128, amount: u32) -> u32 { let k = lock(&BONUS).as_ref().a
+ pub fn stopped() { *lock(&BONUS) = None; *lock(&FACE) = None; AREA.store(false, Ordering::Relaxed); }
+ 
+ pub fn left_click(host: &mut dyn ServerHost, event: &LeftClickBlockEvent) {
+-    if let Some(p) = host.players().acting_player() { lock(&FACE).get_or_insert_with(HashMap::new).insert(p.entity().id(), event.face); }
++    if let Some(e) = host.players().acting_player().and_then(|p| crate::effects::ent(host, p)) { lock(&FACE).get_or_insert_with(HashMap::new).insert(e.id().get(), event.face); }
+ }
+ 
+ pub fn block(host: &dyn Host, level: LevelRef, pos: [i32; 3], state: BlockState) -> Block {
+@@ -217,7 +217,7 @@ pub fn break_block(host: &mut dyn ServerHost, event: &BreakBlockEvent<'_>) -> Fl
+     if event.cancelled { return Flow::Continue; }
+     let Some(p) = host.players().acting_player() else { return Flow::Continue };
+     let Some(me) = body(host, p) else { return Flow::Continue };
+-    if let Some(u) = p.entity().uuid(host) { let k = worn::experience(host, u, 1000, None); lock(&BONUS).get_or_insert_with(HashMap::new).insert(u, k); }
++    if let Some(u) = crate::effects::uuid_of(host, p) { let k = worn::experience(host, u, 1000, None); lock(&BONUS).get_or_insert_with(HashMap::new).insert(u, k); }
+     let Some(s) = me.with_equipment(host, EquipmentSlot::MainHand, |v| v.project()).flatten() else { return Flow::Continue };
+     let (Some(g), Some(level)) = (Gear::of(host, &s), me.entity().level(host)) else { return Flow::Continue };
+     let f = facts(host);
+@@ -225,7 +225,7 @@ pub fn break_block(host: &mut dyn ServerHost, event: &BreakBlockEvent<'_>) -> Fl
+     let (state, pos) = (event.state, event.pos);
+     let first = !AREA.load(Ordering::Relaxed);
+     let ok = effective(host, &s, state);
+-    for m in g.of_kind(&f, "mining_capacity") { if ok || m.json["run_before"] == true { melee::capacity(e, EquipmentSlot::MainHand, &g, &m, 1.0); } }
++    for m in g.of_kind(&f, "mining_capacity") { if ok || m.json["run_before"] == true { melee::capacity(e.get(), EquipmentSlot::MainHand, &g, &m, 1.0); } }
+     if g.level("smelting") > 0.0 && g.has(&f, "harvest") { later(move |h| extra::cook(h, me, EquipmentSlot::MainHand, 1.0)); }
+     if ok && first {
+         let n = g.level("momentum");
+@@ -244,11 +244,11 @@ pub fn break_block(host: &mut dyn ServerHost, event: &BreakBlockEvent<'_>) -> Fl
+     }
+     if !ok { return Flow::Continue; }
+     if g.level("exchanging") > 0.0 {
+-        let side = lock(&FACE).as_ref().and_then(|m| m.get(&e).copied()).unwrap_or([0, 1, 0]);
++        let side = lock(&FACE).as_ref().and_then(|m| m.get(&e.get()).copied()).unwrap_or([0, 1, 0]);
+         later(move |h| more::exchange(h, me, pos, state, side));
+     }
+     if !first { return Flow::Continue; }
+-    let side = lock(&FACE).as_ref().and_then(|m| m.get(&e).copied()).unwrap_or([0, 1, 0]);
++    let side = lock(&FACE).as_ref().and_then(|m| m.get(&e.get()).copied()).unwrap_or([0, 1, 0]);
+     let list = extra(host, me, &g, &s, level, pos, state, side);
+     if !list.is_empty() { later(move |h| break_area(h, p, &list)); }
+     Flow::Continue
+diff --git a/src/effects/mod.rs b/src/effects/mod.rs
+index 967d1983..fd1a00bb 100644
+--- a/src/effects/mod.rs
++++ b/src/effects/mod.rs
+@@ -192,7 +192,7 @@ impl Snap {
+         let pos = e.position(host)?;
+         let at = pos.map(|v| v.floor() as i32);
+         let mut s = Snap {
+-            id: e.id(), kind: e.kind(host), pos,
++            id: e.id().get(), kind: e.kind(host), pos,
+             ground: e.on_ground(host).unwrap_or(true), climbing: l.is_climbing(host).unwrap_or(false), riding: e.is_passenger(host).unwrap_or(false),
+             sprint: e.is_sprinting(host).unwrap_or(false), crouch: e.is_crouching(host).unwrap_or(false), glide: l.is_gliding(host).unwrap_or(false),
+             in_water: e.is_in_water(host).unwrap_or(false), eyes_water: e.is_under_water(host).unwrap_or(false),
+@@ -215,7 +215,7 @@ impl Snap {
+     /// Lo que se puede saber durante un golpe, sobre lo guardado este tick si lo hay.
+     pub fn during(base: Option<Snap>, v: LivingView<'_>) -> Snap {
+         let mut s = base.unwrap_or_default();
+-        s.id = v.id();
++        s.id = v.id().get();
+         s.kind = v.kind().or(s.kind);
+         s.health = v.health().unwrap_or(s.health);
+         s.max_health = v.max_health().unwrap_or(s.max_health);
+@@ -432,7 +432,10 @@ pub fn edit_place(host: &mut dyn ServerHost, place: ItemPlace, edit: impl FnOnce
+ }
+ 
+ // ------------------------------------------------------------------ atajos del mundo
+-pub fn body(host: &dyn Host, p: PlayerRef) -> Option<LivingRef> { host.living(p.entity()) }
++/// La entidad del cuerpo que el jugador tiene ahora; `None` si no tiene ninguno.
++pub fn ent(host: &dyn Host, p: PlayerRef) -> Option<EntityRef> { p.body(host).map(|b| b.entity()) }
++pub fn uuid_of(host: &mut dyn ServerHost, p: PlayerRef) -> Option<u128> { ent(host, p)?.uuid(host) }
++pub fn body(host: &dyn Host, p: PlayerRef) -> Option<LivingRef> { host.living(ent(host, p)?) }
+ pub trait Count { fn times(self, n: u32) -> ItemStack; }
+ impl Count for ItemStack { fn times(mut self, n: u32) -> ItemStack { let _ = self.set_count(n.max(1)); self } }
+ pub fn give_effect(host: &mut dyn ServerHost, l: LivingRef, id: &str, ticks: i32, amplifier: i32) -> bool {
+diff --git a/src/effects/more.rs b/src/effects/more.rs
+index b5271d74..ff38bd78 100644
+--- a/src/effects/more.rs
++++ b/src/effects/more.rs
+@@ -18,7 +18,7 @@ pub fn tick(host: &mut dyn ServerHost, l: LivingRef, list: &Worn, f: &Facts) {
+ /// Quema el combustible del depósito y lo convierte en limo de reserva.
+ fn overburn(host: &mut dyn ServerHost, l: LivingRef, slot: EquipmentSlot, g: &Gear, every: i64, _f: &Facts) {
+     let e = l.entity().id();
+-    if wear::amount(e, slot, g, OVERSLIME) >= g.capacity(OVERSLIME) { return; }
++    if wear::amount(e.get(), slot, g, OVERSLIME) >= g.capacity(OVERSLIME) { return; }
+     let Some(time) = l.entity().level(host).and_then(|v| v.game_time(host)) else { return };
+     let old = g.tool.data.get(BURN).and_then(|v| { let (a, b) = v.split_once(' ')?; Some((a.parse::<i64>().ok()?, b.parse::<i64>().ok()?)) }).filter(|b| b.0 > time);
+     let rate = match old {
+@@ -26,25 +26,25 @@ fn overburn(host: &mut dyn ServerHost, l: LivingRef, slot: EquipmentSlot, g: &Ge
+         None => {
+             let had = g.tool.data.contains_key(BURN);
+             let Some((x, fuel)) = fluids::held(host, l, slot).and_then(|x| { let y = smeltery::fuel(&x.id, &stack::HostTags(host))?; Some((x, y)) }) else {
+-                if had { edit_data(host, e, slot, |d| { d.remove(BURN); }); }
++                if had { edit_data(host, e.get(), slot, |d| { d.remove(BURN); }); }
+                 return;
+             };
+             let used = fuel.amount.min(x.amount).max(1);
+             let lasts = fuel.duration * used / fuel.amount.max(1) * every / 5;
+             fluids::spend(host, l, slot, used);
+-            edit_data(host, e, slot, |d| { if lasts >= every { d.insert(BURN.into(), format!("{} {}", time + lasts, fuel.rate)); } else { d.remove(BURN); } });
++            edit_data(host, e.get(), slot, |d| { if lasts >= every { d.insert(BURN.into(), format!("{} {}", time + lasts, fuel.rate)); } else { d.remove(BURN); } });
+             fuel.rate
+         }
+     };
+     let n = rate / 10 + i64::from(chance((rate % 10) as f32 / 10.0));
+-    if n > 0 { wear::add_overslime(e, slot, g, n as f32); }
++    if n > 0 { wear::add_overslime(e.get(), slot, g, n as f32); }
+ }
+ /// Leche con el casco de calavera de esqueleto o de esqueleto wither.
+ pub fn milk(host: &mut dyn ServerHost, l: LivingRef) {
+     let head = gear(host, l, EquipmentSlot::Head);
+     let bones = head.as_ref().map_or(0.0, |g| g.level("strong_bones")) as i32;
+     if bones > 0 { give_effect(host, l, "minecraft:resistance", 600 + 600 * bones, 0); }
+-    let calcium: i32 = worn(l.entity().id()).iter().filter(|(s, _)| ARMOR.contains(s)).map(|(_, g)| (g.level("withered") + g.level("frosttouch")) as i32).sum();
++    let calcium: i32 = worn(l.entity().id().get()).iter().filter(|(s, _)| ARMOR.contains(s)).map(|(_, g)| (g.level("withered") + g.level("frosttouch")) as i32).sum();
+     if calcium > 0 { give_effect(host, l, "tconstruct:calcified", 600 + 600 * calcium, 0); }
+ }
+ /// «Crystalstrike»: el empujón solo sale en unas pocas direcciones.
+@@ -146,7 +146,7 @@ struct Cast { hook: Option<u32>, fast: f64, power: f32, grapple: bool, drill: bo
+ static CASTS: Mutex<Option<HashMap<u128, Cast>>> = Mutex::new(None);
+ pub fn stopped() { *lock(&CASTS) = None; lock(&SENT).clear(); }
+ fn hook_of(host: &dyn ServerHost, p: PlayerRef) -> Option<EntityRef> {
+-    let e = p.entity();
++    let e = crate::effects::ent(host, p)?;
+     let (level, at) = (e.level(host)?, e.position(host)?);
+     nearby(host, level, at.map(|v| v - 34.0), at.map(|v| v + 34.0)).into_iter().find(|x| host.fishing_hook(*x).and_then(|h| h.player_owner(host)).is_some_and(|o| o.id() == e.id()))
+ }
+@@ -198,7 +198,7 @@ pub fn casts(host: &mut dyn ServerHost) {
+         let Some(e) = hook else { if c.hook.is_none() && c.wait > 0 { c.wait -= 1; lock(&CASTS).get_or_insert_default().insert(u, c); } continue };
+         let v = e.delta_movement(host).unwrap_or_default();
+         if c.hook.is_none() {
+-            c.hook = Some(e.id());
++            c.hook = Some(e.id().get());
+             if (c.velocity - 1.0).abs() > 0.01 && c.velocity > 0.0 { let _ = e.set_delta_movement(host, v.map(|x| x * f64::from(c.velocity))); let _ = e.sync_velocity(host); }
+         }
+         if host.fishing_hook(e).and_then(|h| h.hooked_in(host)).is_none() {
+@@ -239,9 +239,9 @@ pub fn maps(host: &mut dyn ServerHost, p: PlayerRef, me: LivingRef, f: &Facts) {
+     let hash = colors.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, c| (h ^ u64::from(*c)).wrapping_mul(0x100_0000_01b3));
+     {
+         let mut sent = lock(&SENT);
+-        if sent.contains(&(e.id(), id, hash)) && now % 200 != 0 { return; }
+-        sent.retain(|x| x.0 != e.id());
+-        sent.push((e.id(), id, hash));
++        if sent.contains(&(e.id().get(), id, hash)) && now % 200 != 0 { return; }
++        sent.retain(|x| x.0 != e.id().get());
++        sent.push((e.id().get(), id, hash));
+     }
+     if let Some(t) = TO_CLIENT.get() && let Err(e) = t.send(host, p, &MapView { id, center: center.to_vec(), scale: i32::from(scale), colors }) { log::debug!("mapa sin enviar: {e:?}"); }
+ }
+diff --git a/src/effects/potions.rs b/src/effects/potions.rs
+index baab20f1..32c2ce85 100644
+--- a/src/effects/potions.rs
++++ b/src/effects/potions.rs
+@@ -19,14 +19,14 @@ impl MobEffectPart for Tick {
+     fn should_apply_effect_tick_this_tick(&self, _host: &dyn Host, event: &mut ShouldApplyEffectTickThisTickEvent) {
+         event.apply = if self.every < 0 { event.tick_count == 1 } else { event.tick_count > 0 && event.tick_count % (self.every >> if self.name == "venom" { event.amplifier.clamp(0, 4) } else { 0 }).max(1) == 0 };
+     }
+-    fn apply_effect_tick(&self, _host: &dyn Host, event: &mut ApplyEffectTickEvent<'_>) {
++    fn apply_effect_tick(&self, _host: &mut dyn ServerHost, event: &mut ApplyEffectTickEvent<'_>) {
+         let (l, amp, name) = (event.holder, event.amplifier, self.name);
+         later(move |h| run(h, name, l, amp));
+     }
+     fn on_effect_added(&self, host: &mut dyn ServerHost, event: &mut OnEffectAddedEvent) {
+         if self.name != "returning" { return; }
+         let e = event.entity.entity();
+-        if let (Some(p), Some(l)) = (e.position(host), e.level(host)) { lock(&HOME).get_or_insert_with(HashMap::new).entry(e.id()).or_insert((l.dimension(), p.map(f64::floor))); }
++        if let (Some(p), Some(l)) = (e.position(host), e.level(host)) { lock(&HOME).get_or_insert_with(HashMap::new).entry(e.id().get()).or_insert((l.dimension(), p.map(f64::floor))); }
+     }
+ }
+ fn run(host: &mut dyn ServerHost, name: &str, l: LivingRef, amp: i32) {
+@@ -38,7 +38,7 @@ fn run(host: &mut dyn ServerHost, name: &str, l: LivingRef, amp: i32) {
+         "magnetic" => pull(host, level, at, f64::from(3 + amp), 0.05 * f64::from(amp + 1), 100, |h, x| h.item_entity(x).is_some()),
+         "repulsive" => pull(host, level, at, f64::from(2 + amp), -0.1 * f64::from(amp + 1), 10, move |h, x| x.id() != e.id() && h.living(x).is_some()),
+         "returning" => {
+-            let home = lock(&HOME).as_mut().and_then(|m| m.remove(&e.id()));
++            let home = lock(&HOME).as_mut().and_then(|m| m.remove(&e.id().get()));
+             if let Some((dim, p)) = home && dim == level.dimension() && l.random_teleport(host, p, None) { sound(host, e, "tconstruct:slime_teleport", 1.0); }
+         }
+         "self_destructing" => {
+diff --git a/src/effects/ranged.rs b/src/effects/ranged.rs
+index d5bb0a97..c53d6dca 100644
+--- a/src/effects/ranged.rs
++++ b/src/effects/ranged.rs
+@@ -224,7 +224,7 @@ pub fn use_item(side: HostSide, event: &UseItemEvent<'_>) -> Option<InteractionR
+             let crossbow = g.has(&f, "ranged/crossbows");
+             let ticks = drawtime(host, &g, &f, snap.as_ref());
+             later(move |h| if let (Some(l), Some(at)) = (e.level(h), e.position(h)) {
+-                if crossbow { l.play_sound(h, "minecraft:item.crossbow.quick_charge_1", at, SoundSource::Players, 0.75, 1.0, None); lock(&LOADING).push((e.id(), ticks as i32)); }
++                if crossbow { l.play_sound(h, "minecraft:item.crossbow.quick_charge_1", at, SoundSource::Players, 0.75, 1.0, None); lock(&LOADING).push((e.id().get(), ticks as i32)); }
+                 else { l.play_sound(h, "tconstruct:longbow.charge", at, SoundSource::Players, 0.75, 1.0, None); }
+             });
+         }
+@@ -241,7 +241,7 @@ pub fn use_item(side: HostSide, event: &UseItemEvent<'_>) -> Option<InteractionR
+         lock(&OFFHAND).insert(player, now + wait);
+         later(move |h| offhand(h, player));
+         if !parry { return Some(InteractionResult::Consume); }
+-        lock(&PARRY).push((me.entity().id(), 20, g.item.clone(), wait as i32));
++        lock(&PARRY).push((me.entity().id().get(), 20, g.item.clone(), wait as i32));
+         return None;
+     }
+     if parry && g.level("blocking") <= 0.0 { return Some(InteractionResult::Pass); }
+@@ -420,7 +420,7 @@ fn splat(host: &mut dyn ServerHost, e: EntityRef, s: &mut Shot, target: Option<E
+         let h = s.vel[0].hypot(s.vel[2]);
+         if s.knock > 0.0 && h > 1e-6 { let k = f64::from(s.knock) * 0.6 / h; let _ = t.push(host, [s.vel[0] * k, 0.1, s.vel[2] * k]); let _ = t.sync_velocity(host); }
+         f.amount -= fluids::apply(host, &f, s.power, cx, true);
+-        s.hits.push(t.id());
++        s.hits.push(t.id().get());
+     } else {
+         f.amount -= fluids::apply(host, &f, s.power, cx, false);
+         for d in fluids::sides(s.vel) {
+@@ -453,7 +453,7 @@ fn load(host: &mut dyn ServerHost, p: PlayerRef, me: LivingRef, hand: Hand, used
+ /// Con la ballesta cargada, el clic izquierdo también dispara.
+ pub fn shoot_loaded(host: &mut dyn ServerHost, p: PlayerRef, s: &ItemStack) -> bool {
+     if loaded(s).is_none() { return false; }
+-    let Some(player) = p.entity().uuid(host) else { return false };
++    let Some(player) = crate::effects::uuid_of(host, p) else { return false };
+     fire_crossbow(host, player, Hand::Main);
+     true
+ }
+@@ -641,8 +641,8 @@ fn launch(host: &mut dyn ServerHost, me: LivingRef, mut s: Shot, item: &ItemStac
+     let made = host.transaction(|h, _| {
+         let x = level.spawn_entity(h, ENTITY, [eye[0], eye[1] - 0.1, eye[2]], &spawn);
+         if let Some(x) = x {
+-            let _ = keys.shot.set(h, Holder::Entity(x.id()), s);
+-            let _ = keys.look.set(h, Holder::Entity(x.id()), look);
++            let _ = keys.shot.set(h, Holder::Entity(x.id().get()), s);
++            let _ = keys.look.set(h, Holder::Entity(x.id().get()), look);
+         }
+         Ok::<_, mod_api::TransactionError<std::convert::Infallible>>(x)
+     });
+@@ -669,7 +669,7 @@ fn launched(host: &mut dyn ServerHost, me: LivingRef, g: &Gear, bow: Option<Hand
+             "restrict_projectile_angle" => { let n = s.data.get("angle").and_then(|v| v.parse::<i32>().ok()).unwrap_or(0) + m.level as i32; s.data.insert("angle".into(), n.to_string()); s.vel = snap_angle(s.vel, n); }
+             "fiery_attack" => s.fire = true,
+             "damage_on_shoot" => { let _ = me.entity().hurt(host, m.text("damage_type"), m.json["damage"].as_f64().unwrap_or(0.0) as f32 * m.level, None, None); }
+-            "launch_capacity" if bow.is_some() => melee::capacity(me.entity().id(), slot, g, &m, 1.0),
++            "launch_capacity" if bow.is_some() => melee::capacity(me.entity().id().get(), slot, g, &m, 1.0),
+             "tool_usage_mob_effect" if primary && chance(m.leveled("chance", m.level, 1.0)) => module_effect(host, &m, f, m.level, me),
+             "projectile_place_glow" => spend(host, m.json["tool_damage"].as_i64().unwrap_or(0) as i32, m.id),
+             "smelting" if bow.is_some() => { let n = s.damage.max(s.power); later(move |h| extra::cook(h, me, slot, n)); }
+@@ -737,12 +737,12 @@ fn step(host: &mut dyn ServerHost, e: EntityRef, s: &mut Shot, f: &Facts) {
+     for _ in 0..=s.pierce.max(0) {
+         if s.done { break; }
+         let (skip, young) = (s.hits.clone(), s.age < 5);
+-        let hit = level.ray_trace_nearest_entity(host, at, to, 0.3, Some(e), &mut |x| x != e && !(young && Some(x) == owner) && !skip.contains(&x.id()) && host_living(host, x)).ok().flatten();
++        let hit = level.ray_trace_nearest_entity(host, at, to, 0.3, Some(e), &mut |x| x != e && !(young && Some(x) == owner) && !skip.contains(&x.id().get()) && host_living(host, x)).ok().flatten();
+         let Some(hit) = hit else { break };
+         wall = None;
+         on_entity(host, e, s, hit.entity, hit.location, owner, f);
+         if s.dead { return; }
+-        if s.hits.last() != Some(&hit.entity.id()) || s.done { to = hit.location; break; }
++        if s.hits.last() != Some(&hit.entity.id().get()) || s.done { to = hit.location; break; }
+     }
+     if let Some(h) = wall {
+         let face = normal(h.face);
+@@ -845,7 +845,7 @@ fn on_entity(host: &mut dyn ServerHost, e: EntityRef, s: &mut Shot, target: Enti
+     let g = s.gear();
+     let (holder, victim) = (me.and_then(|l| Snap::of(host, l)), on.and_then(|l| Snap::of(host, l)));
+     let enderman = victim.as_ref().is_some_and(|v| v.kind == f.kind("minecraft:enderman")) && s.data.get("tconstruct:enderference").is_none() && victim.as_ref().is_none_or(|v| v.effect(f, "tconstruct:enderference") == 0);
+-    if enderman && s.kind != Kind::Tool { if let Some(l) = on { random_teleport(host, l, 64, 16); } s.hits.push(target.id()); return; }
++    if enderman && s.kind != Kind::Tool { if let Some(l) = on { random_teleport(host, l, 64, 16); } s.hits.push(target.id().get()); return; }
+     let open = victim.as_ref().is_none_or(|v| v.blocking.is_none());
+     if s.kind == Kind::Tool {
+         s.done = true;
+@@ -885,10 +885,10 @@ fn on_entity(host: &mut dyn ServerHost, e: EntityRef, s: &mut Shot, target: Enti
+         }
+         if arrow { sound(host, e, "minecraft:entity.arrow.hit", 1.2 / (random() * 0.2 + 0.9)); }
+         else if s.reuse { drop_item(host, e, s, at); }
+-        s.hits.push(target.id());
++        s.hits.push(target.id().get());
+         if s.hits.len() as i32 > s.pierce { if arrow && s.reuse { s.vel = s.vel.map(|v| v * -0.01); s.done = true; } else { s.dead = true; } }
+     } else {
+-        if arrow { s.vel = s.vel.map(|v| v * -0.1); s.hits.push(target.id()); if len(s.vel) < 1e-3 { drop_item(host, e, s, at); s.dead = true; } }
++        if arrow { s.vel = s.vel.map(|v| v * -0.1); s.hits.push(target.id().get()); if len(s.vel) < 1e-3 { drop_item(host, e, s, at); s.dead = true; } }
+         else { drop_item(host, e, s, at); s.dead = true; }
+     }
+ }
+@@ -1152,7 +1152,7 @@ fn sling(host: &mut dyn ServerHost, p: PlayerRef, me: LivingRef, hand: Hand, use
+                     let v = angled(v).map(|c| c * f64::from(k));
+                     let _ = e.push(host, v);
+                     let _ = e.sync_velocity(host);
+-                    worn::sling_bounce(e.id());
++                    worn::sling_bounce(e.id().get());
+                     say(host, me, "tconstruct:slime_sling", 1.0, 1.0);
+                     true
+                 } else { false }
+diff --git a/src/effects/wear.rs b/src/effects/wear.rs
+index 3627eb14..f425db46 100644
+--- a/src/effects/wear.rs
++++ b/src/effects/wear.rs
+@@ -73,7 +73,7 @@ pub fn damage_item(id: &str, host: &mut dyn ServerHost, event: &mut DamageItemEv
+         if amount <= 0 { break; }
+         match m.kind {
+             "durability_shield" => if let Some(slot) = slot && cause_ok(m.json.get("cause"), cause) {
+-                amount += change(e, slot, &g, m.id, -i64::from(amount)) as i32;
++                amount += change(e.get(), slot, &g, m.id, -i64::from(amount)) as i32;
+             },
+             "tool_damage_range" => if cause_ok(m.json.get("cause"), cause) {
+                 amount = amount.max(m.json["min"].as_i64().unwrap_or(0) as i32).min(m.json["max"].as_i64().unwrap_or(i64::from(i32::MAX)) as i32);
+@@ -146,7 +146,7 @@ fn share(host: &mut dyn ServerHost, l: LivingRef, slot: EquipmentSlot, m: &Modul
+         damage(h, l, to, used * each, &id);
+         let missing = g.level(&shield) == 0.0;
+         if missing { upgrade(h, l, to, &shield); }
+-        if let Some(g) = gear(h, l, to) { change(l.entity().id(), to, &g, &shield, grant); }
++        if let Some(g) = gear(h, l, to) { change(l.entity().id().get(), to, &g, &shield, grant); }
+     });
+     amount - used
+ }
+diff --git a/src/effects/worn.rs b/src/effects/worn.rs
+index 5220759c..57bf82b4 100644
+--- a/src/effects/worn.rs
++++ b/src/effects/worn.rs
+@@ -56,7 +56,7 @@ pub fn tick(host: &mut dyn ServerHost, l: LivingRef, list: &Worn, s: &Snap, f: &
+     let _ = edible;
+     let value = |h: &dyn Host, a: &str, d: f64| l.attribute_value(h, a).unwrap_or(d);
+     let (bouncy, knockback, gravity) = (value(host, "tconstruct:bouncy", 0.0) >= 1.0, value(host, "tconstruct:knockback_multiplier", 1.0), value(host, "minecraft:gravity", 0.08));
+-    let (old, walked) = with(id, |me| {
++    let (old, walked) = with(id.get(), |me| {
+         let walked = me.block.is_some_and(|b| b != at);
+         if me.block.is_some() { me.speed = [0, 1, 2].map(|i| s.pos[i] - me.pos[i]); }
+         (me.block, me.pos, me.crouch, me.bouncy, me.knockback, me.gravity, me.disguise) = (Some(at), s.pos, s.crouch, bouncy, knockback, gravity, disguise);
+@@ -69,7 +69,7 @@ pub fn tick(host: &mut dyn ServerHost, l: LivingRef, list: &Worn, s: &Snap, f: &
+         if old.get(n).is_none_or(|x| x.0 != *a || x.1 != *v) && let Ok(i) = Identifier::parse(&format!("tconstruct:worn/{}", short(n))) { l.replace_attribute_modifier(host, a, AttributeModifier::new(i, *v, *o), ModifierLifetime::Transient); }
+     }
+     let shrunk = old.values().any(|x| x.0 == "minecraft:max_health");
+-    with(id, |me| me.bonus = want.into_iter().map(|(n, w)| (n, (w.0, w.1))).collect());
++    with(id.get(), |me| me.bonus = want.into_iter().map(|(n, w)| (n, (w.0, w.1))).collect());
+     if shrunk && let (Some(h), Some(m)) = (l.health(host), l.max_health(host)) && h > m { l.set_health(host, m); }
+     if walked && s.ground && let Some((_, g)) = list.iter().find(|x| x.0 == EquipmentSlot::Feet) { walk(host, l, level, g, s, f); }
+ }
+@@ -156,21 +156,21 @@ pub fn fall(event: &mut LivingFallEvent<'_>) -> Flow {
+ pub fn crouching(id: u32) -> bool { lock(&ALL).as_ref().and_then(|m| m.get(&id)).is_some_and(|m| m.crouch) }
+ pub fn knockback(entity: i32, strength: &mut f32) { if let Some(k) = lock(&ALL).as_ref().and_then(|m| m.get(&(entity as u32))).map(|m| m.knockback) { *strength *= k as f32; } }
+ pub fn visibility(host: &dyn Host, event: &mut mod_api::LivingVisibilityEvent) {
+-    let Some(d) = lock(&ALL).as_ref().and_then(|m| m.get(&event.entity.entity().id())).filter(|m| !m.disguise.is_empty()).map(|m| m.disguise.clone()) else { return };
++    let Some(d) = lock(&ALL).as_ref().and_then(|m| m.get(&event.entity.entity().id().get())).filter(|m| !m.disguise.is_empty()).map(|m| m.disguise.clone()) else { return };
+     if let Some(k) = event.looking.and_then(|e| e.kind(host)) && let Some(f) = known_facts() && d.iter().any(|x| f.kind(x) == Some(k)) { event.visibility /= 2.0; }
+ }
+ /// Pulsar salto en el aire gasta uno de los saltos extra.
+ pub fn input(host: &mut dyn ServerHost, player: u128, flags: i32) {
+     let Some(l) = host.player(player).and_then(|p| body(host, p)) else { return };
+     let (e, jump) = (l.entity(), flags & 16 != 0);
+-    let pressed = with(e.id(), |me| !std::mem::replace(&mut me.jump, jump)) && jump;
++    let pressed = with(e.id().get(), |me| !std::mem::replace(&mut me.jump, jump)) && jump;
+     if !pressed { return; }
+     let extra = l.attribute_value(host, "tconstruct:jump_count").unwrap_or(1.0).floor() as i32 - 1;
+     if extra <= 0 || e.on_ground(host) != Some(false) || l.is_climbing(host) == Some(true) || e.is_in_water(host) == Some(true) { return; }
+     // el aviso de la tecla puede llegar con el salto normal ya empezado
+-    let Some((used, speed, air)) = lock(&ALL).as_ref().and_then(|m| m.get(&e.id())).map(|m| (m.jumps, m.speed, m.air)) else { return };
++    let Some((used, speed, air)) = lock(&ALL).as_ref().and_then(|m| m.get(&e.id().get())).map(|m| (m.jumps, m.speed, m.air)) else { return };
+     if used >= extra || air < 3 { return; }
+-    with(e.id(), |me| me.jumps += 1);
++    with(e.id().get(), |me| me.jumps += 1);
+     let boost = facts(host).effect("minecraft:jump_boost").and_then(|k| l.effect(host, k)).map_or(0.0, |x| 0.1 * f64::from(x.amplifier + 1));
+     let up = l.attribute_value(host, "minecraft:jump_strength").unwrap_or(0.42) + boost;
+     let _ = e.set_delta_movement(host, [speed[0], up, speed[2]]);
+diff --git a/src/fluidos.rs b/src/fluidos.rs
+index 872b78fe..140c88c1 100644
+--- a/src/fluidos.rs
++++ b/src/fluidos.rs
+@@ -39,15 +39,15 @@ fn amount(n: i64) -> u32 { n.clamp(0, i64::from(u32::MAX)) as u32 }
+ impl ResourceHandler<FluidResource> for Door {
+     fn size(&self, host: &mut dyn ServerHost) -> usize { self.hold(host).map_or(0, |h| ix::slots(&h.tank)) }
+     fn resource(&self, host: &mut dyn ServerHost, index: usize) -> Option<FluidResource> { self.held(host, index).map(|x| x.0) }
+-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u32 { self.held(host, index).map_or(0, |x| amount(x.1)) }
+-    fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: Option<&FluidResource>) -> u32 {
++    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 { self.held(host, index).map_or(0, |x| i64::from(amount(x.1))) }
++    fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: Option<&FluidResource>) -> i64 {
+         let Some(h) = self.hold(host) else { return 0 };
+         let f = match resource { Some(r) => { let Some(f) = fluid_of(host, r) else { return 0 }; Some(f) } None => None };
+         if let Some((table, need)) = empty_cast(&h) {
+             if index != 0 { return 0; }
+-            return f.map_or(u32::MAX, |f| smeltery::begin(host, &h, table, need, &f).map_or(0, |(c, ..)| amount(c.amount)));
++            return i64::from(f.map_or(u32::MAX, |f| smeltery::begin(host, &h, table, need, &f).map_or(0, |(c, ..)| amount(c.amount))));
+         }
+-        amount(ix::capacity(&h.tank, index, f.as_ref()))
++        i64::from(amount(ix::capacity(&h.tank, index, f.as_ref())))
+     }
+     fn insert_at(&self, host: &mut dyn ServerHost, tx: &TransactionContext, index: usize, resource: &FluidResource, max: u32) -> Result<u32, TransactionError<Overanswered>> {
+         if !host.transaction_matches(Some(tx)) { return Err(TransactionError::InvalidContext); }
+diff --git a/src/gadgets.rs b/src/gadgets.rs
+index ded29e91..879dd599 100644
+--- a/src/gadgets.rs
++++ b/src/gadgets.rs
+@@ -127,8 +127,8 @@ fn pick_up(host: &mut dyn ServerHost, id: u32, hand: Hand, item: &ItemStack) {
+     let chest = l.with_equipment(host, EquipmentSlot::Chest, |v| v.project()).flatten();
+     let worn = chest.as_ref().is_some_and(|c| c.item() == stack.item());
+     if !mount(host, me, target) { return; }
+-    let Some(uuid) = p.entity().uuid(host) else { return };
+-    let mut all = riders(host, me).into_iter().map(EntityRef::id).collect::<Vec<_>>();
++    let Some(uuid) = effects::uuid_of(host, p) else { return };
++    let mut all = riders(host, me).into_iter().map(|x| x.id().get()).collect::<Vec<_>>();
+     let count = chest.as_ref().filter(|_| worn).map_or(0, |c| c.count() as usize);
+     if !worn {
+         let _ = l.set_equipment(host, EquipmentSlot::Chest, Some(stack.clone().times(1)));
+@@ -144,13 +144,13 @@ fn pick_up(host: &mut dyn ServerHost, id: u32, hand: Hand, item: &ItemStack) {
+ }
+ /// Cada tick con la mochila puesta: tantos encima como mochilas, y el juego los baja al guardar, así que se vuelven a subir.
+ fn hold(host: &mut dyn ServerHost, p: PlayerRef, count: usize) {
+-    let me = p.entity();
++    let Some(me) = effects::ent(host, p) else { return };
+     let Some(uuid) = me.uuid(host) else { return };
+     let on = riders(host, me);
+     for x in on.iter().skip(count).rev() { x.stop_riding(host); }
+     let want = lock(&CARRY).iter().find(|c| c.0 == uuid).map(|c| c.1.clone()).unwrap_or_default();
+     for id in want.iter().take(count) {
+-        if on.iter().any(|x| x.id() == *id) { continue; }
++        if on.iter().any(|x| x.id().get() == *id) { continue; }
+         let near = host.entity(*id).filter(|x| x.level(host) == me.level(host) && x.position(host).zip(me.position(host)).is_some_and(|(a, b)| effects::dist2(a, b) < 36.0) && x.vehicle(host).is_none());
+         match near { Some(x) => { mount(host, me, x); } None => { if let Some(c) = lock(&CARRY).iter_mut().find(|c| c.0 == uuid) { c.1.retain(|i| i != id); } } }
+     }
+@@ -163,7 +163,7 @@ pub fn tick(host: &mut dyn ServerHost) {
+     for id in all {
+         let Some(p) = host.player(id) else { lock(&CARRY).retain(|c| c.0 != id); continue };
+         let on = body(host, p).and_then(|l| l.with_equipment(host, EquipmentSlot::Chest, |v| v.item().id(host).is_some_and(|i| i == PACK))).unwrap_or(false);
+-        if !on { for x in riders(host, p.entity()).into_iter().rev() { x.stop_riding(host); } lock(&CARRY).retain(|c| c.0 != id); }
++        if !on { if let Some(me) = effects::ent(host, p) { for x in riders(host, me).into_iter().rev() { x.stop_riding(host); } } lock(&CARRY).retain(|c| c.0 != id); }
+     }
+ }
+ 
+@@ -203,7 +203,7 @@ impl ItemPart for FrameItem {
+         let key = FRAME.get()?;
+         let made = host.transaction(|h, _| {
+             let x = level.spawn_entity(h, FRAME_ID, pos, &EntitySpawn::new(SpawnBody::General));
+-            if let Some(x) = x { let _ = key.set(h, Holder::Entity(x.id()), new); }
++            if let Some(x) = x { let _ = key.set(h, Holder::Entity(x.id().get()), new); }
+             Ok::<_, mod_api::TransactionError<std::convert::Infallible>>(x)
+         }).ok().flatten()?;
+         sound(host, made, "minecraft:entity.item_frame.place", 1.0);
+@@ -215,8 +215,8 @@ fn spend(host: &mut dyn ServerHost, p: PlayerRef, hand: Hand, stack: &ItemStack)
+     if p.is_creative(host).unwrap_or(false) { return; }
+     if let Some(l) = body(host, p) { let _ = l.set_hand_item(host, hand, stack.clone().shrink(1)); }
+ }
+-fn frame(host: &mut dyn Host, e: EntityRef) -> Option<Frame> { FRAME.get()?.get_existing(host, Holder::Entity(e.id()), |f| f.cloned()).ok().flatten() }
+-fn set_frame(host: &mut dyn ServerHost, e: EntityRef, f: Frame) { if let Some(k) = FRAME.get() { let _ = k.set(host, Holder::Entity(e.id()), f); } }
++fn frame(host: &mut dyn Host, e: EntityRef) -> Option<Frame> { FRAME.get()?.get_existing(host, Holder::Entity(e.id().get()), |f| f.cloned()).ok().flatten() }
++fn set_frame(host: &mut dyn ServerHost, e: EntityRef, f: Frame) { if let Some(k) = FRAME.get() { let _ = k.set(host, Holder::Entity(e.id().get()), f); } }
+ /// Quién está mirando a esa entidad de cerca: el gancho no lo dice.
+ fn looker(host: &dyn Host, target: EntityRef, hand: Hand, item: Option<&ItemStack>) -> Option<LivingRef> {
+     let (level, at, tall) = (target.level(host)?, target.position(host)?, target.dimensions(host)?[1]);
+@@ -230,7 +230,7 @@ pub fn interact(host: HostSide, event: &mod_api::EntityInteractEvent<'_>) -> Opt
+     if let HostSide::Server(s) = host {
+         let who = s.players().acting_player();
+         let (id, hand, item) = (event.entity as u32, event.hand, event.stack.cloned());
+-        let who = who.map(|p| p.entity().id());
++        let who = who.and_then(|p| effects::ent(&*s, p)).map(|e| e.id().get());
+         later(move |h| {
+             let Some(e) = h.entity(id) else { return };
+             let Some(mut f) = frame(h, e) else { return };
+@@ -339,7 +339,7 @@ pub fn frame_pre(host: &mut dyn ClientHost) {
+ struct DrawFrame;
+ impl EntityRenderer for DrawFrame {
+     fn submit(&self, e: &EntityRenderState, draw: &mut dyn BlockEntityDrawContext) -> Result<(), String> {
+-        let Some(f) = FRAME.get().and_then(|k| e.attachments.as_ref().and_then(|a| a.get(k).ok()?.cloned())) else { return Ok(()) };
++        let Some(f) = FRAME.get().and_then(|k| e.attachments().and_then(|a| a.get(k).ok()?.cloned())) else { return Ok(()) };
+         let n = FACES[f.face as usize].1.map(|v| v as f32);
+         draw.push();
+         draw.translate([n[0] * 0.25, if n[1] > 0.0 { 0.5 } else if n[1] < 0.0 { 0.25 } else { 0.375 }, n[2] * 0.25]);
+@@ -390,7 +390,7 @@ impl ItemPart for StandItem {
+         let c = [f64::from(at[0]) + 0.5, f64::from(at[1]), f64::from(at[2]) + 0.5];
+         let free = |h: &dyn Host, q: Pos| level.block_state(h, q).is_some_and(|b| h.block_states().replaceable(b).unwrap_or(false) || !h.block_states().is_solid(b).unwrap_or(true));
+         if !free(host, at) || !free(host, plus(at, [0, 1, 0])) || !nearby(host, level, [c[0] - 0.25, c[1], c[2] - 0.25], [c[0] + 0.25, c[1] + 1.975, c[2] + 0.25]).is_empty() { return Some(InteractionResult::Fail); }
+-        let turn = p.entity().rotation(host)?[0] - 180.0;
++        let turn = effects::ent(host, p)?.rotation(host)?[0] - 180.0;
+         let turn = (((turn + 180.0).rem_euclid(360.0) - 180.0 + 22.5) / 45.0).floor() * 45.0;
+         let n = nbt::comp([
+             ("Rotation", Tag::List(vec![nbt::f(turn), nbt::f(0.0)])), ("Small", nbt::b(self.0 == 0)), ("Invisible", nbt::b(true)), ("ShowArms", nbt::b(self.0 == 1 || self.0 == 2)),
+@@ -405,8 +405,8 @@ impl ItemPart for StandItem {
+ }
+ fn stand(host: &mut dyn ServerHost, e: EntityRef) {
+     let Some(i) = e.tags(host).and_then(|t| t.iter_utf16().map(String::from_utf16_lossy).find_map(|t| STANDS.iter().position(|s| t.strip_prefix("tconstruct.stand.") == Some(s)))) else { return };
+-    { let mut a = lock(&STOOD); a.retain(|x| x.0 != e.id()); a.push((e.id(), i as u8)); }
+-    if let Some(k) = STAND.get() { let _ = k.set(host, Holder::Entity(e.id()), i as i32 + 1); }
++    { let mut a = lock(&STOOD); a.retain(|x| x.0 != e.id().get()); a.push((e.id().get(), i as u8)); }
++    if let Some(k) = STAND.get() { let _ = k.set(host, Holder::Entity(e.id().get()), i as i32 + 1); }
+ }
+ pub fn joined(host: &mut dyn ServerHost, event: &mod_api::EntityJoinLevelEvent<'_>) {
+     if event.kind == STAND_KIND { stand(host, event.subject); return; }
+diff --git a/src/inventory.rs b/src/inventory.rs
+index fa092638..3826cdb0 100644
+--- a/src/inventory.rs
++++ b/src/inventory.rs
+@@ -74,7 +74,7 @@ fn at(host: &dyn Host, p: PlayerRef, slot: u32) -> Option<ItemStack> { p.with_in
+ fn gear(host: &dyn Host, s: &ItemStack) -> Option<Gear> { Gear::read(s.item().id(host)?, s, &facts(host)) }
+ /// Guarda en la herramienta de esa casilla lo que haya cambiado, y datos sueltos si los hay.
+ pub fn save(host: &mut dyn ServerHost, p: PlayerRef, slot: u32, bags: &[(&Bag, &[Option<ItemStack>])], extra: &[(&str, String)]) -> bool {
+-    let (Some(player), Some(s)) = (p.entity().uuid(host), at(host, p, slot)) else { return false };
++    let (Some(player), Some(s)) = (crate::effects::uuid_of(host, p), at(host, p, slot)) else { return false };
+     let old = stack::custom(&s).cloned().unwrap_or_default();
+     let mut c = old.clone();
+     for (b, items) in bags { put(host, &mut c, b, items); }
+@@ -121,7 +121,7 @@ fn session(player: Option<u128>) -> Option<Session> { lock(&OPEN).as_ref()?.get(
+ 
+ pub fn open(host: &mut dyn ServerHost, p: PlayerRef, slot: u32) -> bool {
+     let Some(s) = at(host, p, slot) else { return false };
+-    let (Some(g), Some(player)) = (gear(host, &s), p.entity().uuid(host)) else { return false };
++    let (Some(g), Some(player)) = (gear(host, &s), crate::effects::uuid_of(host, p)) else { return false };
+     let mut list = bags(&g, &facts(host));
+     let mut left = MAX;
+     for b in &mut list { b.slots = b.slots.min(left); left -= b.slots; }
+@@ -320,7 +320,8 @@ pub fn attack(host: &mut dyn ServerHost, p: PlayerRef) -> bool {
+     let Some(g) = gear(host, &s) else { return false };
+     let f = facts(host);
+     if stack::is_broken(&s) || !g.has(&f, "interactable/left") { return false; }
+-    let sneak = p.entity().is_crouching(host).unwrap_or(false);
++    let Some(who) = crate::effects::ent(host, p) else { return false };
++    let sneak = who.is_crouching(host).unwrap_or(false);
+     if g.level("sinistral") > 0.0 && ranged::shoot_loaded(host, p, &s) { return true; }
+     for m in g.modules(&f) {
+         match m.kind {
+@@ -340,7 +341,7 @@ fn armor(host: &mut dyn ServerHost, p: PlayerRef, slot: u32, key: &str) -> bool
+     let f = facts(host);
+     if slot == 39 && key == "shift" && g.level("self_destructive") > 0.0 && let Some(me) = body(host, p) {
+         crate::effects::give_effect(host, me, "tconstruct:self_destructing", 30, 2 * g.level("self_destructive") as i32);
+-        sound(host, p.entity(), "minecraft:entity.creeper.primed", 0.5);
++        sound(host, me.entity(), "minecraft:entity.creeper.primed", 0.5);
+         return true;
+     }
+     for m in g.modules(&f) {
+@@ -359,7 +360,7 @@ fn armor(host: &mut dyn ServerHost, p: PlayerRef, slot: u32, key: &str) -> bool
+                 if !save_bag(host, p, slot, &b, &items) { return true; }
+                 let any = !changed.is_empty();
+                 for (i, x) in changed { let _ = p.set_inventory_slot(host, i, x); }
+-                if any { sound(host, p.entity(), "minecraft:item.armor.equip_generic", 1.0); }
++                if any && let Some(e) = crate::effects::ent(host, p) { sound(host, e, "minecraft:item.armor.equip_generic", 1.0); }
+                 return true;
+             }
+             "shield_strap" if on => {
+@@ -372,7 +373,7 @@ fn armor(host: &mut dyn ServerHost, p: PlayerRef, slot: u32, key: &str) -> bool
+                 items.push(off);
+                 if !save_bag(host, p, slot, &b, &items) { return true; }
+                 let _ = p.set_inventory_slot(host, 40, new);
+-                sound(host, p.entity(), "minecraft:item.armor.equip_generic", 1.0);
++                if let Some(e) = crate::effects::ent(host, p) { sound(host, e, "minecraft:item.armor.equip_generic", 1.0); }
+                 return true;
+             }
+             "minimap" if key != "shift" => if let Some(b) = bag_of(&g, &f, m.id) && next(host, p, slot, &s, &g, &b, crate::effects::more::MAP) { return true; },
+@@ -390,9 +391,9 @@ fn sleeves(host: &mut dyn ServerHost, p: PlayerRef) {
+     let f = facts(host);
+     if stack::is_broken(&s) || at(host, p, p.selected_slot(host).unwrap_or(0) as u32).is_some() { return; }
+     let Some(b) = bag_of(&g, &f, "tconstruct:sleeves") else { return };
+-    let (Some(me), Some(player)) = (body(host, p), p.entity().uuid(host)) else { return };
++    let (Some(me), Some(player)) = (body(host, p), crate::effects::uuid_of(host, p)) else { return };
+     let chosen = g.stored(SLEEVE) as usize;
+-    if p.entity().is_crouching(host) != Some(true) {
++    if me.entity().is_crouching(host) != Some(true) {
+         if chosen == b.slots { return; }
+         let mut items = load(host, &s, &b);
+         if let Some(x) = items[chosen].take() {
+@@ -460,7 +461,11 @@ pub fn client_tick(host: &mut dyn ClientHost) {
+     crate::hud::outline(host);
+     for (i, k) in keys.iter().enumerate() {
+         if !matches!(k.consume_click(host), Ok(true)) { continue; }
+-        let crouch = host.local_player().and_then(|p| p.entity().is_crouching(&*host)).unwrap_or(false);
++        // sin cuerpo (entre morir y reaparecer) no se sabe si va agachado: no se pide nada
++        let crouch = match host.local_player() {
++            Some(p) => { let Some(e) = crate::effects::ent(&*host, p) else { continue }; e.is_crouching(&*host).unwrap_or(false) }
++            None => false,
++        };
+         let bits = host.modifiers().bits;
+         ask(host, i as u8 + 1, u8::from(crouch || bits & 1 != 0) | (bits & 2) as u8);
+     }
+diff --git a/src/lib.rs b/src/lib.rs
+index 6b85623c..d10f8c1c 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -198,10 +198,10 @@ impl Hooks for Mod {
+         if let Some(id) = TOOLS.get().and_then(|t| t.get(&event.stack.item())) { effects::loot::enchantments(id, event); }
+     }
+     fn enchanted_block_loot(&self, _level: &dyn mod_api::LevelHost, event: &mut mod_api::EnchantedBlockLootEvent<'_>) {
+-        if let Some(e) = event.entity { event.level += effects::loot::armor_bonus(e.id(), &event.enchantment.to_string()); }
++        if let Some(e) = event.entity { event.level += effects::loot::armor_bonus(e.id().get(), &event.enchantment.to_string()); }
+     }
+     fn enchanted_entity_loot(&self, _host: &mut dyn ServerHost, event: &mut mod_api::EnchantedEntityLootEvent<'_>) {
+-        if let Some(e) = event.attacker { event.level += effects::loot::armor_bonus(e.id(), &event.enchantment.to_string()); }
++        if let Some(e) = event.attacker { event.level += effects::loot::armor_bonus(e.id().get(), &event.enchantment.to_string()); }
+     }
+ 
+     fn build_creative_mode_tab_contents(&self, host: HostSide, event: &mut BuildCreativeModeTabContentsEvent<'_>) {
+@@ -268,7 +268,7 @@ impl ItemPart for ToolItem {
+     fn release_using(&self, host: HostSide, event: &mut mod_api::ReleaseUsingEvent<'_>) { effects::ranged::release(host, event); }
+     /// Un punto de desgaste o de reserva no vuelve a levantar la herramienta ni para lo que se está picando.
+     fn should_cause_reequip_animation(&self, _host: &dyn ClientHost, event: &mut mod_api::ShouldCauseReequipAnimationEvent<'_>) {
+-        if !event.slot_changed && event.old.is_some_and(|o| o.item() == event.stack.item() && stack::materials(o) == stack::materials(event.stack) && stack::is_broken(o) == stack::is_broken(event.stack)) { event.reequip = false; }
++        if !event.slot_changed && event.old.item() == event.stack.item() && stack::materials(event.old) == stack::materials(event.stack) && stack::is_broken(event.old) == stack::is_broken(event.stack) { event.reequip = false; }
+     }
+     fn should_cause_block_break_reset(&self, _host: &dyn ClientHost, event: &mut mod_api::ShouldCauseBlockBreakResetEvent<'_>) {
+         if event.held.is_some_and(|o| o.item() == event.stack.item() && stack::materials(o) == stack::materials(event.stack) && stack::is_broken(o) == stack::is_broken(event.stack)) { event.reset = false; }
+diff --git a/src/ranged_client.rs b/src/ranged_client.rs
+index bb307c38..9d54df1d 100644
+--- a/src/ranged_client.rs
++++ b/src/ranged_client.rs
+@@ -33,7 +33,7 @@ struct Draw;
+ impl EntityRenderer for Draw {
+     fn submit(&self, e: &EntityRenderState, draw: &mut dyn BlockEntityDrawContext) -> Result<(), String> {
+         let Some(keys) = KEYS.get() else { return Ok(()) };
+-        let Some(Look { stack, spin, .. }) = e.attachments.as_ref().and_then(|a| a.get(&keys.look).ok()?.cloned()) else { return Ok(()) };
++        let Some(Look { stack, spin, .. }) = e.attachments().and_then(|a| a.get(&keys.look).ok()?.cloned()) else { return Ok(()) };
+         if let Some(id) = stack.str("fluid") {
+             let Some(k) = fluid(&id) else { return Ok(()) };
+             draw.push();
+diff --git a/src/slimes.rs b/src/slimes.rs
+index c74b5d9a..ca77ada6 100644
+--- a/src/slimes.rs
++++ b/src/slimes.rs
+@@ -108,8 +108,8 @@ fn settle(host: &mut dyn ServerHost, e: EntityRef, loaded: bool) {
+             if look.kind == Kind::Terra { let a = l.attribute_base(host, "minecraft:attack_damage").unwrap_or(0.0); l.set_attribute_base(host, "minecraft:attack_damage", a + 2.0); }
+         }
+     }
+-    lock(&LIVE).get_or_insert_default().insert(e.id(), (look, n));
+-    if let Some(k) = LOOK.get() && let Err(x) = k.set(host, Holder::Entity(e.id()), look) { log::warn!("limo sin aspecto: {x:?}"); }
++    lock(&LIVE).get_or_insert_default().insert(e.id().get(), (look, n));
++    if let Some(k) = LOOK.get() && let Err(x) = k.set(host, Holder::Entity(e.id().get()), look) { log::warn!("limo sin aspecto: {x:?}"); }
+ }
+ pub fn split(event: &mut MobSplitEvent<'_>) {
+     let Some((look, _)) = live(event.parent) else { return };
+@@ -196,7 +196,7 @@ impl mod_api::ItemPart for Egg {
+         let level = p.level(host)?;
+         let at: [f64; 3] = std::array::from_fn(|i| f64::from(event.pos[i] + event.face[i]) + if i == 1 { 0.0 } else { 0.5 });
+         spawn(host, level, self.0, at, SpawnReason::SpawnItemUse)?;
+-        if p.is_creative(host) != Some(true) && let Some(l) = host.living(p.into()) { let _ = l.set_hand_item(host, event.hand, event.stack.clone().shrink(1)); }
++        if p.is_creative(host) != Some(true) && let Some(l) = crate::effects::body(host, p) { let _ = l.set_hand_item(host, event.hand, event.stack.clone().shrink(1)); }
+         Some(InteractionResult::SuccessServer)
+     }
+ }
+diff --git a/src/smeltery.rs b/src/smeltery.rs
+index dd3b87c3..8c1548de 100644
+--- a/src/smeltery.rs
++++ b/src/smeltery.rs
+@@ -194,7 +194,7 @@ fn transfer(host: &dyn Host, one: &ItemStack, tank: &mut Tank, way: Way, want: O
+ }
+ fn player_of(host: &dyn Host, c: &BlockClick<'_>) -> Option<(PlayerRef, LevelRef)> { let p = host.player(c.player)?; Some((p, p.level(host)?)) }
+ fn give(host: &mut dyn ServerHost, p: PlayerRef, s: ItemStack) { if let Ok(Some(rest)) = p.give_stack(host, s) { let _ = p.drop_stack(host, rest, false); } }
+-fn hand(host: &mut dyn ServerHost, p: PlayerRef, c: &BlockClick<'_>, s: Option<ItemStack>) { if let Some(l) = host.living(p.into()) { let _ = l.set_hand_item(host, c.hand, s); } }
++fn hand(host: &mut dyn ServerHost, p: PlayerRef, c: &BlockClick<'_>, s: Option<ItemStack>) { if let Some(l) = crate::effects::body(host, p) { let _ = l.set_hand_item(host, c.hand, s); } }
+ /// Cambia uno de los objetos de la mano por `left`.
+ fn swap_held(host: &mut dyn ServerHost, p: PlayerRef, c: &BlockClick<'_>, held: &ItemStack, left: Option<ItemStack>) {
+     if p.is_creative(host) == Some(true) { return; }
+@@ -962,7 +962,7 @@ impl BlockEntityPart for Smelt {
+     fn block_entity_submit(&self, host: &dyn mod_api::ClientHost, event: &mut mod_api::BlockEntitySubmitEvent<'_>) { crate::smeltery_client::submit(self.0, host, event); }
+     fn block_entity_render_bounding_box(&self, _host: &dyn mod_api::ClientHost, event: &mut mod_api::BlockEntityRenderBoundingBoxEvent<'_>) { crate::smeltery_client::bounding(self.0, event); }
+     /// Lo que el cliente necesita para dibujar el bloque y su pantalla.
+-    fn block_entity_update_tag(&self, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
++    fn block_entity_update_tag(&self, _host: &dyn Host, event: &mut BlockEntityUpdateTagEvent<'_>) -> Option<Compound> {
+         let c = event.entity.nbt();
+         let mut out = nbt::comp([(TANK, c.at(TANK).cloned().unwrap_or(Tag::List(vec![])))]);
+         for k in ["cap", "cool", "timer", "out", "show", "min", "max", "at", "on", "end", "runs", "slots"] { if let Some(v) = c.at(k) { out.insert(k.into(), v.clone()); } }
+@@ -1053,9 +1053,9 @@ pub fn register(r: &mut dyn Registrar) {
+         let n = kind.slots();
+         if n > 0 {
+             let open: Vec<usize> = match kind { Kind::Melter => vec![0, 1, 2], Kind::Smeltery | Kind::Foundry => vec![], _ => (0..n).collect() };
+-            r.block_container(&block, ModContainer { slots: n, faces: std::array::from_fn(|_| open.clone()), inputs: open.clone(), outputs: open, insert_rules: vec![], menu: kind.menu().map(str::to_owned) });
++            r.block_container(&block, ModContainer { slots: n, faces: std::array::from_fn(|_| open.clone()), inputs: open.clone(), outputs: open, insert_rules: vec![], menu: kind.menu().map(str::to_owned), items_path: vec![], silent_set_item: false, handler_only: false });
+         } else if let Some(m) = kind.menu() {
+-            r.block_container(&block, ModContainer { slots: 0, faces: std::array::from_fn(|_| vec![]), inputs: vec![], outputs: vec![], insert_rules: vec![], menu: Some(m.to_owned()) });
++            r.block_container(&block, ModContainer { slots: 0, faces: std::array::from_fn(|_| vec![]), inputs: vec![], outputs: vec![], insert_rules: vec![], menu: Some(m.to_owned()), items_path: vec![], silent_set_item: false, handler_only: false });
+         }
+         let key = r.block_entity_type(id).blocks(&[id]).build();
+         if let Err(e) = r.block_entity_part(&key, Smelt(kind)) { log::error!("fundición {id}: {e:?}"); }
+diff --git a/src/tables.rs b/src/tables.rs
+index 40548bef..af9bb237 100644
+--- a/src/tables.rs
++++ b/src/tables.rs
+@@ -496,7 +496,7 @@ pub fn links(host: &mut dyn ServerHost, event: &mut mod_api::MenuLinksEvent<'_>)
+ }
+ 
+ fn container(slots: usize, open: Vec<usize>, rules: Vec<ModContainerInsertRule>, menu: &str) -> ModContainer {
+-    ModContainer { slots, faces: std::array::from_fn(|_| open.clone()), inputs: open.clone(), outputs: open, insert_rules: rules, menu: Some(menu.to_owned()) }
++    ModContainer { slots, faces: std::array::from_fn(|_| open.clone()), inputs: open.clone(), outputs: open, insert_rules: rules, menu: Some(menu.to_owned()), items_path: vec![], silent_set_item: false, handler_only: false }
+ }
+ pub fn register(r: &mut dyn Registrar) {
+     let mut table = |id: &str, slots: usize, open: Vec<usize>, menu: &str, keep: usize| {
+diff --git a/src/world.rs b/src/world.rs
+index eea5424d..815be3af 100644
+--- a/src/world.rs
++++ b/src/world.rs
+@@ -541,7 +541,7 @@ impl mod_api::ItemPart for Seeds {
+         };
+         let _ = level.set_block(host, pos, new, BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS);
+         level.play_sound(host, "minecraft:block.slime_block.place", pos.map(|v| f64::from(v) + 0.5), mod_api::SoundSource::Blocks, 1.0, 1.0, None);
+-        if p.is_creative(host) != Some(true) && let Some(l) = host.living(p.into()) { let _ = l.set_hand_item(host, event.hand, event.stack.clone().shrink(1)); }
++        if p.is_creative(host) != Some(true) && let Some(l) = crate::effects::body(host, p) { let _ = l.set_hand_item(host, event.hand, event.stack.clone().shrink(1)); }
+         Some(InteractionResult::SuccessServer)
+     }
+ }

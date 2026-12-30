@@ -1,0 +1,3567 @@
+diff --git a/src/alchemy.rs b/src/alchemy.rs
+index 6beb2d5..92b9f34 100644
+--- a/src/alchemy.rs
++++ b/src/alchemy.rs
+@@ -647,7 +647,9 @@ pub fn is_tube(id: &str) -> bool {
+ /// `EnumFacing.getDirectionFromEntityLiving`: up or down to a player right over or under the
+ /// block, or else back the way they look from.
+ fn side_toward_player(host: &dyn mod_api::Host, player: PlayerRef, pos: [i32; 3]) -> usize {
+-    let me = player.entity();
++    let Some(me) = crate::util::body_of(host, player) else {
++        return 0;
++    };
+     if let (Some(at), Some(eye)) = (me.position(host), me.eye_position(host)) {
+         let mid = centre(pos);
+         if (at[0] - mid[0]).abs() < 2.0 && (at[2] - mid[2]).abs() < 2.0 {
+@@ -1212,7 +1214,7 @@ pub fn draw_from_neighbors(
+ /// `BlockJar.onBlockPlacedBy`: the side a jar's label goes on, from the player's yaw, is the
+ /// side toward the player (opposite the way they look).
+ fn label_facing(host: &dyn mod_api::Host, player: PlayerRef) -> i32 {
+-    let Some(yaw) = player.entity().body_yaw(host) else {
++    let Some(yaw) = crate::util::body_of(host, player).and_then(|me| me.body_yaw(host)) else {
+         return 2;
+     };
+     let turn = ((yaw * 4.0 / 360.0) + 0.5).floor() as i32 & 3;
+@@ -1590,6 +1592,9 @@ impl Shared {
+             outputs: vec![INPUT, FUEL],
+             insert_rules: Vec::new(),
+             menu: Some(MENU.into()),
++            items_path: Vec::new(),
++            silent_set_item: false,
++            handler_only: false,
+         }
+     }
+ 
+@@ -1608,11 +1613,12 @@ impl Shared {
+             return None;
+         }
+         let player = host.player(click.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let (entity, holder) = read_holder(&*host, level, click.pos)?;
+         let mut held = holder.held;
+         let creative = player.is_creative(&*host).unwrap_or(false);
+-        let living = host.living(player.entity())?;
++        let living = host.living(avatar)?;
+         if item == self.phial {
+             let aspect = held.aspect.filter(|_| held.amount >= PHIAL_AMOUNT)?;
+             held.take(aspect, PHIAL_AMOUNT);
+@@ -1770,10 +1776,11 @@ impl Shared {
+     /// Sneaking with an empty hand pours an alembic or a jar out.
+     fn pour_out(&self, host: &mut dyn ServerHost, event: &UseWithoutItemEvent<'_>) -> Option<InteractionResult> {
+         let player = host.player(event.click.player)?;
+-        if !player.entity().is_shift_key_down(&*host).unwrap_or(false) {
++        let avatar = player.body(&*host)?.entity();
++        if !avatar.is_shift_key_down(&*host).unwrap_or(false) {
+             return None;
+         }
+-        let level = player.entity().level(&*host)?;
++        let level = avatar.level(&*host)?;
+         let pos = event.click.pos;
+         let (entity, held) = read_held(&*host, level, pos)?;
+         if held.amount == 0 {
+@@ -1819,10 +1826,11 @@ pub struct SmelterBlock(Arc<Shared>);
+ impl SmelterBlock {
+     fn open(&self, host: &mut dyn ServerHost, player: u128, pos: [i32; 3]) -> Option<InteractionResult> {
+         let player = host.player(player)?;
+-        if player.entity().is_shift_key_down(&*host).unwrap_or(false) {
++        let avatar = player.body(&*host)?.entity();
++        if avatar.is_shift_key_down(&*host).unwrap_or(false) {
+             return Some(InteractionResult::SuccessServer);
+         }
+-        let level = player.entity().level(&*host)?;
++        let level = avatar.level(&*host)?;
+         let entity = host.block_entity(level, pos)?;
+         let _ = player.open_menu(host, entity);
+         let _ = &self.0;
+@@ -2096,10 +2104,11 @@ impl BlockPart for AlembicBlock {
+             }
+         };
+         let player = host.player(event.click.player)?;
+-        if !player.entity().is_shift_key_down(&*host).unwrap_or(false) {
++        let avatar = player.body(&*host)?.entity();
++        if !avatar.is_shift_key_down(&*host).unwrap_or(false) {
+             return None;
+         }
+-        let level = player.entity().level(&*host)?;
++        let level = avatar.level(&*host)?;
+         let side = face_index(event.click.hit.face).unwrap_or(0);
+         if let Some(result) = self.0.remove_label(host, level, event.click.pos, side) {
+             return Some(result);
+@@ -2118,6 +2127,7 @@ impl BlockEntityPart for HolderEntity {
+     /// What a client draws the label by.
+     fn block_entity_update_tag(
+         &self,
++        _host: &dyn mod_api::Host,
+         event: &mut BlockEntityUpdateTagEvent<'_>,
+     ) -> Option<Compound> {
+         Some(label_tag(event.entity.nbt()))
+@@ -2161,7 +2171,8 @@ impl BlockPart for JarBlock {
+             && stack.item() == self.0.jar_brace
+         {
+             let player = host.player(event.click.player)?;
+-            let level = player.entity().level(&*host)?;
++            let avatar = player.body(&*host)?.entity();
++            let level = avatar.level(&*host)?;
+             let (entity, holder) = read_holder(&*host, level, event.click.pos)?;
+             if holder.held.blocked {
+                 return None;
+@@ -2170,7 +2181,7 @@ impl BlockPart for JarBlock {
+             held.blocked = true;
+             write_held(host, level, event.click.pos, entity, held);
+             if !player.is_creative(&*host).unwrap_or(false)
+-                && let Some(living) = host.living(player.entity())
++                && let Some(living) = host.living(avatar)
+             {
+                 let _ = living.set_hand_item(host, event.click.hand, stack.clone().shrink(1));
+             }
+@@ -2196,10 +2207,11 @@ impl BlockPart for JarBlock {
+             }
+         };
+         let player = host.player(event.click.player)?;
+-        if !player.entity().is_shift_key_down(&*host).unwrap_or(false) {
++        let avatar = player.body(&*host)?.entity();
++        if !avatar.is_shift_key_down(&*host).unwrap_or(false) {
+             return None;
+         }
+-        let level = player.entity().level(&*host)?;
++        let level = avatar.level(&*host)?;
+         let side = face_index(event.click.hit.face).unwrap_or(0);
+         if let Some(result) = self.0.remove_label(host, level, event.click.pos, side) {
+             return Some(result);
+@@ -2218,6 +2230,7 @@ impl BlockEntityPart for JarEntity {
+     /// What a client draws the label by.
+     fn block_entity_update_tag(
+         &self,
++        _host: &dyn mod_api::Host,
+         event: &mut BlockEntityUpdateTagEvent<'_>,
+     ) -> Option<Compound> {
+         Some(label_tag(event.entity.nbt()))
+@@ -2504,7 +2517,7 @@ pub fn pointed_part(
+     id: &str,
+     player: PlayerRef,
+ ) -> Option<usize> {
+-    let me = player.entity();
++    let me = player.body(host)?.entity();
+     let (from, way) = (me.eye_position(host)?, me.view_vector(host)?);
+     let half = if id == TUBE_BUFFER { 0.25 } else { 0.125 };
+     let mid = centre(pos);
+@@ -2536,7 +2549,7 @@ pub fn aimed_tube(
+     player: PlayerRef,
+     until: Option<[i32; 3]>,
+ ) -> Option<[i32; 3]> {
+-    let me = player.entity();
++    let me = player.body(host)?.entity();
+     let (from, way) = (me.eye_position(host)?, me.view_vector(host)?);
+     let mut last = None;
+     for n in 0..=90 {
+@@ -2622,7 +2635,9 @@ pub fn caster_click(
+         show_arms(host, level, at, &nid, &theirs);
+     }
+     level.play_sound(host, sound.0, centre(pos), SoundSource::Blocks, sound.1, sound.2, None);
+-    if let Some(living) = host.living(player.entity()) {
++    if let Some(me) = crate::util::body_of(&*host, player)
++        && let Some(living) = host.living(me)
++    {
+         let _ = living.swing(host, mod_api::Hand::Main, true);
+     }
+     true
+@@ -2646,7 +2661,8 @@ fn toggle_valve(
+     click: &mod_api::BlockClick<'_>,
+ ) -> Option<InteractionResult> {
+     let player = host.player(click.player)?;
+-    let level = player.entity().level(&*host)?;
++    let avatar = player.body(&*host)?.entity();
++    let level = avatar.level(&*host)?;
+     let pos = click.pos;
+     if block_id(&*host, level, pos).as_deref() != Some(VALVE) {
+         return None;
+@@ -2673,12 +2689,13 @@ fn filter_tube_use(
+     click: &mod_api::BlockClick<'_>,
+ ) -> Option<InteractionResult> {
+     let player = host.player(click.player)?;
+-    let level = player.entity().level(&*host)?;
++    let avatar = player.body(&*host)?.entity();
++    let level = avatar.level(&*host)?;
+     if block_id(&*host, level, click.pos).as_deref() != Some(TUBE_FILTER) {
+         return None;
+     }
+     let (entity, mut data) = read_tube_data(&*host, level, click.pos)?;
+-    let sneaking = player.entity().is_shift_key_down(&*host).unwrap_or(false);
++    let sneaking = avatar.is_shift_key_down(&*host).unwrap_or(false);
+     if sneaking && data.filter.is_some() {
+         data.filter = None;
+         write_tube_data(host, entity, data);
+@@ -3094,6 +3111,7 @@ impl BlockEntityPart for TubeEntity {
+     /// What a client draws its handle, rods and ring by.
+     fn block_entity_update_tag(
+         &self,
++        _host: &dyn mod_api::Host,
+         event: &mut BlockEntityUpdateTagEvent<'_>,
+     ) -> Option<Compound> {
+         let data = TubeData::read(event.entity.nbt());
+@@ -3309,14 +3327,14 @@ impl ItemPart for LabelPart {
+             HostSide::Client(host) => {
+                 return (host
+                     .player(event.click.player)
+-                    .and_then(|p| p.entity().level(&*host))
++                    .and_then(|p| crate::util::body_of(&*host, p)?.level(&*host))
+                     .and_then(|level| block_id(&*host, level, event.click.pos))
+                     .is_some_and(|id| matches!(id.as_str(), JAR | JAR_VOID | ALEMBIC))).then_some(InteractionResult::Success);
+             }
+         };
+         let click = event.click;
+         let player = host.player(click.player)?;
+-        let level = player.entity().level(&*host)?;
++        let level = crate::util::body_of(&*host, player).and_then(|me| me.level(&*host))?;
+         let id = block_id(&*host, level, click.pos)?;
+         if !matches!(id.as_str(), JAR | JAR_VOID | ALEMBIC) {
+             return None;
+@@ -3327,7 +3345,7 @@ impl ItemPart for LabelPart {
+             .0
+             .apply_label(host, level, click.pos, side, player, aspect)
+             && !player.is_creative(&*host).unwrap_or(false)
+-            && let Some(living) = host.living(player.entity())
++            && let Some(living) = crate::util::body_of(&*host, player).and_then(|me| host.living(me))
+         {
+             let _ = living.set_hand_item(host, click.hand, event.stack.clone().shrink(1));
+         }
+diff --git a/src/banner.rs b/src/banner.rs
+index 1d20852..cc0771a 100644
+--- a/src/banner.rs
++++ b/src/banner.rs
+@@ -78,7 +78,8 @@ impl BlockPart for Banner {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(event.click.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let entity = host.block_entity(level, event.click.pos)?;
+         let had = entity.data(&*host).and_then(|d| string(&d, ASPECT));
+         if had.as_deref() == Some(aspect.tag()) {
+@@ -101,13 +102,14 @@ impl BlockPart for Banner {
+             HostSide::Client(h) => &**h,
+         };
+         let player = read.player(event.click.player)?;
+-        if !self.dyed || player.entity().is_shift_key_down(read) != Some(true) {
++        let avatar = player.body(read)?.entity();
++        if !self.dyed || avatar.is_shift_key_down(read) != Some(true) {
+             return None;
+         }
+         let HostSide::Server(host) = host else {
+             return Some(InteractionResult::Success);
+         };
+-        let level = player.entity().level(&*host)?;
++        let level = avatar.level(&*host)?;
+         let entity = host.block_entity(level, event.click.pos)?;
+         let _ = entity.merge_data(host, data(""));
+         let _ = entity.set_changed(host);
+@@ -147,6 +149,7 @@ impl BlockPart for BannerEntity {}
+ impl BlockEntityPart for BannerEntity {
+     fn block_entity_update_tag(
+         &self,
++        _host: &dyn mod_api::Host,
+         event: &mut BlockEntityUpdateTagEvent<'_>,
+     ) -> Option<Compound> {
+         Some(data(
+diff --git a/src/baubles.rs b/src/baubles.rs
+index 54e5ba1..d228fd2 100644
+--- a/src/baubles.rs
++++ b/src/baubles.rs
+@@ -57,7 +57,9 @@ pub fn reset() {
+ 
+ /// Called after each player's server tick.
+ pub fn tick(host: &mut dyn ServerHost, player: PlayerRef) {
+-    let entity = player.entity();
++    let Some(entity) = crate::util::body_of(&*host, player) else {
++        return;
++    };
+     let Some(uuid) = entity.uuid(host) else {
+         return;
+     };
+diff --git a/src/beasts.rs b/src/beasts.rs
+index 67541b9..9e159a5 100644
+--- a/src/beasts.rs
++++ b/src/beasts.rs
+@@ -197,8 +197,9 @@ fn wisp_tick(host: &mut dyn ServerHost, me: &mut Being) {
+     if random(1000) == 0
+         && (target.is_none() || me.data.0[ANGRY] == 0)
+         && let Some(player) = me.prey(&*host, 16.0)
++        && let Some(body) = crate::util::body_of(&*host, player)
+     {
+-        target = host.living(player.entity());
++        target = host.living(body);
+         let _ = me.mob.set_target(host, target);
+         me.data.0[ANGRY] = 50;
+     }
+@@ -316,7 +317,7 @@ fn bat_tick(host: &mut dyn ServerHost, me: &mut Being) {
+     let target = match me.target(&*host) {
+         Some(target) => Some(target.entity()),
+         None => {
+-            let prey = me.prey(&*host, 12.0).map(PlayerRef::entity);
++            let prey = me.prey(&*host, 12.0).and_then(|p| crate::util::body_of(&*host, p));
+             let living = prey.and_then(|p| host.living(p));
+             let _ = me.mob.set_target(host, living);
+             prey
+@@ -406,11 +407,11 @@ fn spider_tick(host: &mut dyn ServerHost, me: &mut Being) {
+     }
+     let id = me.entity.id();
+     if me.age > 1200 {
+-        harmless(|set| set.remove(&id));
++        harmless(|set| set.remove(&id.get()));
+         let _ = me.entity.discard(host);
+         return;
+     }
+-    harmless(|set| set.insert(id));
++    harmless(|set| set.insert(id.get()));
+ }
+ 
+ /// Somewhere to stand 7 to 24 blocks from `around`, for a creature of a size.
+@@ -440,7 +441,9 @@ pub fn spot(
+ 
+ /// `suddenlySpiders`: they come from all sides, or seem to.
+ pub fn sudden_spiders(host: &mut dyn ServerHost, player: PlayerRef, warp: i32, real: bool) {
+-    let me = player.entity();
++    let Some(me) = crate::util::body_of(&*host, player) else {
++        return;
++    };
+     let (Some(level), Some(at)) = (me.level(&*host), me.position(&*host)) else {
+         return;
+     };
+@@ -455,7 +458,7 @@ pub fn sudden_spiders(host: &mut dyn ServerHost, player: PlayerRef, warp: i32, r
+         };
+         if let Some(spider) = creatures::spawn(host, level, MIND_SPIDER, place, data) {
+             if !real {
+-                harmless(|set| set.insert(spider.id()));
++                harmless(|set| set.insert(spider.id().get()));
+             }
+             let prey = host.living(me);
+             if let Some(mob) = host.mob(spider) {
+@@ -590,7 +593,7 @@ fn inhabited_died(host: &mut dyn ServerHost, me: &mut Being) {
+     if let Some(crab) = creatures::spawn(host, me.level, CRAB, [x, y + up, z], Data::default()) {
+         let mut data = Data::default();
+         data.0[HELM] = 1;
+-        creatures::write(host, crab.id(), data);
++        creatures::write(host, crab.id().get(), data);
+     }
+     puff(host, me, |k| k.poof, 20);
+ }
+@@ -647,7 +650,7 @@ impl EntityRenderer for WispRenderer {
+         entity: &EntityRenderState,
+         draw: &mut dyn BlockEntityDrawContext,
+     ) -> Result<(), String> {
+-        if entity.living.as_ref().is_some_and(|l| l.death_time > 0.0) {
++        if entity.living().is_some_and(|l| l.death_time > 0.0) {
+             return Ok(());
+         }
+         let colour = aspect_of(&creatures::seen(entity)).map_or(0xFF_FFFF, Aspect::colour);
+@@ -688,8 +691,7 @@ impl EntityRenderer for BatRenderer {
+             .clone();
+         let hangs = creatures::seen(entity).0[HANGS] != 0;
+         let (head_y, head_x) = entity
+-            .living
+-            .as_ref()
++            .living()
+             .map_or((0.0, 0.0), |l| (l.y_rot.to_radians(), l.x_rot.to_radians()));
+         let age = entity.age;
+         let (head, wing, outer, body, lean, place) = if hangs {
+@@ -781,7 +783,7 @@ impl EntityRenderer for SpiderRenderer {
+         }
+         let mut model = self.0.get_or_init(spider_model).clone();
+         let (walk, speed, head_y, head_x) =
+-            entity.living.as_ref().map_or((0.0, 0.0, 0.0, 0.0), |l| {
++            entity.living().map_or((0.0, 0.0, 0.0, 0.0), |l| {
+                 let speed = l.walk_animation_speed.min(1.0);
+                 (l.walk_animation_pos, speed, l.y_rot, l.x_rot)
+             });
+@@ -826,7 +828,7 @@ impl EntityRenderer for CrabRenderer {
+         let mut model = cell
+             .get_or_init(|| tc6_models::ELDRITCH_CRAB.build(|p| p.name != hidden))
+             .clone();
+-        let (walk, speed) = entity.living.as_ref().map_or((0.0, 0.0), |l| {
++        let (walk, speed) = entity.living().map_or((0.0, 0.0), |l| {
+             (l.walk_animation_pos, l.walk_animation_speed.min(1.0))
+         });
+         let hind = -((walk * 0.6662 * 2.0).cos() * 0.4) * speed;
+@@ -881,7 +883,7 @@ impl EntityRenderer for InhabitedRenderer {
+         draw: &mut dyn BlockEntityDrawContext,
+     ) -> Result<(), String> {
+         // Its body bursts at once.
+-        if entity.living.as_ref().is_some_and(|l| l.death_time > 0.0) {
++        if entity.living().is_some_and(|l| l.death_time > 0.0) {
+             return Ok(());
+         }
+         let mut model = self.0.get_or_init(zombie_model).clone();
+diff --git a/src/caster.rs b/src/caster.rs
+index 191fb35..c8a2894 100644
+--- a/src/caster.rs
++++ b/src/caster.rs
+@@ -130,7 +130,8 @@ pub fn package_of_focus(focus: &ItemStack) -> Option<FocusPackage> {
+ pub fn picked_block(host: &mut dyn ServerHost, caster: EntityRef) -> Option<ItemStack> {
+     let uuid = caster.uuid(host)?;
+     let player = host.player(uuid)?;
+-    let living = host.living(player.entity())?;
++    let avatar = player.body(&*host)?.entity();
++    let living = host.living(avatar)?;
+     for hand in [Hand::Main, Hand::Off] {
+         let stack = living
+             .with_hand_item(&*host, hand, |view| {
+@@ -154,7 +155,8 @@ pub fn picked_block(host: &mut dyn ServerHost, caster: EntityRef) -> Option<Item
+ pub fn caster_stack(host: &mut dyn ServerHost, caster: EntityRef) -> Option<ItemStack> {
+     let uuid = caster.uuid(host)?;
+     let player = host.player(uuid)?;
+-    let living = host.living(player.entity())?;
++    let avatar = player.body(&*host)?.entity();
++    let living = host.living(avatar)?;
+     let read: &dyn Host = &*host;
+     for hand in [Hand::Main, Hand::Off] {
+         let stack = living
+@@ -523,8 +525,10 @@ fn change_focus_to(
+             let _ = set_caster_focus(host, player, hand, Some(&old));
+             return false;
+         }
+-        if let Some(level) = player_ref.entity().level(&*host) {
+-            let at = player_ref.entity().position(&*host).unwrap_or([0.0; 3]);
++        if let Some(me) = crate::util::body_of(&*host, player_ref)
++            && let Some(level) = me.level(&*host)
++        {
++            let at = me.position(&*host).unwrap_or([0.0; 3]);
+             level.play_sound(
+                 host,
+                 "thaumcraft:ticks",
+@@ -573,8 +577,10 @@ fn change_focus_to(
+         restore_candidate(host, player, &target);
+         return false;
+     }
+-    if let Some(level) = player_ref.entity().level(&*host) {
+-        let at = player_ref.entity().position(&*host).unwrap_or([0.0; 3]);
++    if let Some(me) = crate::util::body_of(&*host, player_ref)
++        && let Some(level) = me.level(&*host)
++    {
++        let at = me.position(&*host).unwrap_or([0.0; 3]);
+         level.play_sound(
+             host,
+             "thaumcraft:ticks",
+@@ -590,7 +596,9 @@ fn change_focus_to(
+ 
+ /// `PacketFocusChangeToServer`: changes the focus of the gauntlet held in either hand.
+ fn change_focus_request(host: &mut dyn ServerHost, player: PlayerRef, key: &str) {
+-    let entity = player.entity();
++    let Some(entity) = crate::util::body_of(&*host, player) else {
++        return;
++    };
+     let Some(living) = host.living(entity) else {
+         return;
+     };
+@@ -684,7 +692,7 @@ fn client_foci(host: &mut dyn ClientHost, player: PlayerRef) -> Vec<RadialEntry>
+ 
+ /// Whether the local player holds a gauntlet, main hand first.
+ fn holds_caster(host: &dyn ClientHost, player: PlayerRef) -> bool {
+-    let Some(living) = host.living(player.entity()) else {
++    let Some(living) = crate::util::body_of(host, player).and_then(|me| host.living(me)) else {
+         return false;
+     };
+     [Hand::Main, Hand::Off].into_iter().any(|hand| {
+@@ -738,7 +746,7 @@ fn radial_tick(host: &mut dyn ClientHost) {
+             .unwrap_or(false)
+             || shared_key(host).is_some_and(|key| key.physical_down(host).unwrap_or(false)))
+         && holds_caster(host, player);
+-    let sneaking = player.entity().is_shift_key_down(host).unwrap_or(false);
++    let sneaking = crate::util::body_of(&*host, player).and_then(|me| me.is_shift_key_down(host)).unwrap_or(false);
+     let cursor = host.cursor();
+     let size = host
+         .window_size()
+@@ -911,24 +919,26 @@ impl ItemPart for Caster {
+             HostSide::Server(host) => &**host,
+             HostSide::Client(host) => &**host,
+         };
+-        let sneaking = read
++        let avatar = read
+             .player(event.player)
+-            .and_then(|player| player.entity().is_shift_key_down(read))
+-            .unwrap_or(false);
++            .and_then(|player| crate::util::body_of(read, player))?;
++        let sneaking = avatar.is_shift_key_down(read).unwrap_or(false);
+         // The same press may come twice, on the block and then in the air: once is enough.
+         if let HostSide::Server(host) = &host
+-            && let Some(me) = host.player(event.player).map(|p| p.entity())
++            && let Some(me) = host
++                .player(event.player)
++                .and_then(|p| crate::util::body_of(&**host, p))
+             && me
+                 .level(&**host)
+                 .and_then(|level| level.game_time(&**host))
+-                .is_some_and(|now| pressed(me.id(), now, false))
++                .is_some_and(|now| pressed(me.id().get(), now, false))
+         {
+             return Some(InteractionResult::SuccessServer);
+         }
+         // An arm of a tube that is shut, with nothing behind it to click on.
+         let tube = read
+             .player(event.player)
+-            .and_then(|player| Some((player, player.entity().level(read)?)));
++            .and_then(|player| Some((player, avatar.level(read)?)));
+         if let Some((player, level)) = tube
+             && let Some(at) = crate::alchemy::aimed_tube(read, level, player, None)
+         {
+@@ -956,13 +966,13 @@ impl ItemPart for Caster {
+             HostSide::Server(host) => {
+                 let hand = event.hand;
+                 let player = host.player(event.player)?;
+-                let me = player.entity();
++                let me = crate::util::body_of(&*host, player)?;
+                 let level = me.level(&*host)?;
+                 let now = level.game_time(&*host).unwrap_or(0);
+-                if on_cooldown(me.id(), now) {
++                if on_cooldown(me.id().get(), now) {
+                     return None;
+                 }
+-                set_cooldown(me.id(), now + i64::from(package.activation_time()));
++                set_cooldown(me.id().get(), now + i64::from(package.activation_time()));
+                 let discount = crate::gear::discount(&*host, player);
+                 let modifier = (1.0 - discount as f32 / 100.0).max(0.1);
+                 let cost = package.vis_cost() * modifier;
+@@ -997,7 +1007,7 @@ impl ItemPart for Caster {
+         let now = me.level(read).and_then(|level| level.game_time(read));
+         let mark = || {
+             if let Some(now) = now {
+-                pressed(me.id(), now, true);
++                pressed(me.id().get(), now, true);
+             }
+         };
+         // `IInteractWithCaster`: the tubes come before all else.
+diff --git a/src/champions.rs b/src/champions.rs
+index 71d1174..ea323b8 100644
+--- a/src/champions.rs
++++ b/src/champions.rs
+@@ -157,7 +157,7 @@ fn tagged(host: &dyn Host, entity: EntityRef, tag: &str) -> Option<usize> {
+ pub fn entity_tick(host: &mut dyn ServerHost, entity: EntityRef, now: i64) {
+     let id = entity.id();
+     let known = live(|l| {
+-        l.seen.get_mut(&id).map(|(kind, seen)| {
++        l.seen.get_mut(&id.get()).map(|(kind, seen)| {
+             *seen = now;
+             *kind
+         })
+@@ -173,7 +173,7 @@ pub fn entity_tick(host: &mut dyn ServerHost, entity: EntityRef, now: i64) {
+         if kind == Some(TAINTED) {
+             turn(host, entity);
+         }
+-        live(|l| l.seen.insert(id, (kind, now)));
++        live(|l| l.seen.insert(id.get(), (kind, now)));
+         kind
+     });
+     if let (Some(kind), Some(level)) = (kind, entity.level(&*host)) {
+diff --git a/src/charms.rs b/src/charms.rs
+index 7af0584..bd16b0a 100644
+--- a/src/charms.rs
++++ b/src/charms.rs
+@@ -193,7 +193,9 @@ static KEYS: OnceLock<Keys> = OnceLock::new();
+ 
+ /// Each player's tick on the server.
+ pub fn tick(host: &mut dyn ServerHost, player: PlayerRef) {
+-    let entity = player.entity();
++    let Some(entity) = crate::util::body_of(&*host, player) else {
++        return;
++    };
+     let uuid = player.uuid();
+     let Some(age) = entity.tick_count(&*host) else {
+         return;
+@@ -204,13 +206,13 @@ pub fn tick(host: &mut dyn ServerHost, player: PlayerRef) {
+         }
+     }
+     if entity.on_ground(&*host) == Some(true) {
+-        live(|l| l.fell.remove(&entity.id()));
++        live(|l| l.fell.remove(&entity.id().get()));
+     }
+     if age % 5 == 0 {
+         let permanent = research::read(host, player).warp_permanent;
+         let now = look(host, player, permanent);
+         live(|l| {
+-            l.ids.insert(entity.id(), uuid);
++            l.ids.insert(entity.id().get(), uuid);
+             l.wears[0].insert(uuid, now);
+         });
+         vis_amulet(host, player, age);
+@@ -229,7 +231,9 @@ fn vis_amulet(host: &mut dyn ServerHost, player: PlayerRef, age: i32) {
+     let Some((_, id)) = worn.iter().find(|(_, id)| id == STONE || id == AMULET) else {
+         return;
+     };
+-    let entity = player.entity();
++    let Some(entity) = crate::util::body_of(&*host, player) else {
++        return;
++    };
+     if age % every(id) != 0 {
+         return;
+     }
+@@ -282,7 +286,10 @@ fn verdant(host: &mut dyn ServerHost, player: PlayerRef) {
+     else {
+         return;
+     };
+-    let (Some(keys), Some(living)) = (KEYS.get(), host.living(player.entity())) else {
++    let Some(entity) = crate::util::body_of(&*host, player) else {
++        return;
++    };
++    let (Some(keys), Some(living)) = (KEYS.get(), host.living(entity)) else {
+         return;
+     };
+     let Some(mut charm) = worn::get(host, uuid, slot) else {
+@@ -291,7 +298,6 @@ fn verdant(host: &mut dyn ServerHost, player: PlayerRef) {
+     if worn::is_open(uuid) {
+         return;
+     }
+-    let entity = player.entity();
+     let ill = [(keys.wither, 20), (keys.poison, 10), (keys.taint, 5)]
+         .into_iter()
+         .find(|(effect, price)| {
+@@ -352,7 +358,7 @@ fn boots(host: &mut dyn ServerHost, player: PlayerRef) {
+         }
+     }
+     let ran = live(|l| l.running.contains(&uuid));
+-    let Some(living) = host.living(player.entity()) else {
++    let Some(living) = crate::util::body_of(&*host, player).and_then(|me| host.living(me)) else {
+         return;
+     };
+     for (name, amount, how) in STRIDE {
+@@ -383,7 +389,7 @@ fn boots(host: &mut dyn ServerHost, player: PlayerRef) {
+ /// What `entity` has fallen until now does not count.
+ pub fn forgive(host: &dyn ServerHost, entity: mod_api::EntityRef) {
+     let fallen = entity.fall_distance(host).unwrap_or(0.0);
+-    live(|l| l.fell.insert(entity.id(), fallen));
++    live(|l| l.fell.insert(entity.id().get(), fallen));
+ }
+ 
+ /// The jump in the air starts the fall over.
+@@ -511,7 +517,9 @@ pub fn client_tick(host: &mut dyn ClientHost) {
+     let Some(player) = host.local_player() else {
+         return;
+     };
+-    let entity = player.entity();
++    let Some(entity) = crate::util::body_of(&*host, player) else {
++        return;
++    };
+     if entity.tick_count(&*host).is_some_and(|t| t % 5 == 0) {
+         let permanent = research::local().warp_permanent;
+         let now = look(host, player, permanent);
+@@ -552,7 +560,9 @@ pub fn client_tick(host: &mut dyn ClientHost) {
+ }
+ 
+ fn cloud_jump(host: &mut dyn ServerHost, player: PlayerRef, ask: &CloudJump) {
+-    let entity = player.entity();
++    let Some(entity) = crate::util::body_of(&*host, player) else {
++        return;
++    };
+     if !wears(player.uuid()).cloud || entity.on_ground(&*host) == Some(true) {
+         return;
+     }
+@@ -579,7 +589,7 @@ fn cloud_jump(host: &mut dyn ServerHost, player: PlayerRef, ask: &CloudJump) {
+     let _ = entity.set_delta_movement(host, [x, y, z]);
+     let _ = entity.sync_velocity(host);
+     let fallen = entity.fall_distance(&*host).unwrap_or(0.0);
+-    live(|l| l.fell.insert(entity.id(), fallen));
++    live(|l| l.fell.insert(entity.id().get(), fallen));
+     let puff = crate::fx::Fx::Bamf {
+         colour: [1.0; 3],
+         side: Some(1),
+@@ -614,7 +624,8 @@ impl BlockPart for Recharger {
+             return Some(InteractionResult::Success);
+         };
+         let click = event.click;
+-        let level = host.player(click.player)?.entity().level(&*host)?;
++        let avatar = host.player(click.player)?.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let id = click.stack?.item().id(&*host);
+         if pedestal_item(&*host, level, click.pos).is_none() && !id.is_some_and(holds_vis) {
+             return None;
+@@ -640,9 +651,10 @@ impl BlockPart for RechargerEntity {}
+ impl BlockEntityPart for RechargerEntity {
+     fn block_entity_update_tag(
+         &self,
++        host: &dyn Host,
+         event: &mut BlockEntityUpdateTagEvent<'_>,
+     ) -> Option<Compound> {
+-        PedestalEntity.block_entity_update_tag(event)
++        PedestalEntity.block_entity_update_tag(host, event)
+     }
+ 
+     fn block_entity_submit(&self, host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
+diff --git a/src/constructs.rs b/src/constructs.rs
+index 8a9c2bc..163d918 100644
+--- a/src/constructs.rs
++++ b/src/constructs.rs
+@@ -206,8 +206,8 @@ fn spill(host: &mut dyn ServerHost, me: &Being, stack: ItemStack) {
+ fn died(host: &mut dyn ServerHost, me: &mut Being) {
+     let id = me.entity.id();
+     live(|l| {
+-        l.minds.remove(&id);
+-        l.open.retain(|_, o| o.of != id);
++        l.minds.remove(&id.get());
++        l.open.retain(|_, o| o.of != id.get());
+     });
+     if let Some(stack) = hand(&*host, me) {
+         set_hand(host, me, None);
+@@ -313,7 +313,7 @@ fn rail(host: &dyn Host, me: &Being) -> Option<bool> {
+ fn mirror(host: &mut dyn ServerHost, me: &Being) {
+     let id = me.entity.id();
+     let of = |l: &mut Live| -> Vec<(u128, Option<ItemStack>)> {
+-        let open = l.open.iter().filter(|(_, o)| o.of == id);
++        let open = l.open.iter().filter(|(_, o)| o.of == id.get());
+         open.map(|(p, o)| (*p, o.last.clone())).collect()
+     };
+     for (uuid, last) in live(of) {
+@@ -392,7 +392,8 @@ pub fn interact(host: HostSide, event: &EntityInteractEvent<'_>) -> Option<Inter
+         let _ = player.action_bar(host, line);
+         return Some(InteractionResult::Fail);
+     }
+-    if player.entity().is_shift_key_down(&*host) == Some(true) {
++    let avatar = player.body(&*host)?.entity();
++    if avatar.is_shift_key_down(&*host) == Some(true) {
+         me.sound(host, "thaumcraft:zap", 1.0, 1.0);
+         let mut me = me;
+         died(host, &mut me);
+@@ -430,7 +431,7 @@ pub fn attacked(host: &mut dyn ServerHost, event: &AttackEntityEvent<'_>) -> boo
+     if owner_of(&me.data) != player.uuid() {
+         return false;
+     }
+-    if let Some(eye) = player.entity().eye_position(&*host)
++    if let Some(eye) = crate::util::body_of(&*host, player).and_then(|me| me.eye_position(&*host))
+         && let Some(way) = toward(me.at, eye)
+     {
+         me.data.0[FACING] = way;
+@@ -470,7 +471,7 @@ fn turret_tick(host: &mut dyn ServerHost, me: &mut Being) {
+     let held = hand(&*host, me).or_else(|| reload(host, me));
+     let id = me.entity.id();
+     if me.data.0[SWITCH] != 0 {
+-        live(|l| l.minds.entry(id).or_default().target = None);
++        live(|l| l.minds.entry(id.get()).or_default().target = None);
+         look(host, me, None, 0.0);
+         return;
+     }
+@@ -536,7 +537,7 @@ pub fn tagged(host: &dyn Host, stack: &ItemStack, tag: &str) -> bool {
+ fn choose(host: &mut dyn ServerHost, me: &mut Being) -> Option<EntityRef> {
+     let id = me.entity.id();
+     let (mut target, mut unseen) = live(|l| {
+-        let mind = l.minds.entry(id).or_default();
++        let mind = l.minds.entry(id.get()).or_default();
+         (mind.target, mind.unseen)
+     });
+     if let Some(entity) = target.and_then(|t| host.entity(t)) {
+@@ -558,7 +559,7 @@ fn choose(host: &mut dyn ServerHost, me: &mut Being) -> Option<EntityRef> {
+             && host.living(foe).is_some()
+             && allowed(host, me, foe, true)
+         {
+-            (target, unseen) = (Some(foe.id()), 0);
++            (target, unseen) = (Some(foe.id().get()), 0);
+         }
+     }
+     if target.is_none() && random(5) == 0 {
+@@ -579,11 +580,11 @@ fn choose(host: &mut dyn ServerHost, me: &mut Being) -> Option<EntityRef> {
+                 allowed(host, me, *e, false)
+                     && me.living.has_line_of_sight(&*host, *e) == Some(true)
+             })
+-            .map(|e| e.id());
++            .map(|e| e.id()).map(|id| id.get());
+         unseen = 0;
+     }
+     live(|l| {
+-        let mind = l.minds.entry(id).or_default();
++        let mind = l.minds.entry(id.get()).or_default();
+         (mind.target, mind.unseen) = (target, unseen);
+     });
+     target.and_then(|t| host.entity(t))
+@@ -782,7 +783,7 @@ fn bore_tick(host: &mut dyn ServerHost, me: &mut Being) {
+         .as_ref()
+         .filter(|s| tagged(&*host, s, "minecraft:pickaxes"))
+         .map(|s| (s, pick(s)));
+-    let mut dig = live(|l| l.minds.entry(id).or_default().dig);
++    let mut dig = live(|l| l.minds.entry(id.get()).or_default().dig);
+     if !on {
+         dig.target = None;
+     }
+@@ -820,7 +821,7 @@ fn bore_tick(host: &mut dyn ServerHost, me: &mut Being) {
+     }
+     me.data.0[DIGGING] = i32::from(dig.target.is_some() && me.data.0[CHARGE] >= COST);
+     look(host, me, Some(toward), 90.0);
+-    live(|l| l.minds.entry(id).or_default().dig = dig);
++    live(|l| l.minds.entry(id.get()).or_default().dig = dig);
+ }
+ 
+ /// `boreDigFx`: crumbs and green sparks drawn from the block to the bore.
+@@ -1012,7 +1013,8 @@ impl ItemPart for Placer {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(event.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let free = |host: &dyn Host, pos| {
+             level
+                 .block_state(host, pos)
+@@ -1036,7 +1038,7 @@ impl ItemPart for Placer {
+             let _ = level.remove_block(host, pos, false);
+         }
+         let mut data = owned(player.uuid());
+-        let yaw = player.entity().head_yaw(&*host).unwrap_or(0.0);
++        let yaw = avatar.head_yaw(&*host).unwrap_or(0.0);
+         data.0[FACING] = way_of(yaw);
+         let made = creatures::spawn(host, level, self.0, centre(at, 0.0), data)?;
+         let _ = made.set_rotation(host, 0.0, 0.0);
+@@ -1260,13 +1262,13 @@ const Y: [f32; 3] = [0.0, 1.0, 0.0];
+ 
+ /// Where its head looks: these stand square whichever way their body goes.
+ pub fn gaze(entity: &EntityRenderState) -> [f32; 2] {
+-    let living = entity.living.as_ref();
++    let living = entity.living();
+     living.map_or([entity.yaw, 0.0], |l| [l.body_rot + l.y_rot, l.x_rot])
+ }
+ 
+ /// Lays it down as it dies; the model's frame, but not turned.
+ pub fn frame(entity: &EntityRenderState, draw: &mut dyn BlockEntityDrawContext) {
+-    if let Some(living) = entity.living.as_ref()
++    if let Some(living) = entity.living()
+         && living.death_time > 0.0
+     {
+         let fall = ((living.death_time - 1.0) / 20.0 * 1.6).max(0.0).sqrt();
+diff --git a/src/creatures.rs b/src/creatures.rs
+index 0bc548d..ddf39ff 100644
+--- a/src/creatures.rs
++++ b/src/creatures.rs
+@@ -204,7 +204,7 @@ impl EntityRenderStateModifier for Teller {
+         let mut drawn = DRAWN.lock().unwrap_or_else(|e| e.into_inner());
+         let known = drawn
+             .get_or_insert_default()
+-            .entry(entity.id())
++            .entry(entity.id().get())
+             .or_default();
+         known.1 = 0;
+         state.set_render_data(key, known.0);
+@@ -474,7 +474,7 @@ impl Being {
+ 
+     /// A bar on the screens of those around; `suffix` tells a creature's bars apart.
+     pub fn show_bar(&self, host: &mut dyn ServerHost, suffix: &str, show: &Bar<'_>) {
+-        let bar_id = format!("thaumcraft:boss_{}{suffix}", self.entity.id());
++        let bar_id = format!("thaumcraft:boss_{}{suffix}", self.entity.id().get());
+         let bar = match host.boss_bar(&bar_id) {
+             Some(bar) => bar,
+             None => {
+@@ -497,7 +497,7 @@ impl Being {
+         }
+         let mut near = Vec::new();
+         let _ = self.level.visit_online_players(&*host, &mut |player| {
+-            let far = player.entity().distance_to_sqr(&*host, self.at);
++            let far = crate::util::body_of(&*host, player).and_then(|me| me.distance_to_sqr(&*host, self.at));
+             if far.is_some_and(|d| d < 48.0 * 48.0) {
+                 near.push(player);
+             }
+@@ -538,7 +538,7 @@ pub fn enrage(host: &mut dyn ServerHost, me: &Being, name: &str) {
+     }
+     let mut near = Vec::new();
+     let _ = me.level.visit_online_players(&*host, &mut |player| {
+-        let far = player.entity().distance_to_sqr(&*host, me.at);
++        let far = crate::util::body_of(&*host, player).and_then(|body| body.distance_to_sqr(&*host, me.at));
+         if far.is_some_and(|d| d < 32.0 * 32.0) {
+             near.push(player);
+         }
+@@ -561,7 +561,9 @@ pub fn nearest_player(
+ ) -> Option<PlayerRef> {
+     let mut best: Option<(f64, PlayerRef)> = None;
+     let _ = level.visit_online_players(host, &mut |player| {
+-        let entity = player.entity();
++        let Some(entity) = player.body(host).map(|body| body.entity()) else {
++            return ControlFlow::Continue(());
++        };
+         if player.is_creative(host) == Some(true)
+             || entity.spectator(host) == Some(true)
+             || entity.is_alive(host) != Some(true)
+@@ -718,20 +720,20 @@ pub fn level_tick(host: &mut dyn ServerHost, level: LevelRef) {
+         let id = entity.id();
+         if entity.is_alive(&*host) != Some(true) {
+             live(|l| {
+-                l.minds.remove(&id);
+-                l.blows.remove(&id);
+-                l.wounds.remove(&id);
++                l.minds.remove(&id.get());
++                l.blows.remove(&id.get());
++                l.wounds.remove(&id.get());
+             });
+             continue;
+         }
+-        let before = read(host, id);
++        let before = read(host, id.get());
+         let Some(mut being) = Being::new(&*host, species, entity, before) else {
+             continue;
+         };
+         let mut mind = live(|l| {
+-            being.blows = l.blows.remove(&id).unwrap_or_default();
+-            being.wounds = l.wounds.remove(&id).unwrap_or_default();
+-            l.minds.remove(&id)
++            being.blows = l.blows.remove(&id.get()).unwrap_or_default();
++            being.wounds = l.wounds.remove(&id.get()).unwrap_or_default();
++            l.minds.remove(&id.get())
+         })
+         .unwrap_or_default();
+         if !std::mem::replace(&mut mind.ready, true) {
+@@ -758,9 +760,9 @@ pub fn level_tick(host: &mut dyn ServerHost, level: LevelRef) {
+         mind.goal = being.goal;
+         mind.cooldown = being.cooldown;
+         if being.data != before {
+-            write(host, id, being.data);
++            write(host, id.get(), being.data);
+         }
+-        live(|l| l.minds.insert(id, mind));
++        live(|l| l.minds.insert(id.get(), mind));
+     }
+     let now = level.game_time(&*host).unwrap_or(0);
+     let spent = live(|l| {
+@@ -832,7 +834,7 @@ pub fn spawn(
+     let entity = level.spawn_mob(host, id, at, SpawnReason::Event)?;
+     let _ = entity.set_rotation(host, unit() * 360.0, 0.0);
+     if data != Data::default() {
+-        write(host, entity.id(), data);
++        write(host, entity.id().get(), data);
+     }
+     Some(entity)
+ }
+diff --git a/src/crucible.rs b/src/crucible.rs
+index 3174617..ce74896 100644
+--- a/src/crucible.rs
++++ b/src/crucible.rs
+@@ -553,7 +553,8 @@ impl BlockPart for CrucibleBlock {
+             return taken.then_some(InteractionResult::Success);
+         };
+         let player = host.player(click.player)?;
+-        let level = player.entity().level(host)?;
++        let avatar = player.body(host)?.entity();
++        let level = avatar.level(host)?;
+         let entity = host.block_entity(level, click.pos)?;
+         let before = State::read(&entity.data(host).unwrap_or_default());
+         let mut state = before.clone();
+@@ -564,7 +565,7 @@ impl BlockPart for CrucibleBlock {
+             f64::from(pos[2]) + 0.5,
+         ];
+         let creative = player.is_creative(host).unwrap_or(false);
+-        let living = host.living(player.entity())?;
++        let living = host.living(avatar)?;
+         if item == self.0.water_bucket {
+             if state.water >= CAPACITY {
+                 return Some(InteractionResult::Pass);
+@@ -587,7 +588,7 @@ impl BlockPart for CrucibleBlock {
+             // time (`BlockCrucible.onBlockActivated`: the top side only, not sneaking).
+             if item == self.0.wand
+                 || !state.boiling()
+-                || player.entity().is_shift_key_down(host).unwrap_or(false)
++                || avatar.is_shift_key_down(host).unwrap_or(false)
+                 || click.hit.face != [0, 1, 0]
+             {
+                 return None;
+@@ -633,10 +634,11 @@ impl BlockPart for CrucibleBlock {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(event.click.player)?;
+-        if !player.entity().is_shift_key_down(host).unwrap_or(false) {
++        let avatar = player.body(host)?.entity();
++        if !avatar.is_shift_key_down(host).unwrap_or(false) {
+             return None;
+         }
+-        let level = player.entity().level(host)?;
++        let level = avatar.level(host)?;
+         if self.0.spill_remnants(host, level, event.click.pos) {
+             Some(InteractionResult::SuccessServer)
+         } else {
+diff --git a/src/cult.rs b/src/cult.rs
+index 01f70fe..8e2cfd6 100644
+--- a/src/cult.rs
++++ b/src/cult.rs
+@@ -350,9 +350,10 @@ fn stand_open(host: &mut dyn ServerHost, me: &mut Being, burn: f32) {
+     let left = me.living.health(&*host).unwrap_or(0.0);
+     let full = me.living.max_health(&*host).unwrap_or(1.0).max(1.0);
+     me.data.0[HEALTH] = (left / full * 100.0) as i32 * 10;
+-    if let Some(player) = me.prey(&*host, 3f64.sqrt()) {
++    if let Some(player) = me.prey(&*host, 3f64.sqrt())
++        && let Some(player) = crate::util::body_of(&*host, player)
++    {
+         let by = Some(me.entity);
+-        let player = player.entity();
+         if player.hurt(host, "minecraft:mob_attack", burn, by, by) == Some(true) {
+             me.sound(host, "thaumcraft:zap", 1.0, 1.0 + (unit() - unit()) * 0.1);
+         }
+@@ -404,7 +405,8 @@ fn portal_tick(host: &mut dyn ServerHost, me: &mut Being) {
+     me.data.0[COUNT] = 50 + random(50);
+     let seen = me
+         .prey(&*host, 32.0)
+-        .is_some_and(|p| me.living.has_line_of_sight(&*host, p.entity()) == Some(true));
++        .and_then(|p| crate::util::body_of(&*host, p))
++        .is_some_and(|p| me.living.has_line_of_sight(&*host, p) == Some(true));
+     let most = match me.level.difficulty(&*host) {
+         Some("hard") => 6,
+         Some("easy" | "peaceful") => 2,
+@@ -532,7 +534,9 @@ fn greater_drops(host: &mut dyn ServerHost, me: &mut Being, event: &mut LivingDr
+ 
+ /// `WarpEvents.spawnPortal`: a lesser portal opens not far from the player.
+ pub fn open_portal(host: &mut dyn ServerHost, player: PlayerRef) -> bool {
+-    let me = player.entity();
++    let Some(me) = crate::util::body_of(&*host, player) else {
++        return false;
++    };
+     let (Some(level), Some(at)) = (me.level(&*host), me.position(&*host)) else {
+         return false;
+     };
+@@ -620,7 +624,7 @@ fn bare(block: &str) -> bool {
+ 
+ /// `ModelBiped.setRotationAngles`: it walks, looks and strikes with its right arm.
+ pub fn biped_pose(entity: &EntityRenderState, model: &mut ModelPart, struck: f32, armed: bool) {
+-    let (walk, speed, head_y, head_x) = entity.living.as_ref().map_or((0.0, 0.0, 0.0, 0.0), |l| {
++    let (walk, speed, head_y, head_x) = entity.living().map_or((0.0, 0.0, 0.0, 0.0), |l| {
+         let speed = l.walk_animation_speed.min(1.0);
+         (l.walk_animation_pos, speed, l.y_rot, l.x_rot)
+     });
+@@ -716,7 +720,7 @@ impl EntityRenderer for PortalRenderer {
+         let age = since(draw, data[OPENED]).max(0.0);
+         let mut open = age.min(50.0);
+         let mut tall = self.tall;
+-        if entity.living.as_ref().is_some_and(|l| l.has_red_overlay) {
++        if entity.living().is_some_and(|l| l.has_red_overlay) {
+             let d = (entity.age * 1.2).sin().abs();
+             tall -= d / 4.0;
+             open += 6.0 * d;
+diff --git a/src/devices.rs b/src/devices.rs
+index 22f2190..75511db 100644
+--- a/src/devices.rs
++++ b/src/devices.rs
+@@ -163,6 +163,7 @@ impl BlockEntityPart for CentrifugeEntity {
+ 
+     fn block_entity_update_tag(
+         &self,
++        _host: &dyn mod_api::Host,
+         event: &mut BlockEntityUpdateTagEvent<'_>,
+     ) -> Option<Compound> {
+         let works = int(event.entity.nbt(), "works");
+diff --git a/src/eldritch.rs b/src/eldritch.rs
+index 7ed2a5c..a153f55 100644
+--- a/src/eldritch.rs
++++ b/src/eldritch.rs
+@@ -248,7 +248,9 @@ fn shove(host: &mut dyn ServerHost, me: &Being, target: EntityRef) {
+ 
+ /// `WarpEvents.spawnGuardian`: they come from all sides, after the player.
+ pub fn send_guardians(host: &mut dyn ServerHost, player: PlayerRef, count: i32) {
+-    let me = player.entity();
++    let Some(me) = crate::util::body_of(&*host, player) else {
++        return;
++    };
+     let (Some(level), Some(at)) = (me.level(&*host), me.position(&*host)) else {
+         return;
+     };
+@@ -481,12 +483,12 @@ fn golem_tick(host: &mut dyn ServerHost, me: &mut Being) {
+     if me.data.0[HEADLESS] == 0 {
+         let health = me.living.health(&*host).unwrap_or(0.0);
+         let lost = heads(|h| {
+-            let known = h.entry(id).or_insert((health, false));
++            let known = h.entry(id.get()).or_insert((health, false));
+             known.0 = health;
+             known.1
+         });
+         if lost {
+-            heads(|h| h.remove(&id));
++            heads(|h| h.remove(&id.get()));
+             me.data.0[HEADLESS] = 1;
+             me.data.0[RISING] = GOLEM_RISES;
+             let at = [me.at[0], me.at[1] + 3.0, me.at[2]];
+@@ -661,7 +663,7 @@ impl BlockPart for EffectBlock {
+ // Drawing.
+ 
+ fn looks(entity: &EntityRenderState) -> [f32; 4] {
+-    entity.living.as_ref().map_or([0.0; 4], |l| {
++    entity.living().map_or([0.0; 4], |l| {
+         let speed = l.walk_animation_speed.min(1.0);
+         [
+             l.walk_animation_pos,
+diff --git a/src/elemental.rs b/src/elemental.rs
+index 4619039..93a2659 100644
+--- a/src/elemental.rs
++++ b/src/elemental.rs
+@@ -286,7 +286,8 @@ impl ItemPart for Earthmover {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(event.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         if host.block_entity(level, event.pos).is_some() {
+             return None;
+         }
+@@ -375,7 +376,7 @@ fn till(
+     pos: [i32; 3],
+     hit: BlockHit,
+ ) -> bool {
+-    let Some(level) = player.entity().level(&*host) else {
++    let Some(level) = crate::util::body_of(&*host, player).and_then(|me| me.level(&*host)) else {
+         return false;
+     };
+     let Some(change) = level.block_transform(&*host, player, hand, like, pos, hit) else {
+@@ -403,9 +404,10 @@ impl ItemPart for Growth {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(event.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let like = ItemStack::new(self.like, 1)?;
+-        let sneaking = player.entity().is_shift_key_down(&*host).unwrap_or(false);
++        let sneaking = avatar.is_shift_key_down(&*host).unwrap_or(false);
+         let spots = if sneaking {
+             vec![event.pos]
+         } else {
+diff --git a/src/fluids.rs b/src/fluids.rs
+index 5cd5eeb..75b35ae 100644
+--- a/src/fluids.rs
++++ b/src/fluids.rs
+@@ -379,7 +379,8 @@ struct SpaBlock;
+ impl SpaBlock {
+     fn open(host: &mut dyn ServerHost, player: u128, pos: [i32; 3]) -> Option<InteractionResult> {
+         let player = host.player(player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let entity = host.block_entity(level, pos)?;
+         let _ = player.open_menu(host, entity);
+         Some(InteractionResult::SuccessServer)
+@@ -399,7 +400,8 @@ impl BlockPart for SpaBlock {
+         };
+         let click = event.click;
+         let player = host.player(click.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let side = Direction::ALL
+             .into_iter()
+             .find(|d| d.normal() == click.hit.face);
+@@ -569,6 +571,9 @@ fn container() -> ModContainer {
+         outputs: slot.clone(),
+         insert_rules: Vec::new(),
+         menu: Some(MENU.into()),
++        items_path: Vec::new(),
++        silent_set_item: false,
++        handler_only: false,
+     }
+ }
+ 
+diff --git a/src/focus_engine.rs b/src/focus_engine.rs
+index 48a899d..8c35e9d 100644
+--- a/src/focus_engine.rs
++++ b/src/focus_engine.rs
+@@ -425,7 +425,7 @@ impl Root {
+         self.trajectories = Some(vec![Trajectory { source, direction }]);
+         self.targets = Some(vec![Target {
+             hit: position,
+-            entity: Some(caster.id()),
++            entity: Some(caster.id().get()),
+             block: None,
+         }]);
+     }
+@@ -1043,7 +1043,7 @@ pub fn cast_focus_package(
+     static NEXT: AtomicU64 = AtomicU64::new(1);
+     let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
+     copy.uid = Some(Uuid::from_u128(
+-        (u128::from(caster.id()) << 96) ^ (u128::from(sequence) << 32) ^ u128::from(now),
++        (u128::from(caster.id().get()) << 96) ^ (u128::from(sequence) << 32) ^ u128::from(now),
+     ));
+     if !matches!(copy.nodes.first(), Some(Element::Root(_))) {
+         copy.nodes.insert(0, Element::Root(Root::default()));
+@@ -1559,7 +1559,7 @@ fn trace_ray(
+             end: plus(source, direction, feet),
+             target: Some(Target {
+                 hit,
+-                entity: Some(entity.id()),
++                entity: Some(entity.id().get()),
+                 block: None,
+             }),
+         };
+@@ -2710,7 +2710,7 @@ pub fn friendly(host: &mut dyn ServerHost, caster: EntityRef, target: EntityRef)
+     if host.living(target).and_then(|l| l.is_tamed(&*host)) == Some(true) {
+         return true;
+     }
+-    if let Some(owner) = crate::golems::owner(host, target.id())
++    if let Some(owner) = crate::golems::owner(host, target.id().get())
+         && caster.uuid(host) == Some(owner)
+     {
+         return true;
+@@ -2923,6 +2923,10 @@ fn tick_projectiles(host: &mut dyn ServerHost, level: LevelRef) {
+             continue;
+         }
+         let Some(caster) = crate::util::by_uuid(&*host, projectile.owner) else {
++            // An owner between bodies (dead, not yet respawned) keeps it; it waits.
++            if host.player(projectile.owner).is_some() {
++                keep.push(projectile);
++            }
+             continue;
+         };
+         if projectile.age >= 1200 {
+@@ -2940,7 +2944,7 @@ fn tick_projectiles(host: &mut dyn ServerHost, level: LevelRef) {
+                 16.0,
+                 projectile.option == 3,
+             )
+-            .map(|entity| entity.id());
++            .map(|entity| entity.id()).map(|id| id.get());
+         }
+         if let Some(id) = projectile.target {
+             let Some(target) = host.entity(id) else {
+@@ -3049,6 +3053,10 @@ fn tick_clouds(host: &mut dyn ServerHost, level: LevelRef) {
+             continue;
+         }
+         let Some(caster) = crate::util::by_uuid(&*host, cloud.owner) else {
++            // An owner between bodies (dead, not yet respawned) keeps it; it waits.
++            if host.player(cloud.owner).is_some() {
++                keep.push(cloud);
++            }
+             continue;
+         };
+         if cloud.age >= cloud.duration * 20 {
+@@ -3078,7 +3086,7 @@ fn tick_clouds(host: &mut dyn ServerHost, level: LevelRef) {
+                 }
+                 if cloud
+                     .entities
+-                    .get(&entity.id())
++                    .get(&entity.id().get())
+                     .is_some_and(|until| *until > cloud.age)
+                 {
+                     continue;
+@@ -3086,10 +3094,10 @@ fn tick_clouds(host: &mut dyn ServerHost, level: LevelRef) {
+                 let Some(center) = target_center(&*host, entity) else {
+                     continue;
+                 };
+-                cloud.entities.insert(entity.id(), cloud.age + 40);
++                cloud.entities.insert(entity.id().get(), cloud.age + 40);
+                 targets.push(Target {
+                     hit: center,
+-                    entity: Some(entity.id()),
++                    entity: Some(entity.id().get()),
+                     block: None,
+                 });
+                 trajectories.push(Trajectory {
+@@ -3172,6 +3180,10 @@ fn tick_mines(host: &mut dyn ServerHost, level: LevelRef) {
+             continue;
+         }
+         let Some(caster) = crate::util::by_uuid(&*host, mine.owner) else {
++            // An owner between bodies (dead, not yet respawned) keeps it; it waits.
++            if host.player(mine.owner).is_some() {
++                keep.push(mine);
++            }
+             continue;
+         };
+         if mine.age >= 1200 {
+@@ -3232,7 +3244,7 @@ fn tick_mines(host: &mut dyn ServerHost, level: LevelRef) {
+                 };
+                 let target = Target {
+                     hit: center,
+-                    entity: Some(entity.id()),
++                    entity: Some(entity.id().get()),
+                     block: None,
+                 };
+                 run_spawned(
+@@ -3268,6 +3280,10 @@ fn tick_bats(host: &mut dyn ServerHost, level: LevelRef) {
+             continue;
+         }
+         let Some(caster) = crate::util::by_uuid(&*host, bat.owner) else {
++            // An owner between bodies (dead, not yet respawned) keeps it; it waits.
++            if host.player(bat.owner).is_some() {
++                keep.push(bat);
++            }
+             continue;
+         };
+         if bat.age >= 600 || bat.health <= 0 {
+@@ -3281,7 +3297,7 @@ fn tick_bats(host: &mut dyn ServerHost, level: LevelRef) {
+         }
+         if bat.target.is_none() && bat.age % 5 == 0 {
+             bat.target = find_target(host, level, caster, bat.pos, 12.0, bat.friendly)
+-                .map(|entity| entity.id());
++                .map(|entity| entity.id()).map(|id| id.get());
+         }
+         bat.velocity[1] *= 0.6;
+         if bat.target.is_none() {
+@@ -3323,7 +3339,7 @@ fn tick_bats(host: &mut dyn ServerHost, level: LevelRef) {
+                 };
+                 let target = Target {
+                     hit: center,
+-                    entity: Some(target.id()),
++                    entity: Some(target.id().get()),
+                     block: None,
+                 };
+                 run_spawned(
+@@ -3451,7 +3467,7 @@ pub fn tick(host: &mut dyn ServerHost, level: LevelRef) {
+             keep.push(breaker);
+             continue;
+         }
+-        let entity = i32::try_from(breaker.breaker.id()).unwrap_or(0);
++        let entity = i32::try_from(breaker.breaker.id().get()).unwrap_or(0);
+         if level.block_state(host, breaker.pos) != Some(breaker.state) {
+             if breaker.fx {
+                 let _ = level.set_break_progress(host, entity, breaker.pos, -1);
+diff --git a/src/fx.rs b/src/fx.rs
+index b6483cc..9736c18 100644
+--- a/src/fx.rs
++++ b/src/fx.rs
+@@ -696,7 +696,7 @@ pub fn send(host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3], way: [f64;
+ pub fn show(host: &mut dyn ClientHost, at: [f64; 3], way: [f64; 3], fx: Fx) {
+     let me = host
+         .local_player()
+-        .and_then(|p| p.entity().position(&*host));
++        .and_then(|p| crate::util::body_of(&*host, p)?.position(&*host));
+     let near = me.is_none_or(|me| minus(me, at).iter().map(|c| c * c).sum::<f64>() < 48.0 * 48.0);
+     if let Some(options) = options(fx).filter(|_| near) {
+         host.add_particle(&options, at, way);
+diff --git a/src/gadgets.rs b/src/gadgets.rs
+index b73f429..183ab24 100644
+--- a/src/gadgets.rs
++++ b/src/gadgets.rs
+@@ -182,7 +182,8 @@ impl BlockPart for Chest {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(event.click.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let entity = host.block_entity(level, event.click.pos)?;
+         if player.open_menu(host, entity) == Ok(true) {
+             level.play_sound(
+@@ -208,6 +209,7 @@ impl BlockPart for ChestEntity {}
+ impl BlockEntityPart for ChestEntity {
+     fn block_entity_update_tag(
+         &self,
++        _host: &dyn mod_api::Host,
+         event: &mut BlockEntityUpdateTagEvent<'_>,
+     ) -> Option<Compound> {
+         let open = int(event.entity.nbt(), "open");
+@@ -453,7 +455,8 @@ impl BlockPart for Ear {
+             return Some(InteractionResult::Success);
+         };
+         let pos = event.click.pos;
+-        let level = host.player(event.click.player)?.entity().level(&*host)?;
++        let avatar = host.player(event.click.player)?.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let entity = host.block_entity(level, pos)?;
+         let note = (int(&entity.data(&*host)?, "note") + 1) % 25;
+         let _ = entity.merge_data(host, compound([("note", Tag::Int(note))]));
+@@ -606,7 +609,8 @@ impl BlockPart for Relay {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(click.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let told = if gives {
+             let next = out % 15 + 1;
+             let behind = add(click.pos, away(FACINGS[facing].1));
+@@ -902,8 +906,8 @@ fn fill_bottle(host: &mut dyn ServerHost, player: PlayerRef, hand: mod_api::Hand
+     crate::util::use_up(host, player, hand);
+     if let Ok(Some(rest)) = player.give_stack(host, bottle)
+         && let (Some(level), Some(at)) = (
+-            player.entity().level(&*host),
+-            player.entity().position(&*host),
++            crate::util::body_of(&*host, player).and_then(|me| me.level(&*host)),
++            crate::util::body_of(&*host, player).and_then(|me| me.position(&*host)),
+         )
+     {
+         let _ = level.spawn_item(host, at[0], at[1] + 1.0, at[2], rest, 10);
+@@ -925,7 +929,8 @@ impl BlockPart for Urn {
+         };
+         let click = event.click;
+         let player = host.player(click.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let up = Some(Direction::Up);
+         if fluid_util::interact_with_fluid_handler(host, player, click.hand, level, click.pos, up) {
+             swim(host, level, click.pos);
+@@ -1228,6 +1233,9 @@ pub fn register(r: &mut dyn Registrar) {
+             outputs: slots,
+             insert_rules: Vec::new(),
+             menu: Some(CHEST.into()),
++            items_path: Vec::new(),
++            silent_set_item: false,
++            handler_only: false,
+         },
+     );
+     r.register_menu_screen(CHEST, Arc::new(chest_screen))
+diff --git a/src/gains.rs b/src/gains.rs
+index 85a5007..437d960 100644
+--- a/src/gains.rs
++++ b/src/gains.rs
+@@ -115,7 +115,7 @@ pub fn compare(host: &mut dyn ClientHost, before: &Knowledge, now: &Knowledge) {
+     }
+     let me = host
+         .local_player()
+-        .and_then(|p| p.entity().position(&*host));
++        .and_then(|p| crate::util::body_of(&*host, p)?.position(&*host));
+     if let Some(at) = me.filter(|_| learnt > 0) {
+         let sound = SoundPlay::at("thaumcraft:learn", SoundSource::Ambient, at);
+         let _ = host.play_local_sound(&sound, 0);
+@@ -176,7 +176,7 @@ pub fn client_tick(host: &mut dyn ClientHost) {
+     });
+     let me = host
+         .local_player()
+-        .and_then(|p| p.entity().position(&*host));
++        .and_then(|p| crate::util::body_of(&*host, p)?.position(&*host));
+     if let (Some(sound), Some(at)) = (sound, me) {
+         let sound = SoundPlay::at(sound, SoundSource::Ui, at);
+         let _ = host.play_local_sound(&sound, 0);
+diff --git a/src/gear.rs b/src/gear.rs
+index f4263c5..15afadb 100644
+--- a/src/gear.rs
++++ b/src/gear.rs
+@@ -38,8 +38,8 @@ pub const DISCOUNTS: [(&str, i32); 11] = [
+ /// `ItemGoggles` 5), less ten for each degree of the flux flu or phage they suffer.
+ pub fn discount(host: &dyn Host, player: PlayerRef) -> i32 {
+     use crate::warp::{Effect, level_of};
+-    let ill = host
+-        .living(player.entity())
++    let ill = crate::util::body_of(host, player)
++        .and_then(|me| host.living(me))
+         .and_then(|living| {
+             let flu = level_of(host, living, Effect::VisExhaust);
+             flu.max(level_of(host, living, Effect::InfectiousVisExhaust))
+@@ -70,7 +70,10 @@ pub fn wear(host: &mut dyn ServerHost, player: PlayerRef, hand: mod_api::Hand, a
+     if amount <= 0 || player.is_creative(&*host).unwrap_or(false) {
+         return;
+     }
+-    let Some(uuid) = player.entity().uuid(host) else {
++    let Some(me) = crate::util::body_of(&*host, player) else {
++        return;
++    };
++    let Some(uuid) = me.uuid(host) else {
+         return;
+     };
+     let place = ItemPlace::PlayerHand { player: uuid, hand };
+@@ -80,12 +83,12 @@ pub fn wear(host: &mut dyn ServerHost, player: PlayerRef, hand: mod_api::Hand, a
+         })
+         .unwrap_or((0, 0));
+     if max > 0 && worn + amount >= max {
+-        if let Some(living) = host.living(player.entity()) {
++        if let Some(living) = host.living(me) {
+             let _ = living.set_hand_item(host, hand, None);
+         }
+         if let (Some(level), Some(at)) = (
+-            player.entity().level(&*host),
+-            player.entity().position(&*host),
++            me.level(&*host),
++            me.position(&*host),
+         ) {
+             level.play_sound(
+                 host,
+@@ -126,7 +129,7 @@ impl ItemPart for VoidGear {
+         let ItemPlace::PlayerSlot { player, .. } = *event.place else {
+             return;
+         };
+-        let Some(me) = host.player(player).map(|p| p.entity()) else {
++        let Some(me) = host.player(player).and_then(|p| crate::util::body_of(&*host, p)) else {
+             return;
+         };
+         if me.tick_count(&*host).is_none_or(|t| t % 20 != 0) {
+@@ -195,14 +198,14 @@ impl ItemPart for Shaping {
+             HostSide::Server(host) => host,
+             // What the client lets by is tried again with the other hand.
+             HostSide::Client(host) => {
+-                let level = host.player(event.player)?.entity().level(&*host)?;
++                let level = crate::util::body_of(&*host, host.player(event.player)?)?.level(&*host)?;
+                 let id = crate::util::block_id(&*host, level, event.pos)?;
+                 let tool = self.like.id(&*host)?;
+                 return shapes(tool, &id).then_some(InteractionResult::Success);
+             }
+         };
+         let player = host.player(event.player)?;
+-        let level = player.entity().level(&*host)?;
++        let level = crate::util::body_of(&*host, player).and_then(|me| me.level(&*host))?;
+         let like = ItemStack::new(self.like, 1)?;
+         let change =
+             level.block_transform(&*host, player, event.hand, &like, event.pos, event.hit)?;
+@@ -252,8 +255,10 @@ static FORTRESS: Mutex<BTreeMap<i32, f32>> = Mutex::new(BTreeMap::new());
+ 
+ /// Keeps count of the fortress `player` wears, for the hits, which cannot read armour.
+ pub fn player_tick(host: &mut dyn ServerHost, player: PlayerRef) {
+-    if player
+-        .entity()
++    let Some(me) = crate::util::body_of(&*host, player) else {
++        return;
++    };
++    if me
+         .tick_count(&*host)
+         .is_some_and(|t| t % 4 == 0)
+     {
+@@ -287,7 +292,7 @@ pub fn player_tick(host: &mut dyn ServerHost, player: PlayerRef) {
+         })
+         .unwrap_or(0.0);
+     let mut worn = FORTRESS.lock().unwrap_or_else(|e| e.into_inner());
+-    let id = player.entity().id() as i32;
++    let id = me.wire_id();
+     if points > 0.0 {
+         worn.insert(id, points);
+     } else {
+diff --git a/src/golem_press.rs b/src/golem_press.rs
+index c1d8766..f92ae48 100644
+--- a/src/golem_press.rs
++++ b/src/golem_press.rs
+@@ -216,7 +216,8 @@ fn open_from(host: HostSide<'_>, player: u128, at: [i32; 3]) -> Option<Interacti
+         return Some(InteractionResult::Success);
+     };
+     let player = host.player(player)?;
+-    let level = player.entity().level(&*host)?;
++    let avatar = player.body(&*host)?.entity();
++    let level = avatar.level(&*host)?;
+     let press = if block_id(&*host, level, at).as_deref() == Some(PRESS) {
+         at
+     } else {
+@@ -538,6 +539,7 @@ impl BlockEntityPart for PressEntity {
+     /// Clients are told whether it works.
+     fn block_entity_update_tag(
+         &self,
++        _host: &dyn mod_api::Host,
+         event: &mut BlockEntityUpdateTagEvent<'_>,
+     ) -> Option<Compound> {
+         let mut tag = Compound::new();
+@@ -945,6 +947,9 @@ fn container() -> ModContainer {
+         outputs: Vec::new(),
+         insert_rules: Vec::new(),
+         menu: Some(MENU.into()),
++        items_path: Vec::new(),
++        silent_set_item: false,
++        handler_only: false,
+     }
+ }
+ 
+diff --git a/src/golem_render.rs b/src/golem_render.rs
+index 1d1bedc..a4d86da 100644
+--- a/src/golem_render.rs
++++ b/src/golem_render.rs
+@@ -106,7 +106,7 @@ pub fn tick(host: &mut dyn ClientHost, entity: EntityRef, golem: Option<Golem>)
+         })
+     });
+     let props = looks(|l| {
+-        let look = l.entry(entity.id()).or_default();
++        let look = l.entry(entity.id().get()).or_default();
+         look.tick(golem.unwrap_or_else(|| look.golem.clone()), at, yaw);
+         if let Some(held) = held {
+             look.held = held;
+@@ -327,7 +327,7 @@ impl EntityRenderer for GolemRenderer {
+         let props = look.golem.props;
+         let [head, arm, leg, addon] =
+             [props.head, props.arms, props.legs, props.addon].map(usize::from);
+-        let living = entity.living.as_ref();
++        let living = entity.living();
+         let (walk, amount) = living.map_or((0.0, 0.0), |l| {
+             (l.walk_animation_pos, l.walk_animation_speed.min(1.0))
+         });
+diff --git a/src/golems.rs b/src/golems.rs
+index f41affe..03eafcb 100644
+--- a/src/golems.rs
++++ b/src/golems.rs
+@@ -258,14 +258,14 @@ pub fn level_tick(host: &mut dyn ServerHost, level: LevelRef) {
+         for entity in golems {
+             if entity.is_alive(&*host) != Some(true) {
+                 live(|l| {
+-                    l.brains.remove(&entity.id());
+-                    l.props.remove(&entity.id());
++                    l.brains.remove(&entity.id().get());
++                    l.props.remove(&entity.id().get());
+                 });
+                 continue;
+             }
+-            let mut brain = live(|l| l.brains.remove(&entity.id())).unwrap_or_default();
++            let mut brain = live(|l| l.brains.remove(&entity.id().get())).unwrap_or_default();
+             tick(host, level, now, world, entity, &mut brain);
+-            live(|l| l.brains.insert(entity.id(), brain));
++            live(|l| l.brains.insert(entity.id().get(), brain));
+         }
+     });
+     seal_menu::level_tick(host, level, now);
+@@ -453,7 +453,7 @@ fn apply(host: &mut dyn ServerHost, entity: EntityRef, props: Props) {
+     }
+     let _ = entity.set_no_gravity(host, props.has(Trait::Flyer));
+     let _ = entity.set_fire_immunity(host, props.has(Trait::Fireproof));
+-    live(|l| l.props.insert(entity.id(), props));
++    live(|l| l.props.insert(entity.id().get(), props));
+ }
+ 
+ /// Stands a golem at `pos`.
+@@ -474,7 +474,7 @@ fn place(
+     let props = golem.props;
+     write(
+         host,
+-        entity.id(),
++        entity.id().get(),
+         Golem {
+             home: Some(pos),
+             ..golem
+@@ -502,7 +502,7 @@ fn tick(
+     let (Some(pos), Some(cell)) = (entity.position(&*host), entity.block_position(&*host)) else {
+         return;
+     };
+-    let mut golem = match read(host, id) {
++    let mut golem = match read(host, id.get()) {
+         Some(golem) => golem,
+         // One from before 0.91: a plain one, at home where it stands.
+         None => {
+@@ -510,7 +510,7 @@ fn tick(
+                 home: Some(cell),
+                 ..Golem::default()
+             };
+-            write(host, id, golem.clone());
++            write(host, id.get(), golem.clone());
+             golem
+         }
+     };
+@@ -543,14 +543,14 @@ fn tick(
+ 
+     // It mends one health every five seconds, or two.
+     let every = if me.has(Trait::Repair) { 40 } else { 100 };
+-    if (now + i64::from(id)) % every == 0
++    if (now + i64::from(id.get())) % every == 0
+         && let Some(living) = host.living(entity)
+     {
+         let _ = living.heal(host, 1.0);
+     }
+     if live(|l| {
+-        let lost = l.lost.contains(&id);
+-        l.lost.retain(|e| *e != id);
++        let lost = l.lost.contains(&id.get());
++        l.lost.retain(|e| *e != id.get());
+         lost
+     }) {
+         go_home_at_once(host, level, &me);
+@@ -592,16 +592,16 @@ fn tick(
+     let shown = brain.shown.as_ref() == Some(&me.carried);
+     if me.swing || combat != golem.combat || !shown {
+         // Read again: its owner may have changed it meanwhile.
+-        let mut golem = read(host, id).unwrap_or(golem);
++        let mut golem = read(host, id.get()).unwrap_or(golem);
+         golem.combat = combat;
+         golem.swings = golem.swings.wrapping_add(me.swing.into());
+         if !shown {
+             golem.held = [0, 1].map(|i| me.carried.get(i)?.as_ref()?.to_nbt(&*host));
+             brain.shown = Some(me.carried.clone());
+         }
+-        write(host, id, golem);
++        write(host, id.get(), golem);
+     }
+-    let xp = me.xp + live_kills(id);
++    let xp = me.xp + live_kills(id.get());
+     if xp > 0 {
+         add_xp(host, entity, xp);
+     }
+@@ -620,7 +620,7 @@ fn kills() -> &'static Mutex<HashMap<u32, i32>> {
+ 
+ /// `addRankXp`: only a smart golem learns.
+ fn add_xp(host: &mut dyn ServerHost, entity: EntityRef, xp: i32) {
+-    let Some(mut golem) = read(host, entity.id()) else {
++    let Some(mut golem) = read(host, entity.id().get()) else {
+         return;
+     };
+     if !golem.props.has(Trait::Smart) || golem.props.rank >= MAX_RANK {
+@@ -636,7 +636,7 @@ fn add_xp(host: &mut dyn ServerHost, entity: EntityRef, xp: i32) {
+         emote(host, entity, Sign::Better);
+         let _ = entity.play_sound(host, "minecraft:entity.player.levelup", 0.25, 1.0);
+     }
+-    write(host, entity.id(), golem);
++    write(host, entity.id().get(), golem);
+ }
+ 
+ /// The first free place at its home, or above it.
+@@ -901,7 +901,7 @@ fn follow(
+     brain: &mut Brain,
+     speed: f64,
+ ) {
+-    let Some(owner) = host.player(golem.owner).map(PlayerRef::entity) else {
++    let Some(owner) = host.player(golem.owner).and_then(|p| crate::util::body_of(&*host, p)) else {
+         return;
+     };
+     if owner.level(&*host) != Some(level) {
+@@ -955,7 +955,7 @@ fn choose_target(
+     if golem.following
+         && let Some(owner) = host
+             .player(golem.owner)
+-            .and_then(|p| host.living(p.entity()))
++            .and_then(|p| crate::util::body_of(&*host, p)).and_then(|me| host.living(me))
+     {
+         foes.push(owner.last_attacker(&*host));
+         // Only what its owner struck in the last seconds.
+@@ -1103,10 +1103,10 @@ pub fn interact(
+         HostSide::Server(host) => host,
+         // Whatever else is in the hand is used past the golem, as a thaumometer is.
+         HostSide::Client(host) => {
+-            let sneaks = host
++            let me = host
+                 .local_player()
+-                .and_then(|p| p.entity().is_shift_key_down(&*host))
+-                .unwrap_or(false);
++                .and_then(|p| crate::util::body_of(&*host, p))?;
++            let sneaks = me.is_shift_key_down(&*host).unwrap_or(false);
+             return match item.as_str() {
+                 "minecraft:name_tag" => None,
+                 i if sneaks || i == "thaumcraft:golem_bell" || dye_of(i).is_some() => {
+@@ -1120,21 +1120,22 @@ pub fn interact(
+         return None;
+     }
+     let player = host.players().acting_player()?;
++    let me = crate::util::body_of(&*host, player)?;
+     let entity = host.entity(u32::try_from(event.entity).ok()?)?;
+-    let mut golem = read(host, entity.id()).unwrap_or_default();
++    let mut golem = read(host, entity.id().get()).unwrap_or_default();
+     if golem.owner == 0 {
+         golem.owner = player.uuid();
+-        write(host, entity.id(), golem.clone());
++        write(host, entity.id().get(), golem.clone());
+     }
+     if golem.owner != player.uuid() {
+-        if !player.entity().is_shift_key_down(&*host).unwrap_or(false) {
++        if !me.is_shift_key_down(&*host).unwrap_or(false) {
+             let line = Text::translate("tc.notowned", vec![])
+                 .with_style(crate::aspects::coloured(0xAA_00AA));
+             let _ = player.action_bar(host, line);
+         }
+         return Some(InteractionResult::Fail);
+     }
+-    if player.entity().is_shift_key_down(&*host).unwrap_or(false) {
++    if me.is_shift_key_down(&*host).unwrap_or(false) {
+         let _ = entity.play_sound(host, "thaumcraft:zap", 1.0, 1.0);
+         drop_carried(host, entity);
+         if let Some(stack) = golem_stack(&*host, golem.props, golem.xp) {
+@@ -1164,15 +1165,15 @@ pub fn interact(
+                 Sign::Stays
+             },
+         );
+-        write(host, entity.id(), golem);
++        write(host, entity.id().get(), golem);
+         return Some(InteractionResult::SuccessServer);
+     }
+     if let Some(dye) = dye_of(&item) {
+         golem.color = dye as u8 + 1;
+-        write(host, entity.id(), golem);
++        write(host, entity.id().get(), golem);
+         let _ = entity.play_sound(host, "thaumcraft:zap", 1.0, 1.0);
+         if !player.is_creative(&*host).unwrap_or(false)
+-            && let Some(living) = host.living(player.entity())
++            && let Some(living) = host.living(me)
+         {
+             let _ = living.set_hand_item(host, event.hand, held.and_then(|s| s.shrink(1)));
+         }
+@@ -1411,7 +1412,8 @@ impl ItemPart for GolemBell {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(event.player)?;
+-        let sneaking = player.entity().is_shift_key_down(&*host).unwrap_or(false);
++        let avatar = player.body(&*host)?.entity();
++        let sneaking = avatar.is_shift_key_down(&*host).unwrap_or(false);
+         (sneaking && logistics(host, player, event.hand, None))
+             .then_some(InteractionResult::SuccessServer)
+     }
+@@ -1460,7 +1462,8 @@ impl ItemPart for GolemItem {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(event.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let at = add(event.pos, event.face);
+         let (props, xp) = stack_data(event.stack);
+         let golem = Golem {
+@@ -1471,7 +1474,7 @@ impl ItemPart for GolemItem {
+         };
+         place(host, level, at, SpawnReason::SpawnItemUse, golem)?;
+         if !player.is_creative(&*host).unwrap_or(false)
+-            && let Some(living) = host.living(player.entity())
++            && let Some(living) = host.living(avatar)
+         {
+             let _ = living.set_hand_item(host, event.hand, event.stack.clone().shrink(1));
+         }
+diff --git a/src/grapple.rs b/src/grapple.rs
+index 6f8245f..f900b5e 100644
+--- a/src/grapple.rs
++++ b/src/grapple.rs
+@@ -94,7 +94,7 @@ fn decode(data: &Compound, _: &CodecContext) -> Result<Rope, AttachmentError> {
+ }
+ fn tell(host: &mut dyn ServerHost, hook: EntityRef, rope: Rope) {
+     if let Some(key) = ROPE.get() {
+-        let _ = key.set(host, Holder::Entity(hook.id()), rope);
++        let _ = key.set(host, Holder::Entity(hook.id().get()), rope);
+     }
+ }
+ 
+@@ -122,7 +122,7 @@ impl ItemPart for Gun {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(event.player)?;
+-        let me = player.entity();
++        let me = player.body(&*host)?.entity();
+         let (level, eye) = (me.level(&*host)?, me.eye_position(&*host)?);
+         let [yaw, pitch] = me.rotation(&*host)?;
+         let _ = me.play_sound(host, "thaumcraft:ice", 3.0, 0.8 + unit() * 0.1);
+@@ -147,7 +147,7 @@ impl ItemPart for Gun {
+         spawn.rotation = Some(facing(velocity));
+         let entity = level.spawn_entity(host, HOOK, at, &spawn)?;
+         let rope = Rope {
+-            owner: me.id() as i32,
++            owner: me.wire_id(),
+             main,
+             pulling: false,
+         };
+@@ -235,14 +235,14 @@ fn draw(way: V3) -> V3 {
+ 
+ /// A player's hook: it flies, or draws them (`EntityGrapple.onUpdate`).
+ pub fn tick(host: &mut dyn ServerHost, player: PlayerRef) {
+-    let me = player.entity();
++    let me = crate::util::body_of(&*host, player);
+     let uuid = player.uuid();
+     let Some(mut hook) = hooks(|h| h.remove(&uuid)) else {
+         return;
+     };
+     hook.age += 1;
+-    let place = (me.level(&*host), me.position(&*host));
+-    let (Some(level), Some(at)) = place else {
++    let place = me.and_then(|me| Some((me, me.level(&*host)?, me.position(&*host)?)));
++    let Some((me, level, at)) = place else {
+         let _ = hook.entity.discard(host);
+         return;
+     };
+@@ -284,7 +284,7 @@ pub fn tick(host: &mut dyn ServerHost, player: PlayerRef) {
+             hook.going = moved;
+             hook.going[1] += 0.4;
+             let rope = Rope {
+-                owner: me.id() as i32,
++                owner: me.wire_id(),
+                 main: hook.main,
+                 pulling: true,
+             };
+@@ -326,7 +326,7 @@ impl ItemPart for Alumentum {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(event.player)?;
+-        let me = player.entity();
++        let me = player.body(&*host)?.entity();
+         let level = me.level(&*host)?;
+         let kind = mod_api::Identifier::parse(ALUMENTUM).ok()?;
+         let owner = host.living(me)?;
+@@ -450,7 +450,7 @@ fn seen<R>(run: impl FnOnce(&mut HashMap<u32, Seen>) -> R) -> R {
+ 
+ /// Follows whoever holds a rope in sight, for its renderer.
+ pub fn client_tick(host: &dyn ClientHost) {
+-    let own = host.local_player().map(|p| p.entity());
++    let own = host.local_player().and_then(|p| crate::util::body_of(host, p));
+     seen(|seen| {
+         seen.retain(|_, s| {
+             s.stale += 1;
+@@ -498,7 +498,7 @@ impl EntityRenderer for HookRenderer {
+         draw.pop();
+         let rope = ROPE
+             .get()
+-            .and_then(|key| entity.attachments.as_ref()?.get(key).ok().flatten());
++            .and_then(|key| entity.attachments()?.get(key).ok().flatten());
+         if let Some(&rope) = rope {
+             let (hold, swing) = seen(|seen| {
+                 let s = seen.entry(entity.id).or_default();
+diff --git a/src/infernal.rs b/src/infernal.rs
+index 7a75e1f..2048f5b 100644
+--- a/src/infernal.rs
++++ b/src/infernal.rs
+@@ -219,7 +219,8 @@ impl BlockPart for Furnace {
+         host: &mut dyn ServerHost,
+         event: &mut OnDestroyedByPlayerEvent<'_>,
+     ) -> Option<bool> {
+-        let level = host.player(event.player)?.entity().level(&*host)?;
++        let avatar = host.player(event.player)?.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let data = host.block_entity(level, event.pos)?.data(&*host)?;
+         if !structures::is_whole(&data) {
+             return None;
+@@ -359,6 +360,9 @@ pub fn register(r: &mut dyn Registrar) {
+             outputs: Vec::new(),
+             insert_rules: Vec::new(),
+             menu: None,
++            items_path: Vec::new(),
++            silent_set_item: false,
++            handler_only: false,
+         },
+     );
+ }
+diff --git a/src/infusion.rs b/src/infusion.rs
+index 2dcb103..78c0d1b 100644
+--- a/src/infusion.rs
++++ b/src/infusion.rs
+@@ -174,11 +174,12 @@ pub struct PedestalBlock;
+ impl PedestalBlock {
+     fn take(host: &mut dyn ServerHost, player: u128, pos: [i32; 3]) -> Option<InteractionResult> {
+         let player = host.player(player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let stack = pedestal_item(&*host, level, pos)?;
+         set_pedestal_item(host, level, pos, None);
+         // `InventoryUtils.dropItemsAtEntity`: the item pops out at the player.
+-        if let Some(at) = player.entity().position(&*host) {
++        if let Some(at) = avatar.position(&*host) {
+             let _ = level.spawn_item(host, at[0], at[1] + 0.2, at[2], stack, 10);
+         } else if let Ok(Some(rest)) = player.give_stack(host, stack) {
+             let _ = player.drop_stack(host, rest, false);
+@@ -232,7 +233,8 @@ impl BlockPart for PedestalBlock {
+         let click = event.click;
+         let uuid = click.player;
+         let player = host.player(uuid)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         if pedestal_item(&*host, level, click.pos).is_some() {
+             return Self::take(host, uuid, click.pos);
+         }
+@@ -241,7 +243,7 @@ impl BlockPart for PedestalBlock {
+         one.set_count(1).ok()?;
+         set_pedestal_item(host, level, click.pos, Some(one));
+         if !player.is_creative(&*host).unwrap_or(false)
+-            && let Some(living) = host.living(player.entity())
++            && let Some(living) = host.living(avatar)
+         {
+             let _ = living.set_hand_item(host, click.hand, stack.clone().shrink(1));
+         }
+@@ -308,6 +310,7 @@ impl BlockEntityPart for PedestalEntity {
+     /// Clients are told what the pedestal holds (an empty compound for nothing).
+     fn block_entity_update_tag(
+         &self,
++        _host: &dyn mod_api::Host,
+         event: &mut BlockEntityUpdateTagEvent<'_>,
+     ) -> Option<Compound> {
+         let item = match event.entity.nbt().get(&JavaString::from(ITEM)) {
+@@ -2328,7 +2331,8 @@ impl BlockPart for MatrixBlock {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(click.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let pos = click.pos;
+         let entity = host.block_entity(level, pos)?;
+         let states = host.block_states();
+@@ -2469,6 +2473,7 @@ impl BlockEntityPart for MatrixEntity {
+ 
+     fn block_entity_update_tag(
+         &self,
++        _host: &dyn mod_api::Host,
+         event: &mut BlockEntityUpdateTagEvent<'_>,
+     ) -> Option<Compound> {
+         let craft = Craft::read(event.entity.nbt());
+@@ -2492,7 +2497,7 @@ impl BlockEntityPart for MatrixEntity {
+             spin.reckon(time, active, craft.crafting());
+             *spin
+         };
+-        let level = host.local_player().and_then(|p| p.entity().level(host));
++        let level = host.local_player().and_then(|p| crate::util::body_of(host, p)?.level(host));
+         let pillar = level.and_then(|l| block_id(host, l, add(event.pos, PILLARS[0])));
+         let kind = match pillar.as_deref() {
+             Some(PILLAR_ANCIENT) => "ancient",
+diff --git a/src/items.rs b/src/items.rs
+index 2d582f7..37a4402 100644
+--- a/src/items.rs
++++ b/src/items.rs
+@@ -586,7 +586,8 @@ impl ItemPart for Wand {
+             let click = event.click;
+             let player = host.player(click.player)?;
+             if !player.is_creative(&*host).unwrap_or(false) {
+-                let living = host.living(player.entity())?;
++                let avatar = player.body(&*host)?.entity();
++                let living = host.living(avatar)?;
+                 let _ = living.set_hand_item(host, click.hand, event.stack.clone().shrink(1));
+             }
+         }
+@@ -621,7 +622,7 @@ impl ItemPart for Wand {
+         let ItemPlace::PlayerSlot { player, .. } = *event.place else {
+             return;
+         };
+-        let Some(me) = host.player(player).map(|p| p.entity()) else {
++        let Some(me) = host.player(player).and_then(|p| crate::util::body_of(&*host, p)) else {
+             return;
+         };
+         if me.tick_count(&*host).is_none_or(|t| t % 5 != 0) {
+@@ -780,7 +781,7 @@ pub struct Target {
+ impl Thaumometer {
+     /// The nearest creature or block in sight within `reach`, on either side.
+     fn find(host: &dyn Host, player: PlayerRef, reach: f64) -> Option<(Scanned, [[f64; 3]; 2])> {
+-        let me = player.entity();
++        let me = player.body(host)?.entity();
+         let level = me.level(host)?;
+         let eye = me.eye_position(host)?;
+         // (`view_vector` and `pick` answer on the server alone; the sparkles look on the client.)
+@@ -958,7 +959,7 @@ impl Thaumometer {
+                 crate::alchemy::contents(host, level, pos).or_else(|| aspects::of_object(&id)),
+             ),
+             Scanned::Entity(id, entity) => {
+-                let look = crate::creatures::read(host, entity.id());
++                let look = crate::creatures::read(host, entity.id().get());
+                 let charged = id == "minecraft:creeper"
+                     && entity.nbt(host).is_some_and(|nbt| {
+                         matches!(nbt.get(&"powered".into()), Some(mod_api::Tag::Byte(1)))
+diff --git a/src/levitator.rs b/src/levitator.rs
+index 728b421..4de938e 100644
+--- a/src/levitator.rs
++++ b/src/levitator.rs
+@@ -183,7 +183,8 @@ impl BlockPart for LevitatorBlock {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(event.click.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let entity = host.block_entity(level, event.click.pos)?;
+         let (range, vis) = read(&entity.data(&*host)?);
+         let range = (range + 1) % RANGES.len();
+@@ -274,6 +275,7 @@ impl BlockEntityPart for LevitatorEntity {
+     /// Clients push their own player, so they are told how far and whether there is vis.
+     fn block_entity_update_tag(
+         &self,
++        _host: &dyn mod_api::Host,
+         event: &mut BlockEntityUpdateTagEvent<'_>,
+     ) -> Option<Compound> {
+         let (range, vis) = read(event.entity.nbt());
+@@ -331,7 +333,7 @@ fn lift(
+ 
+ fn push_here(host: &mut dyn ClientHost, level: LevelRef, pos: [i32; 3], step: [i32; 3], far: i32) {
+     let things = found(&*host, level, pos, step, far);
+-    let me = host.local_player().map(|p| p.entity());
++    let me = host.local_player().and_then(|p| crate::util::body_of(&*host, p));
+     for entity in &things {
+         if Some(*entity) == me
+             && let Some(way) = pushed_now(&*host, *entity, step)
+diff --git a/src/lib.rs b/src/lib.rs
+index 81ac5eb..ce55534 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -801,7 +801,9 @@ impl Hooks for Mod {
+             warp::player_tick(host, event.player);
+             mirrors::player_tick(host, event.player);
+             outer::player_tick(host, event.player);
+-            fluids::soak(host, event.player.entity());
++            if let Some(me) = util::body_of(&*host, event.player) {
++                fluids::soak(host, me);
++            }
+         }
+     }
+ 
+diff --git a/src/loot.rs b/src/loot.rs
+index d1a63d0..b99a92d 100644
+--- a/src/loot.rs
++++ b/src/loot.rs
+@@ -20,11 +20,11 @@ impl ItemPart for LootBag {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(event.player)?;
+-        let entity = player.entity();
++        let entity = player.body(&*host)?.entity();
+         let level = entity.level(&*host)?;
+         let at = entity.position(&*host)?;
+         let stacks = level
+-            .roll_loot(host, self.table, at, None, Some(entity))
++            .roll_loot(host, self.table, at, None, Some(entity), 0.0)
+             .ok()
+             .flatten()?;
+         for stack in stacks {
+diff --git a/src/manipulator.rs b/src/manipulator.rs
+index 6da2cd7..062453f 100644
+--- a/src/manipulator.rs
++++ b/src/manipulator.rs
+@@ -136,7 +136,9 @@ fn tell_name(host: &mut dyn ServerHost, player: PlayerRef, pos: [i32; 3], entity
+ 
+ /// `PacketFocusNameToServer`.
+ fn name_typed(host: &mut dyn ServerHost, player: PlayerRef, typed: Naming) {
+-    let entity = player.entity();
++    let Some(entity) = crate::util::body_of(&*host, player) else {
++        return;
++    };
+     let near = entity.position(&*host).is_some_and(|at| {
+         crate::util::centre(typed.pos, 0.5)
+             .iter()
+@@ -880,7 +882,8 @@ impl BlockPart for ManipulatorBlock {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(event.click.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let pos = event.click.pos;
+         let Some(entity) = host.block_entity(level, pos) else {
+             return Some(InteractionResult::SuccessServer);
+@@ -901,7 +904,8 @@ impl BlockPart for ManipulatorBlock {
+         };
+         let click = event.click;
+         let player = host.player(click.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let pos = click.pos;
+         let Some(entity) = host.block_entity(level, pos) else {
+             return Some(InteractionResult::SuccessServer);
+@@ -1043,7 +1047,7 @@ impl MenuPart for ManipulatorMenu {
+         let Some(player) = event.context.player.and_then(|uuid| host.player(uuid)) else {
+             return;
+         };
+-        let Some(level) = player.entity().level(&*host) else {
++        let Some(level) = crate::util::body_of(&*host, player).and_then(|me| me.level(&*host)) else {
+             return;
+         };
+         let Some(entity) = host.block_entity(level, pos) else {
+@@ -1187,6 +1191,9 @@ pub fn container() -> ModContainer {
+         outputs: Vec::new(),
+         insert_rules: Vec::new(),
+         menu: Some(MENU.into()),
++        items_path: Vec::new(),
++        silent_set_item: false,
++        handler_only: false,
+     }
+ }
+ 
+diff --git a/src/mirrors.rs b/src/mirrors.rs
+index fe5affa..82bc62e 100644
+--- a/src/mirrors.rs
++++ b/src/mirrors.rs
+@@ -502,6 +502,7 @@ fn shimmer(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], facing: us
+ impl BlockEntityPart for Mirror {
+     fn block_entity_update_tag(
+         &self,
++        _host: &dyn mod_api::Host,
+         event: &mut BlockEntityUpdateTagEvent<'_>,
+     ) -> Option<Compound> {
+         let on = i32::from(linked(event.entity.nbt()));
+@@ -666,7 +667,8 @@ impl ItemPart for MirrorItem {
+             HostSide::Client(host) => &**host,
+         };
+         let player = read.player(click.player)?;
+-        let level = player.entity().level(read)?;
++        let avatar = player.body(read)?.entity();
++        let level = avatar.level(read)?;
+         if block_id(read, level, click.pos).as_deref() != Some(block) {
+             return None;
+         }
+@@ -680,7 +682,7 @@ impl ItemPart for MirrorItem {
+         let mut stack = event.stack.clone();
+         if hand {
+             let _ = stack.set(&CUSTOM_DATA, Tag::Compound(here.compound()));
+-            let living = host.living(player.entity())?;
++            let living = host.living(avatar)?;
+             let _ = living.set_hand_item(host, click.hand, Some(stack));
+             let _ = player.tell(host, Text::translate("tc.handmirrorlinked", vec![]));
+         } else if link_valid(&*host, block, &data, &here) == Some(false) {
+@@ -753,7 +755,10 @@ impl ItemPart for MirrorItem {
+ 
+ /// `ItemHandMirror.transport`: what was put in the hand mirror goes to the mirror it is linked to.
+ pub fn player_tick(host: &mut dyn ServerHost, player: PlayerRef) {
+-    let Some(living) = host.living(player.entity()) else {
++    let Some(me) = crate::util::body_of(&*host, player) else {
++        return;
++    };
++    let Some(living) = host.living(me) else {
+         return;
+     };
+     for hand in [mod_api::Hand::Main, mod_api::Hand::Off] {
+@@ -773,8 +778,8 @@ pub fn player_tick(host: &mut dyn ServerHost, player: PlayerRef) {
+         let Some(link) = Link::of_stack(&held) else {
+             continue;
+         };
+-        let level = player.entity().level(&*host);
+-        let at = player.entity().position(&*host);
++        let level = me.level(&*host);
++        let at = me.position(&*host);
+         match link.mirror(&*host, MIRROR) {
+             Reached::Here(_, other) => {
+                 if crate::pouch::set_stack_slots(&*host, &mut held, &slots) {
+@@ -872,6 +877,9 @@ pub fn register(r: &mut dyn Registrar) {
+             outputs: Vec::new(),
+             insert_rules: Vec::new(),
+             menu: None,
++            items_path: Vec::new(),
++            silent_set_item: false,
++            handler_only: false,
+         },
+     );
+     let item = r.item_key(HAND);
+diff --git a/src/mobs.rs b/src/mobs.rs
+index 33db177..2a463e9 100644
+--- a/src/mobs.rs
++++ b/src/mobs.rs
+@@ -185,8 +185,7 @@ fn crawler_model() -> ModelPart {
+ pub fn living_frame(entity: &EntityRenderState, draw: &mut dyn BlockEntityDrawContext, extra: f32) {
+     stand(entity, draw);
+     let s = entity
+-        .living
+-        .as_ref()
++        .living()
+         .map_or(1.0, |l| l.scale * l.age_scale)
+         * extra;
+     draw.scale([s, -s, -s]);
+@@ -195,7 +194,7 @@ pub fn living_frame(entity: &EntityRenderState, draw: &mut dyn BlockEntityDrawCo
+ 
+ /// Turns the pose to the mob's body and lays it down as it dies.
+ pub fn stand(entity: &EntityRenderState, draw: &mut dyn BlockEntityDrawContext) {
+-    let Some(living) = &entity.living else {
++    let Some(living) = entity.living() else {
+         draw.rotate_about([0.0, 1.0, 0.0], -entity.yaw, [0.0; 3]);
+         return;
+     };
+@@ -210,7 +209,7 @@ pub fn stand(entity: &EntityRenderState, draw: &mut dyn BlockEntityDrawContext)
+ }
+ 
+ pub fn tint(entity: &EntityRenderState) -> u32 {
+-    if entity.living.as_ref().is_some_and(|l| l.has_red_overlay) {
++    if entity.living().is_some_and(|l| l.has_red_overlay) {
+         0xFF9999
+     } else {
+         0xFFFFFF
+@@ -219,7 +218,7 @@ pub fn tint(entity: &EntityRenderState) -> u32 {
+ 
+ /// `ModelZombie`'s pose: it walks and looks, arms out.
+ pub fn zombie_pose(entity: &EntityRenderState, model: &mut ModelPart) {
+-    let (walk, speed, head_y, head_x) = entity.living.as_ref().map_or((0.0, 0.0, 0.0, 0.0), |l| {
++    let (walk, speed, head_y, head_x) = entity.living().map_or((0.0, 0.0, 0.0, 0.0), |l| {
+         (
+             l.walk_animation_pos,
+             l.walk_animation_speed.min(1.0),
+diff --git a/src/orbs.rs b/src/orbs.rs
+index 23205ea..ad01cd4 100644
+--- a/src/orbs.rs
++++ b/src/orbs.rs
+@@ -83,7 +83,7 @@ pub fn hurl(host: &mut dyn ServerHost, me: &Being, throw: &Throw, target: Option
+         damage: strength * throw.strength,
+         left,
+     };
+-    orbs(|o| o.insert(entity.id(), orb));
++    orbs(|o| o.insert(entity.id().get(), orb));
+ }
+ 
+ /// The orbs' turn: they seek, and fade in the end.
+@@ -99,7 +99,7 @@ pub fn level_tick(host: &mut dyn ServerHost, level: LevelRef) {
+     });
+     for (orb, target, left) in flying {
+         if left <= 0 || orb.is_alive(&*host) != Some(true) {
+-            orbs(|o| o.remove(&orb.id()));
++            orbs(|o| o.remove(&orb.id().get()));
+             let _ = orb.discard(host);
+             continue;
+         }
+diff --git a/src/outer.rs b/src/outer.rs
+index 8112828..4f3372c 100644
+--- a/src/outer.rs
++++ b/src/outer.rs
+@@ -332,7 +332,9 @@ pub fn next_boss(host: &mut dyn ServerHost) -> i32 {
+ 
+ /// Takes `player` to the Outer Lands, or back from there.
+ fn cross(host: &mut dyn ServerHost, player: PlayerRef) -> bool {
+-    let entity = player.entity();
++    let Some(entity) = crate::util::body_of(&*host, player) else {
++        return false;
++    };
+     let (Some(level), Some(from), Some(way)) =
+         (entity.level(&*host), entity.position(&*host), WAY.get())
+     else {
+@@ -437,7 +439,7 @@ impl BlockEntityPart for Portal {
+         let low = pos.map(f64::from);
+         let mut inside = Vec::new();
+         let _ = level.visit_online_players(&*host, &mut |player| {
+-            let at = player.entity().position(&*host);
++            let at = crate::util::body_of(&*host, player).and_then(|me| me.position(&*host));
+             if at.is_some_and(|at| {
+                 (low[0] - 0.8..=low[0] + 1.8).contains(&at[0])
+                     && (low[1] - 2.8..=low[1] + 2.0).contains(&at[1])
+@@ -535,7 +537,9 @@ fn comes_out(host: &mut dyn ServerHost, level: LevelRef, marker: [i32; 3], waits
+ 
+ /// Lets out what waits in the rooms about a player.
+ pub fn player_tick(host: &mut dyn ServerHost, player: PlayerRef) {
+-    let entity = player.entity();
++    let Some(entity) = crate::util::body_of(&*host, player) else {
++        return;
++    };
+     let (Some(level), Some(at)) = (entity.level(&*host), entity.position(&*host)) else {
+         return;
+     };
+@@ -768,7 +772,7 @@ pub fn put(host: &mut dyn ServerHost, level: LevelRef, at: [i32; 3], id: &str) -
+ /// A player breaks the block at `pos`.
+ pub fn breaks(host: &mut dyn ServerHost, pos: [i32; 3]) {
+     let player = host.players().acting_player();
+-    if let Some(level) = player.and_then(|p| p.entity().level(&*host)) {
++    if let Some(level) = player.and_then(|p| crate::util::body_of(&*host, p)?.level(&*host)) {
+         broke(host, level, pos);
+     }
+ }
+diff --git a/src/outer_boss.rs b/src/outer_boss.rs
+index e254727..07fa501 100644
+--- a/src/outer_boss.rs
++++ b/src/outer_boss.rs
+@@ -44,7 +44,8 @@ impl BlockPart for Lock {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(click.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let entity = host.block_entity(level, click.pos)?;
+         let fresh = entity
+             .data(&*host)
+@@ -79,6 +80,7 @@ impl BlockPart for Beat {}
+ impl BlockEntityPart for Beat {
+     fn block_entity_update_tag(
+         &self,
++        _host: &dyn mod_api::Host,
+         event: &mut BlockEntityUpdateTagEvent<'_>,
+     ) -> Option<Compound> {
+         let count = int(event.entity.nbt(), "count");
+@@ -143,7 +145,7 @@ fn summon(host: &mut dyn ServerHost, level: LevelRef, lock: [i32; 3], mid: [i32;
+     let line = ["golem", "warden", "crimson", "taint"][boss as usize];
+     let mut near = Vec::new();
+     let _ = level.visit_online_players(&*host, &mut |player| {
+-        let far = player.entity().distance_to_sqr(&*host, centre(lock, 0.5));
++        let far = crate::util::body_of(&*host, player).and_then(|me| me.distance_to_sqr(&*host, centre(lock, 0.5)));
+         if far.is_some_and(|d| d < 300.0) {
+             near.push(player);
+         }
+diff --git a/src/pech.rs b/src/pech.rs
+index 22fcbe0..c025f12 100644
+--- a/src/pech.rs
++++ b/src/pech.rs
+@@ -187,7 +187,7 @@ fn gather(host: &mut dyn ServerHost, me: &mut Being) {
+     if lying.is_empty() {
+         return;
+     }
+-    let mut kept = pack(host, me.entity.id());
++    let mut kept = pack(host, me.entity.id().get());
+     let tame = me.data.0[TAMED] != 0;
+     let mut nearest: Option<(f64, EntityRef, ItemStack, Option<usize>)> = None;
+     for entity in lying {
+@@ -236,7 +236,7 @@ fn gather(host: &mut dyn ServerHost, me: &mut Being) {
+         let mut stack = stack;
+         let _ = stack.set_count(whole);
+         kept[place] = Some(stack);
+-        set_pack(host, me.entity.id(), &kept);
++        set_pack(host, me.entity.id().get(), &kept);
+         None
+     } else {
+         return;
+@@ -260,7 +260,7 @@ fn gather(host: &mut dyn ServerHost, me: &mut Being) {
+ const DROPPED: &str = "thaumcraft.pech_drop";
+ 
+ fn pech_drops(host: &mut dyn ServerHost, me: &mut Being, event: &mut LivingDropsEvent<'_>) {
+-    for stack in pack(host, me.entity.id()).into_iter().flatten() {
++    for stack in pack(host, me.entity.id().get()).into_iter().flatten() {
+         if unit() < 0.33 {
+             let at = [me.at[0], me.at[1] + 1.5, me.at[2]];
+             let motion = [gaussian() * 0.05, 0.2, gaussian() * 0.05];
+@@ -332,9 +332,9 @@ fn pech_tick(host: &mut dyn ServerHost, me: &mut Being) {
+             if crate::util::kind_of(&*host, entity).as_deref() != Some(PECH) {
+                 continue;
+             }
+-            if let Some(mut other) = creatures::being(host, PECH, entity.id()) {
++            if let Some(mut other) = creatures::being(host, PECH, entity.id().get()) {
+                 anger(host, &mut other, foe);
+-                creatures::write(host, entity.id(), other.data);
++                creatures::write(host, entity.id().get(), other.data);
+             }
+         }
+         anger(host, me, foe);
+@@ -394,7 +394,7 @@ fn mumble(me: &mut Being, long: bool) {
+ fn flee(host: &mut dyn ServerHost, me: &Being) -> bool {
+     let Some(at) = me
+         .prey(&*host, 8.0)
+-        .and_then(|p| p.entity().position(&*host))
++        .and_then(|p| crate::util::body_of(&*host, p)?.position(&*host))
+     else {
+         return false;
+     };
+@@ -544,7 +544,7 @@ fn trading(host: &dyn Host, me: &Being) -> bool {
+     let id = me.entity.id();
+     open(|o| {
+         o.retain(|player, _| host.player(*player).is_some());
+-        o.values().any(|pech| *pech == id)
++        o.values().any(|pech| *pech == id.get())
+     })
+ }
+ 
+@@ -555,13 +555,15 @@ pub fn interact(host: HostSide, event: &EntityInteractEvent<'_>) -> Option<Inter
+         HostSide::Client(host) => {
+             let player = host.local_player()?;
+             let tame = creatures::told(id).0[TAMED] != 0;
+-            let sneaks = player.entity().is_shift_key_down(&*host) == Some(true);
++            let me = crate::util::body_of(&*host, player)?;
++            let sneaks = me.is_shift_key_down(&*host) == Some(true);
+             return (tame && !sneaks).then_some(InteractionResult::Success);
+         }
+         HostSide::Server(host) => host,
+     };
+     let player = host.players().acting_player()?;
+-    if player.entity().is_shift_key_down(&*host) == Some(true)
++    let me = crate::util::body_of(&*host, player)?;
++    if me.is_shift_key_down(&*host) == Some(true)
+         || creatures::read(host, id).0[TAMED] == 0
+         || event
+             .stack
+@@ -832,7 +834,9 @@ impl MenuPart for PechMenu {
+     fn menu_removed(&self, host: &mut dyn ServerHost, event: &mut MenuRemovedEvent<'_>) {
+         open(|o| o.remove(&event.uuid));
+         let Some(player) = event.player else { return };
+-        let me = player.entity();
++        let Some(me) = crate::util::body_of(&*host, player) else {
++            return;
++        };
+         let (Some(level), Some([x, y, z])) = (me.level(&*host), me.eye_position(&*host)) else {
+             return;
+         };
+@@ -925,7 +929,7 @@ impl ItemPart for Wand {
+             let _ = player.tell(host, line);
+             return Some(InteractionResult::Pass);
+         }
+-        let me = player.entity();
++        let me = player.body(&*host)?.entity();
+         if let (Some(level), Some(at)) = (me.level(&*host), me.position(&*host)) {
+             let pitch = 0.4 / (unit() * 0.4 + 0.8);
+             let sound = "thaumcraft:learn";
+@@ -956,7 +960,7 @@ impl ItemPart for Wand {
+ 
+ /// `ModelPech.setRotationAngles`.
+ fn pose(entity: &EntityRenderState, model: &mut ModelPart, struck: f32, mumble: f32) {
+-    let (walk, speed, head_y, head_x) = entity.living.as_ref().map_or((0.0, 0.0, 0.0, 0.0), |l| {
++    let (walk, speed, head_y, head_x) = entity.living().map_or((0.0, 0.0, 0.0, 0.0), |l| {
+         let speed = l.walk_animation_speed.min(1.0);
+         (l.walk_animation_pos, speed, l.y_rot, l.x_rot)
+     });
+diff --git a/src/pipework.rs b/src/pipework.rs
+index e57d926..27e31f9 100644
+--- a/src/pipework.rs
++++ b/src/pipework.rs
+@@ -180,7 +180,7 @@ impl BlockEntityPart for Bellows {
+         let to = FACINGS[side].1;
+         let pipe = host
+             .local_player()
+-            .and_then(|p| p.entity().level(host))
++            .and_then(|p| crate::util::body_of(host, p)?.level(host))
+             .and_then(|level| block_id(host, level, add(event.pos, to)))
+             .is_some_and(|id| id == alchemy::TUBE_BUFFER);
+         let draw = &mut *event.draw;
+@@ -260,7 +260,7 @@ fn pipe_end(draw: &mut dyn BlockEntityDrawContext, side: usize) {
+ /// Whether the block on the side `side` of `pos` is a tube that joins this one.
+ fn piped(host: &dyn ClientHost, pos: [i32; 3], side: usize) -> bool {
+     let at = add(pos, FACINGS[side].1);
+-    let level = host.local_player().and_then(|p| p.entity().level(host));
++    let level = host.local_player().and_then(|p| crate::util::body_of(host, p)?.level(host));
+     level.is_some_and(|level| {
+         block_id(host, level, at).is_some_and(|id| alchemy::is_tube(&id))
+             && level
+diff --git a/src/pouch.rs b/src/pouch.rs
+index b500937..ec33fbc 100644
+--- a/src/pouch.rs
++++ b/src/pouch.rs
+@@ -167,12 +167,12 @@ impl ResourceHandler<ItemResource> for ItemSlots {
+         slots.get(index)?.as_ref().map(ItemResource::of)
+     }
+ 
+-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u32 {
++    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
+         let slots = self.read_slots(host);
+         slots
+             .get(index)
+             .and_then(Option::as_ref)
+-            .map_or(0, ItemStack::count)
++            .map_or(0, |stack| i64::from(stack.count()))
+     }
+ 
+     fn capacity(
+@@ -180,12 +180,12 @@ impl ResourceHandler<ItemResource> for ItemSlots {
+         host: &mut dyn ServerHost,
+         index: usize,
+         resource: Option<&ItemResource>,
+-    ) -> u32 {
++    ) -> i64 {
+         if index >= self.kept.slots || resource.is_some_and(|resource| !self.takes(host, resource))
+         {
+             0
+         } else {
+-            self.kept.most
++            i64::from(self.kept.most)
+         }
+     }
+ 
+@@ -275,7 +275,8 @@ impl ItemPart for FocusPouch {
+         if without_foci(kept.get(&CUSTOM_DATA)).is_some() {
+             let slots = stack_slots(&*host, &kept);
+             if set_stack_slots(&*host, &mut kept, &slots) {
+-                let living = host.living(player.entity())?;
++                let avatar = player.body(&*host)?.entity();
++                let living = host.living(avatar)?;
+                 let _ = living.set_hand_item(host, event.hand, Some(kept));
+             }
+         }
+diff --git a/src/research.rs b/src/research.rs
+index 117431d..ba40d0c 100644
+--- a/src/research.rs
++++ b/src/research.rs
+@@ -864,7 +864,9 @@ pub fn damaged(event: &mod_api::LivingDamagePostEvent<'_>) {
+ 
+ /// Teaches `player` what hurt them since their last tick.
+ fn learn_from_hits(host: &mut dyn ServerHost, player: PlayerRef) {
+-    let me = player.entity().id();
++    let Some(me) = crate::util::body_of(&*host, player).map(|me| me.id().get()) else {
++        return;
++    };
+     let mine: Vec<&'static str> = {
+         let mut hits = HITS.lock().unwrap_or_else(|e| e.into_inner());
+         if hits.is_empty() {
+@@ -1158,7 +1160,9 @@ fn sky_at(day_time: i64, yaw: f32, pitch: f32) -> Option<usize> {
+ /// `ScanSky`: looking up at the sun, the moon or the stars under an open sky, ink and paper at
+ /// hand, a player who knows how takes notes of them, once a day each. True if the sky was read.
+ pub fn scan_sky(host: &mut dyn ServerHost, player: PlayerRef) -> bool {
+-    let me = player.entity();
++    let Some(me) = crate::util::body_of(&*host, player) else {
++        return false;
++    };
+     let (Some(level), Some([yaw, pitch]), Some([x, y, z])) = (
+         me.level(&*host),
+         me.rotation(&*host),
+@@ -1355,7 +1359,9 @@ pub fn tick(host: &mut dyn ServerHost, player: PlayerRef) {
+         crafted(host, player, &item);
+     }
+     learn_from_hits(host, player);
+-    let me = player.entity();
++    let Some(me) = crate::util::body_of(&*host, player) else {
++        return;
++    };
+     let Some(level) = me.level(&*host) else {
+         return;
+     };
+diff --git a/src/research_table.rs b/src/research_table.rs
+index cd63b04..5254f46 100644
+--- a/src/research_table.rs
++++ b/src/research_table.rs
+@@ -1409,7 +1409,8 @@ impl TableBlock {
+         pos: [i32; 3],
+     ) -> Option<InteractionResult> {
+         let player = host.player(player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         refresh(host, level, pos);
+         if let Some(entity) = host.block_entity(level, pos) {
+             let _ = player.open_menu(host, entity);
+@@ -1464,9 +1465,10 @@ impl BlockPart for WoodenTable {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(click.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         // Glazed terracotta faces away from whoever places it; the model turns to match.
+-        let facing = match player.entity().direction(&*host)? {
++        let facing = match avatar.direction(&*host)? {
+             "north" => "south",
+             "south" => "north",
+             "east" => "west",
+@@ -1495,7 +1497,7 @@ impl BlockPart for WoodenTable {
+             });
+             let _ = entity.set_changed(host);
+         }
+-        if let Some(living) = host.living(player.entity()) {
++        if let Some(living) = host.living(avatar) {
+             let _ = living.set_hand_item(host, click.hand, None);
+         }
+         research::crafted(host, player, BLOCK);
+@@ -1544,6 +1546,7 @@ impl mod_api::BlockEntityPart for TableEntity {
+ 
+     fn block_entity_update_tag(
+         &self,
++        _host: &dyn mod_api::Host,
+         event: &mut mod_api::BlockEntityUpdateTagEvent<'_>,
+     ) -> Option<Compound> {
+         let shown = crate::util::int(event.entity.nbt(), "shown");
+@@ -1832,7 +1835,7 @@ impl MenuPart for TableMenu {
+         let (Some(uuid), Some(pos)) = (context.player, context.pos) else {
+             return;
+         };
+-        let Some(level) = host.player(uuid).and_then(|p| p.entity().level(&*host)) else {
++        let Some(level) = host.player(uuid).and_then(|p| crate::util::body_of(&*host, p)?.level(&*host)) else {
+             return;
+         };
+         let Some(entity) = host.block_entity(level, pos) else {
+@@ -1930,6 +1933,9 @@ pub fn register(r: &mut dyn Registrar) {
+             outputs: Vec::new(),
+             insert_rules: Vec::new(),
+             menu: Some(MENU.into()),
++            items_path: Vec::new(),
++            silent_set_item: false,
++            handler_only: false,
+         },
+     );
+     r.menu_part(MENU, TableMenu);
+diff --git a/src/revealing.rs b/src/revealing.rs
+index cbc81fb..b735586 100644
+--- a/src/revealing.rs
++++ b/src/revealing.rs
+@@ -320,7 +320,7 @@ fn aim(host: &dyn ClientHost) {
+         .local_player()
+         .and_then(|p| crate::items::Thaumometer::creature(host, p))
+         .and_then(|(id, entity, [low, high])| {
+-            let look = crate::creatures::told(entity.id());
++            let look = crate::creatures::told(entity.id().get());
+             let name = entity.name(host);
+             let aspects = listed(&crate::aspects::of_being(
+                 &id,
+@@ -376,7 +376,7 @@ pub fn client_tick(host: &mut dyn ClientHost) {
+     *SHOWN.lock().unwrap_or_else(|e| e.into_inner()) = told;
+     aim(&*host);
+     let mut found = Vec::new();
+-    if let Some(me) = host.local_player().map(PlayerRef::entity)
++    if let Some(me) = host.local_player().and_then(|p| crate::util::body_of(&*host, p))
+         && let (Some(level), Some(at)) = (me.level(&*host), me.position(&*host))
+     {
+         let (low, high) = (at.map(|c| c - 32.0), at.map(|c| c + 32.0));
+@@ -388,7 +388,7 @@ pub fn client_tick(host: &mut dyn ClientHost) {
+             if is_item
+                 && let Some(key) = HOVERS.get()
+                 && key
+-                    .get_existing(host, Holder::Entity(e.id()), |on| on == Some(&true))
++                    .get_existing(host, Holder::Entity(e.id().get()), |on| on == Some(&true))
+                     .unwrap_or(false)
+                 && let Some(at) = e.position(&*host)
+             {
+@@ -398,9 +398,9 @@ pub fn client_tick(host: &mut dyn ClientHost) {
+     }
+     let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
+     let made = made.get_or_insert_with(HashMap::new);
+-    made.retain(|id, _| found.iter().any(|f| f.0 == *id));
++    made.retain(|id, _| found.iter().any(|f| f.0.get() == *id));
+     for (id, at) in found {
+-        made.entry(id).or_insert_with(|| (Instant::now(), at)).1 = at;
++        made.entry(id.get()).or_insert_with(|| (Instant::now(), at)).1 = at;
+     }
+ }
+ 
+@@ -503,7 +503,7 @@ pub fn look(host: &mut dyn ServerHost, player: PlayerRef, goggles: bool) {
+ }
+ 
+ fn seen(host: &mut dyn ServerHost, player: PlayerRef, goggles: bool) -> Option<Told> {
+-    let me = player.entity();
++    let me = player.body(&*host)?.entity();
+     let level = me.level(&*host)?;
+     let hit = me.pick(&*host, 6.0, false).filter(|hit| !hit.miss)?;
+     let pos = hit.block;
+@@ -553,7 +553,7 @@ fn tell(host: &dyn ClientHost, event: &mut SubmitCustomGeometryEvent<'_>) -> Opt
+         *OPEN.lock().ok()? = None;
+         return None;
+     };
+-    let level = host.local_player()?.entity().level(host)?;
++    let level = crate::util::body_of(host, host.local_player()?)?.level(host)?;
+     let pos = [pos.x, pos.y, pos.z];
+     let eye = event.view.camera_position();
+     let centre = pos.map(|c| f64::from(c) + 0.5);
+diff --git a/src/rifts.rs b/src/rifts.rs
+index 4a5da7d..817309b 100644
+--- a/src/rifts.rs
++++ b/src/rifts.rs
+@@ -128,14 +128,14 @@ fn decode(c: &Compound, _: &CodecContext) -> Result<Rift, AttachmentError> {
+ 
+ fn read(host: &mut dyn ServerHost, entity: EntityRef) -> Option<Rift> {
+     KEY.get()?
+-        .get_existing(host, Holder::Entity(entity.id()), |r| r.cloned())
++        .get_existing(host, Holder::Entity(entity.id().get()), |r| r.cloned())
+         .ok()
+         .flatten()
+ }
+ 
+ fn write(host: &mut dyn ServerHost, entity: EntityRef, rift: Rift) {
+     if let Some(key) = KEY.get() {
+-        let _ = key.set(host, Holder::Entity(entity.id()), rift);
++        let _ = key.set(host, Holder::Entity(entity.id().get()), rift);
+     }
+ }
+ 
+@@ -370,7 +370,7 @@ fn tick(
+     if age % 120 == 0 {
+         rift.steady(-0.2);
+     }
+-    if age % 600 == (entity.id() % 600) as i32 {
++    if age % 600 == (entity.id().get() % 600) as i32 {
+         let flux = aura::read(host, chunk, now).map_or(0.0, |a| a.flux);
+         let drink = ((rift.size * 2) as f32).sqrt();
+         if flux >= drink && rift.size < 100 && rift.stability() != Stability::VeryStable {
+@@ -538,8 +538,10 @@ fn lash_out(
+                 let radius = 1 + random(3);
+                 let (low, high) = ((rift.size / 2).min(30), rift.size.min(120));
+                 let duration = low + random((high - low).max(1));
+-                player.entity().position(&*host).is_some_and(|at| {
+-                    crate::focus_engine::flux_cloud(host, player.entity(), at, radius, duration)
++                crate::util::body_of(&*host, player).is_some_and(|me| {
++                    me.position(&*host).is_some_and(|at| {
++                        crate::focus_engine::flux_cloud(host, me, at, radius, duration)
++                    })
+                 })
+             }
+             None => false,
+@@ -617,7 +619,7 @@ pub fn create(host: &mut dyn ServerHost, level: LevelRef, chunk: [i32; 2]) -> bo
+     aura::add_flux_float(host, chunk, now, -size);
+     let mut near = Vec::new();
+     let _ = level.visit_online_players(&*host, &mut |player| {
+-        let far = player.entity().distance_to_sqr(&*host, at);
++        let far = crate::util::body_of(&*host, player).and_then(|me| me.distance_to_sqr(&*host, at));
+         if far.is_some_and(|d| d < 32.0 * 32.0) {
+             near.push(player);
+         }
+@@ -692,8 +694,9 @@ impl ItemPart for Sponge {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(event.player)?;
+-        let level = player.entity().level(&*host)?;
+-        let at = player.entity().position(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
++        let at = avatar.position(&*host)?;
+         let now = level.game_time(&*host).unwrap_or(0);
+         let chunk = aura::chunk_of(at);
+         let mut drained = 0.0;
+@@ -718,7 +721,7 @@ impl ItemPart for Sponge {
+             1.0,
+             None,
+         );
+-        if player.entity().is_shift_key_down(&*host) == Some(true) {
++        if avatar.is_shift_key_down(&*host) == Some(true) {
+             let rifts = near(&*host, level, at, 32.0);
+             for (rift, _) in &rifts {
+                 let _ = rift.discard(host);
+@@ -749,7 +752,8 @@ impl BlockPart for SiphonBlock {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(event.click.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let entity = host.block_entity(level, event.click.pos)?;
+         let _ = player.open_menu(host, entity);
+         Some(InteractionResult::SuccessServer)
+@@ -1017,7 +1021,7 @@ impl EntityRenderer for RiftRenderer {
+     ) -> Result<(), String> {
+         let Some(rift) = KEY
+             .get()
+-            .and_then(|key| entity.attachments.as_ref()?.get(key).ok().flatten())
++            .and_then(|key| entity.attachments()?.get(key).ok().flatten())
+         else {
+             return Ok(());
+         };
+@@ -1170,6 +1174,9 @@ pub fn register(r: &mut dyn Registrar) {
+             outputs: vec![0],
+             insert_rules: Vec::new(),
+             menu: Some(SIPHON.into()),
++            items_path: Vec::new(),
++            silent_set_item: false,
++            handler_only: false,
+         },
+     );
+     r.menu_part(SIPHON, SiphonMenu);
+diff --git a/src/seal_menu.rs b/src/seal_menu.rs
+index 4a31ff1..73a0838 100644
+--- a/src/seal_menu.rs
++++ b/src/seal_menu.rs
+@@ -81,7 +81,7 @@ pub fn open_seal(
+         player,
+         hand,
+         SEAL_MENU,
+-        entity.id().to_le_bytes().to_vec(),
++        entity.id().get().to_le_bytes().to_vec(),
+     );
+     if done {
+         opened(|o| o.insert(player.uuid(), Open::Seal(level, at)));
+@@ -96,7 +96,10 @@ pub fn open_logistics(
+     hand: Hand,
+     at: Option<SealPos>,
+ ) -> bool {
+-    let Some(level) = player.entity().level(&*host) else {
++    let Some(me) = crate::util::body_of(&*host, player) else {
++        return false;
++    };
++    let Some(level) = me.level(&*host) else {
+         return false;
+     };
+     if !open(host, player, hand, LOGISTICS_MENU, Vec::new()) {
+@@ -104,7 +107,7 @@ pub fn open_logistics(
+     }
+     let state = Open::Logistics {
+         level,
+-        to: at.map_or(Place::Entity(player.entity()), Place::Block),
++        to: at.map_or(Place::Entity(me), Place::Block),
+         turn: 0,
+         sent: Vec::new(),
+     };
+@@ -116,7 +119,7 @@ pub fn open_logistics(
+ /// Sends `player` the items the logistics can give, if they have changed.
+ fn refresh(host: &mut dyn ServerHost, level: LevelRef, player: PlayerRef, always: bool) {
+     static TURN: AtomicU8 = AtomicU8::new(0);
+-    let Some(at) = player.entity().position(&*host) else {
++    let Some(at) = crate::util::body_of(&*host, player).and_then(|me| me.position(&*host)) else {
+         return;
+     };
+     let mut items: Vec<(String, Entry)> = seals::provided(host, level, player.uuid(), at)
+diff --git a/src/seals.rs b/src/seals.rs
+index e5564d0..3f000ea 100644
+--- a/src/seals.rs
++++ b/src/seals.rs
+@@ -884,11 +884,16 @@ pub fn held_at(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Vec
+         .unwrap_or_default()
+ }
+ 
++/// A handler's item amount as a stack count.
++fn count_of(amount: i64) -> u32 {
++    amount.clamp(0, i64::from(u32::MAX)) as u32
++}
++
+ /// What each slot of `inv` holds.
+ fn contents(host: &mut dyn ServerHost, inv: &Inventory) -> Vec<ItemStack> {
+     (0..inv.size(host))
+         .filter_map(|i| {
+-            let amount = inv.amount(host, i);
++            let amount = count_of(inv.amount(host, i));
+             inv.resource(host, i)?
+                 .to_stack(amount.max(1))
+                 .filter(|_| amount > 0)
+@@ -909,10 +914,10 @@ fn room_in(host: &mut dyn ServerHost, inv: &Inventory, stack: &ItemStack) -> u32
+     let resource = ItemResource::of(stack);
+     let mut room = 0u32;
+     for i in 0..inv.size(host) {
+-        let amount = inv.amount(host, i);
++        let amount = count_of(inv.amount(host, i));
+         let ours = amount == 0 || inv.resource(host, i).is_some_and(|r| r.matches(stack));
+         if ours && inv.is_valid(host, i, &resource) {
+-            let capacity = inv.capacity(host, i, Some(&resource));
++            let capacity = count_of(inv.capacity(host, i, Some(&resource)));
+             room = room.saturating_add(capacity.saturating_sub(amount));
+         }
+     }
+@@ -1883,7 +1888,7 @@ fn complete(
+                 golem.swing = true;
+                 let silk = s.data.on(BREAK_SILK) && s.data.kind == Kind::BreakerAdvanced;
+                 let work = if silk { 7 } else { 21 };
+-                let breaker = golem.entity.id() as i32;
++                let breaker = golem.entity.wire_id();
+                 if task.data > work {
+                     let all = (hardness(&*host, state) * 10.0).max(1.0);
+                     task.lifespan = task.lifespan.max(10);
+@@ -2459,7 +2464,7 @@ pub fn tick(host: &mut dyn ServerHost, level: LevelRef, now: i64, w: &mut World)
+ 
+ fn save(host: &mut dyn ServerHost, entity: EntityRef, data: &Data) {
+     if let Some(key) = KEY.get() {
+-        let _ = key.set(host, Holder::Entity(entity.id()), data.clone());
++        let _ = key.set(host, Holder::Entity(entity.id().get()), data.clone());
+     }
+ }
+ 
+@@ -2639,7 +2644,7 @@ pub fn entity_tick(host: &mut dyn ServerHost, entity: EntityRef) {
+         return;
+     }
+     let data = KEY.get().and_then(|key| {
+-        key.get_existing(host, Holder::Entity(entity.id()), |d| d.cloned())
++        key.get_existing(host, Holder::Entity(entity.id().get()), |d| d.cloned())
+             .ok()
+             .flatten()
+     });
+@@ -2762,7 +2767,7 @@ pub fn client_tick(host: &mut dyn ClientHost) {
+     };
+     let seals = host
+         .local_player()
+-        .and_then(|p| host.living(p.entity()))
++        .and_then(|p| crate::util::body_of(&*host, p)).and_then(|me| host.living(me))
+         .is_some_and(|me| {
+             [Hand::Main, Hand::Off].into_iter().any(|hand| {
+                 me.with_hand_item(&*host, hand, |s| s.item().id(&*host).is_some_and(shows))
+@@ -2771,7 +2776,7 @@ pub fn client_tick(host: &mut dyn ClientHost) {
+         });
+     let sneaks = host
+         .local_player()
+-        .and_then(|p| p.entity().is_shift_key_down(&*host))
++        .and_then(|p| crate::util::body_of(&*host, p)?.is_shift_key_down(&*host))
+         .unwrap_or(false);
+     *client().lock().unwrap_or_else(|e| e.into_inner()) = Shown { seals, sneaks };
+ }
+@@ -2821,8 +2826,7 @@ impl EntityRenderer for SealRenderer {
+             return Ok(());
+         };
+         let Some(data) = entity
+-            .attachments
+-            .as_ref()
++            .attachments()
+             .and_then(|a| a.get(key).ok().flatten())
+         else {
+             return Ok(());
+diff --git a/src/sprayer.rs b/src/sprayer.rs
+index d4f37b6..0947c41 100644
+--- a/src/sprayer.rs
++++ b/src/sprayer.rs
+@@ -569,7 +569,8 @@ fn open(host: HostSide<'_>, player: u128, at: [i32; 3]) -> Option<InteractionRes
+         return Some(InteractionResult::Success);
+     };
+     let player = host.player(player)?;
+-    let level = player.entity().level(&*host)?;
++    let avatar = player.body(&*host)?.entity();
++    let level = avatar.level(&*host)?;
+     let entity = host.block_entity(level, at)?;
+     let _ = player.open_menu(host, entity);
+     Some(InteractionResult::SuccessServer)
+@@ -633,7 +634,7 @@ fn draw(host: &dyn ClientHost, frame: MenuScreenFrame<'_>, draw: &mut dyn DrawCo
+         let rgb = ((data(1) as u32) << 12) | data(2) as u32;
+         let time = host
+             .local_player()
+-            .and_then(|p| p.entity().level(host)?.game_time(host))
++            .and_then(|p| crate::util::body_of(host, p)?.level(host)?.game_time(host))
+             .unwrap_or(0);
+         let tall = (charges * 9) as f32;
+         let from = (time % 184) as f32;
+@@ -715,6 +716,9 @@ pub fn register(r: &mut dyn Registrar) {
+             outputs: slot,
+             insert_rules: vec![ModContainerInsertRule::OnlyWhenEmpty],
+             menu: Some(MENU.into()),
++            items_path: Vec::new(),
++            silent_set_item: false,
++            handler_only: false,
+         },
+     );
+     let kind = r
+diff --git a/src/structures.rs b/src/structures.rs
+index b257713..4ab3420 100644
+--- a/src/structures.rs
++++ b/src/structures.rs
+@@ -196,7 +196,8 @@ fn form_thaumatorium(
+         .then_some(at)
+     })?;
+     // `setApplyPlayerFacing`: its face to the player.
+-    let yaw = player.entity().rotation(&*host).map_or(0.0, |r| r[0]);
++    let avatar = player.body(&*host)?.entity();
++    let yaw = avatar.rotation(&*host).map_or(0.0, |r| r[0]);
+     let toward = ["north", "east", "south", "west"][(yaw / 90.0).round() as i32 as usize & 3];
+     if !put(host, level, at, thaumatorium::BLOCK, Some(toward)) {
+         return None;
+diff --git a/src/taint.rs b/src/taint.rs
+index 89be195..0f66232 100644
+--- a/src/taint.rs
++++ b/src/taint.rs
+@@ -906,7 +906,8 @@ impl BlockPart for TaintBlock {
+         host: &mut dyn ServerHost,
+         event: &mut mod_api::OnDestroyedByPlayerEvent<'_>,
+     ) -> Option<bool> {
+-        let level = host.player(event.player)?.entity().level(&*host)?;
++        let avatar = host.player(event.player)?.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         match self.id {
+             FEATURE => burst(host, level, event.pos),
+             FIBRE if property(&*host, event.state, "growth").as_deref() == Some("3") => {
+diff --git a/src/tainted.rs b/src/tainted.rs
+index 2917549..2adb0d8 100644
+--- a/src/tainted.rs
++++ b/src/tainted.rs
+@@ -159,7 +159,7 @@ fn grow(host: &mut dyn ServerHost, level: LevelRef, id: &str, at: [f64; 3], data
+     match creatures::spawn(host, level, id, at, data) {
+         Some(seed) => {
+             let now = level.game_time(&*host).unwrap_or(0);
+-            taint::seed_ticked(level, seed.id(), at.map(|c| c.floor() as i32), now);
++            taint::seed_ticked(level, seed.id().get(), at.map(|c| c.floor() as i32), now);
+             true
+         }
+         None => false,
+@@ -182,7 +182,7 @@ fn seed_tick(host: &mut dyn ServerHost, me: &mut Being) {
+     seed_motes(host, me);
+     let area = if me.species.id == PRIME { 2 } else { 1 };
+     let cell = me.cell();
+-    taint::seed_ticked(me.level, me.entity.id(), cell, me.now);
++    taint::seed_ticked(me.level, me.entity.id().get(), cell, me.now);
+     let second = me.age % 20 == 0;
+     let boosted = me.data.0[BOOST] > 0;
+     if boosted || second {
+@@ -304,7 +304,7 @@ fn gobs(
+ }
+ 
+ fn seed_died(_: &mut dyn ServerHost, me: &mut Being) {
+-    taint::seed_gone(me.entity.id());
++    taint::seed_gone(me.entity.id().get());
+ }
+ 
+ /// One crystal, and another, and another still, each half the time.
+@@ -406,7 +406,9 @@ fn swarm_tick(host: &mut dyn ServerHost, me: &mut Being) {
+         steer(host, me, to, [0.015, 0.1]);
+         return;
+     };
+-    let entity = prey.entity();
++    let Some(entity) = crate::util::body_of(&*host, prey) else {
++        return;
++    };
+     let (Some(at), Some(eye)) = (entity.position(&*host), entity.eye_height(&*host)) else {
+         return;
+     };
+@@ -493,7 +495,7 @@ fn slime_begin(host: &mut dyn ServerHost, me: &mut Being) {
+ 
+ fn slime_tick(host: &mut dyn ServerHost, me: &mut Being) {
+     let size = me.data.0[SIZE].max(1);
+-    let prey = me.prey(&*host, 16.0).map(mod_api::PlayerRef::entity);
++    let prey = me.prey(&*host, 16.0).and_then(|p| crate::util::body_of(&*host, p));
+     let target = prey.or_else(|| me.target(&*host).map(LivingRef::entity));
+     let place = target.and_then(|t| t.position(&*host));
+     me.data.0[FLUNG] = (me.data.0[FLUNG] - 1).max(0);
+@@ -583,10 +585,10 @@ fn spit(host: &mut dyn ServerHost, me: &Being, target: EntityRef) {
+     let Some(bit) = spawn_slime(host, me.level, at, 1) else {
+         return;
+     };
+-    let mut data = creatures::read(host, bit.id());
++    let mut data = creatures::read(host, bit.id().get());
+     data.0[FLUNG] = 10;
+     data.0[HOP] = 10;
+-    creatures::write(host, bit.id(), data);
++    creatures::write(host, bit.id().get(), data);
+     let dy = to[1] + 0.6 - from[1] + flat * 0.2;
+     let len = (dx * dx + dy * dy + dz * dz).sqrt();
+     let velocity = [dx, dy, dz].map(|c| (c / len + gaussian() * 0.0075) * 1.5);
+@@ -680,17 +682,17 @@ pub fn hurl(
+     };
+     let player = host.player(event.player)?;
+     let kind = mod_api::Identifier::parse(event.stack.item().id(&*host)?).ok()?;
+-    let owner = host.living(player.entity())?;
++    let me = crate::util::body_of(&*host, player)?;
++    let owner = host.living(me)?;
+     let thrown =
+         host.spawn_projectile_from_rotation(owner, &kind, event.stack, -5.0, speed, spread)?;
+     if kind.path() == "causality_collapser"
+-        && let Some(level) = player.entity().level(&*host)
++        && let Some(level) = me.level(&*host)
+     {
+         crate::grapple::spark(level, thrown.entity(), true);
+     }
+     let pitch = 0.4 / (unit() * 0.4 + 0.8);
+-    let _ = player
+-        .entity()
++    let _ = me
+         .play_sound(host, "minecraft:entity.egg.throw", volume, pitch);
+     use_up(host, player, event.hand);
+     Some(InteractionResult::SuccessServer)
+@@ -810,7 +812,7 @@ fn since_blow(entity: &EntityRenderState, now: i64, partial: f32) -> f32 {
+ }
+ 
+ fn is_hurt(entity: &EntityRenderState) -> bool {
+-    entity.living.as_ref().is_some_and(|l| l.has_red_overlay)
++    entity.living().is_some_and(|l| l.has_red_overlay)
+ }
+ 
+ /// `ModelTaintSeed`: a stem of cubes that swell in turn.
+diff --git a/src/thaumatorium.rs b/src/thaumatorium.rs
+index facbd9e..ffe5f3c 100644
+--- a/src/thaumatorium.rs
++++ b/src/thaumatorium.rs
+@@ -133,7 +133,8 @@ fn open(host: HostSide<'_>, player: u128, at: [i32; 3]) -> Option<InteractionRes
+         return Some(InteractionResult::Success);
+     };
+     let player = host.player(player)?;
+-    let level = player.entity().level(&*host)?;
++    let avatar = player.body(&*host)?.entity();
++    let level = avatar.level(&*host)?;
+     let entity = host.block_entity(level, foot(&*host, level, at)?)?;
+     let _ = player.open_menu(host, entity);
+     Some(InteractionResult::SuccessServer)
+@@ -259,6 +260,7 @@ impl BlockEntityPart for Machine {
+     /// Clients draw what it makes on its face.
+     fn block_entity_update_tag(
+         &self,
++        _host: &dyn mod_api::Host,
+         event: &mut BlockEntityUpdateTagEvent<'_>,
+     ) -> Option<Compound> {
+         let chosen = State::read(event.entity.nbt()).chosen;
+@@ -570,7 +572,7 @@ fn aspect_place(i: usize) -> [f32; 2] {
+ 
+ /// The recipe whose essentia is shown.
+ fn current(host: &dyn ClientHost, chosen: &[usize]) -> Option<usize> {
+-    let second = host.local_player()?.entity().level(host)?.game_time(host)? / 20;
++    let second = crate::util::body_of(host, host.local_player()?)?.level(host)?.game_time(host)? / 20;
+     let at = second.rem_euclid(chosen.len().max(1) as i64) as usize;
+     chosen.get(at).copied()
+ }
+@@ -723,6 +725,9 @@ fn container(menu: bool) -> ModContainer {
+         outputs: if menu { slot } else { Vec::new() },
+         insert_rules: Vec::new(),
+         menu: menu.then(|| MENU.into()),
++        items_path: Vec::new(),
++        silent_set_item: false,
++        handler_only: false,
+     }
+ }
+ 
+diff --git a/src/thaumometer.rs b/src/thaumometer.rs
+index 733a924..da52a71 100644
+--- a/src/thaumometer.rs
++++ b/src/thaumometer.rs
+@@ -161,7 +161,7 @@ fn with_client<R>(f: impl FnOnce(&mut Client) -> R) -> R {
+ }
+ 
+ pub fn holds_thaumometer(host: &dyn Host, player: PlayerRef) -> bool {
+-    let Some(living) = host.living(player.entity()) else {
++    let Some(living) = crate::util::body_of(host, player).and_then(|me| host.living(me)) else {
+         return false;
+     };
+     [Hand::Main, Hand::Off].into_iter().any(|hand| {
+@@ -189,7 +189,9 @@ pub fn client_tick(host: &mut dyn ClientHost) {
+         with_client(|c| c.bars = None);
+         return;
+     }
+-    let me = player.entity();
++    let Some(me) = crate::util::body_of(&*host, player) else {
++        return;
++    };
+     let (Some(level), Some(at)) = (me.level(&*host), me.position(&*host)) else {
+         return;
+     };
+@@ -223,7 +225,9 @@ fn highlight(host: &mut dyn ClientHost, player: PlayerRef) {
+ 
+ /// `ItemThaumometer.drawFX` and the scan's sound: runes rising from what is scanned.
+ pub fn scan_effects(host: &mut dyn ClientHost, player: PlayerRef) {
+-    let me = player.entity();
++    let Some(me) = crate::util::body_of(&*host, player) else {
++        return;
++    };
+     let target = crate::items::Thaumometer::target(&*host, player, crate::items::REACH);
+     let at = me.eye_position(&*host).unwrap_or([0.0; 3]);
+     let mut sound = SoundPlay::at(SCAN_SOUND, SoundSource::Players, at);
+diff --git a/src/tool_events.rs b/src/tool_events.rs
+index 9f0ad24..ea41961 100644
+--- a/src/tool_events.rs
++++ b/src/tool_events.rs
+@@ -231,7 +231,9 @@ pub fn break_block(host: &mut dyn ServerHost, event: &BreakBlockEvent<'_>) -> bo
+         return false;
+     };
+     let list = listed(tool.item(), tool.get(&CUSTOM_DATA));
+-    let entity = player.entity();
++    let Some(entity) = crate::util::body_of(&*host, player) else {
++        return false;
++    };
+     let Some(dimension) = entity.level(&*host) else {
+         return false;
+     };
+@@ -271,7 +273,9 @@ pub fn break_block(host: &mut dyn ServerHost, event: &BreakBlockEvent<'_>) -> bo
+ /// Each player's tick: the lights the lamplighter leaves.
+ pub fn tick(host: &mut dyn ServerHost, player: PlayerRef) {
+     let uuid = player.uuid();
+-    let entity = player.entity();
++    let Some(entity) = crate::util::body_of(&*host, player) else {
++        return;
++    };
+     let Some(at) = entity.position(&*host) else {
+         return;
+     };
+@@ -334,7 +338,7 @@ fn lead(host: &mut dyn ServerHost, player: PlayerRef, at: [f64; 3]) {
+         }
+         Some(left)
+     });
+-    let (Some(left), Some(level)) = (left, player.entity().level(&*host)) else {
++    let (Some(left), Some(level)) = (left, crate::util::body_of(&*host, player).and_then(|me| me.level(&*host))) else {
+         return;
+     };
+     let min = std::array::from_fn(|i| at[i] - FAR[i]);
+@@ -452,7 +456,9 @@ pub fn attack_entity(host: &mut dyn ServerHost, event: &AttackEntityEvent<'_>) {
+     let Some(player) = host.players().acting_player() else {
+         return;
+     };
+-    let me = player.entity();
++    let Some(me) = crate::util::body_of(&*host, player) else {
++        return;
++    };
+     let Some(tool) = in_hand(&*host, player) else {
+         return;
+     };
+@@ -487,7 +493,7 @@ pub fn attack_entity(host: &mut dyn ServerHost, event: &AttackEntityEvent<'_>) {
+     });
+     near.retain(|e| {
+         *e != me
+-            && Some(e.id()) != struck
++            && Some(e.id().get()) != struck
+             && host.living(*e).is_some()
+             && crate::util::kind_of(&*host, *e)
+                 .is_some_and(|k| k != "minecraft:player" && k != "minecraft:armor_stand")
+@@ -588,11 +594,14 @@ pub fn right_click_block(host: HostSide, event: &RightClickBlockEvent<'_>) {
+             let Some(player) = host.player(click.player) else {
+                 return;
+             };
+-            if !sneaks(&*host, player.entity()) {
++            let Some(me) = crate::util::body_of(&*host, player) else {
++                return;
++            };
++            if !sneaks(&*host, me) {
+                 return;
+             }
+             crate::gear::wear(host, player, click.hand, 5);
+-            if let Some(level) = player.entity().level(&*host) {
++            if let Some(level) = me.level(&*host) {
+                 let pitch = 0.2 + unit() * 0.2;
+                 let at = centre(click.pos, 0.5);
+                 let blocks = SoundSource::Blocks;
+@@ -600,7 +609,7 @@ pub fn right_click_block(host: HostSide, event: &RightClickBlockEvent<'_>) {
+             }
+         }
+         HostSide::Client(host) => {
+-            let Some(me) = host.local_player().map(|p| p.entity()) else {
++            let Some(me) = host.local_player().and_then(|p| crate::util::body_of(&*host, p)) else {
+                 return;
+             };
+             if let (true, Some(level)) = (sneaks(&*host, me), me.level(&*host)) {
+diff --git a/src/trinkets.rs b/src/trinkets.rs
+index 81baef5..66d8fa9 100644
+--- a/src/trinkets.rs
++++ b/src/trinkets.rs
+@@ -48,7 +48,7 @@ impl ItemPart for Curio {
+             return Some(InteractionResult::Success);
+         };
+         let player = host.player(event.player)?;
+-        let me = player.entity();
++        let me = player.body(&*host)?.entity();
+         if let (Some(level), Some(at)) = (me.level(&*host), me.position(&*host)) {
+             let pitch = 0.4 / (unit() * 0.4 + 0.8);
+             level.play_sound(
+@@ -209,10 +209,10 @@ pub fn finished_using(host: HostSide, event: &mut LivingEntityUseItemFinishEvent
+         crate::warp::eaten(host, player, &item, food);
+         return;
+     }
+-    if let (Some(level), Some(at)) = (
+-        player.entity().level(&*host),
+-        player.entity().position(&*host),
+-    ) {
++    let Some(me) = crate::util::body_of(&*host, player) else {
++        return;
++    };
++    if let (Some(level), Some(at)) = (me.level(&*host), me.position(&*host)) {
+         let foam = crate::fx::all((0..40).map(|_| {
+             let off = || (unit() - 0.5) * 1.2;
+             let place = [off(), unit() * 1.8, off()];
+@@ -225,9 +225,9 @@ pub fn finished_using(host: HostSide, event: &mut LivingEntityUseItemFinishEvent
+     let k = research::read(host, player);
+     // Better so while warded, and in the purifying fluid.
+     let warded = host
+-        .living(player.entity())
++        .living(me)
+         .is_some_and(|l| crate::warp::level_of(&*host, l, crate::warp::Effect::WarpWard).is_some());
+-    let bathed = crate::fluids::in_purifying(&*host, player.entity());
++    let bathed = crate::fluids::in_purifying(&*host, me);
+     let taken = (1 + i32::from(warded) + i32::from(bathed)).min(k.warp_normal as i32);
+     if taken > 0 {
+         research::add_warp(host, player, -taken, Warp::Normal);
+@@ -257,7 +257,8 @@ impl ItemPart for Resonator {
+             HostSide::Client(h) => &**h,
+         };
+         let player = read.player(click.player)?;
+-        let level = player.entity().level(read)?;
++        let avatar = player.body(read)?.entity();
++        let level = avatar.level(read)?;
+         let reading = crate::alchemy::resonate(read, level, click.pos, click.hit.face, player)?;
+         let HostSide::Server(host) = host else {
+             return Some(InteractionResult::Success);
+@@ -309,7 +310,7 @@ impl ItemPart for Resonator {
+ 
+ fn holds(host: &dyn ClientHost, player: PlayerRef, item: &str) -> bool {
+     [Hand::Main, Hand::Off].into_iter().any(|hand| {
+-        host.living(player.entity()).is_some_and(|living| {
++        crate::util::body_of(host, player).and_then(|me| host.living(me)).is_some_and(|living| {
+             living
+                 .with_hand_item(host, hand, |view| view.item().id(host) == Some(item))
+                 .unwrap_or(false)
+@@ -341,7 +342,7 @@ pub fn render_hud(host: &dyn ClientHost, draw: &mut dyn DrawContext) {
+     };
+     let k = research::local();
+     let (tall, over) = heights(k.warp_permanent, k.warp_normal, k.warp_temporary);
+-    let ticks = player.entity().tick_count(host).unwrap_or(0) as f32;
++    let ticks = crate::util::body_of(host, player).and_then(|me| me.tick_count(host)).unwrap_or(0) as f32;
+     let region = |u: f32, v: f32, w: i32, h: i32| GuiBlitRegion::new([u, v], [w, h], [256, 256]);
+     const WHITE: u32 = 0xFFFF_FFFF;
+     let _ = draw.draw_gui(&mut |c| {
+diff --git a/src/util.rs b/src/util.rs
+index 131b92b..4bea7d4 100644
+--- a/src/util.rs
++++ b/src/util.rs
+@@ -18,10 +18,16 @@ pub fn read<'a>(host: &'a HostSide<'_>) -> &'a dyn Host {
+     }
+ }
+ 
++/// The entity of the body `player` has now; none for a stale handle or a player with no body.
++/// Never kept across ticks.
++pub fn body_of(host: &dyn Host, player: PlayerRef) -> Option<mod_api::EntityRef> {
++    player.body(host).map(|body| body.entity())
++}
++
+ /// Whether the player `uuid` sneaks.
+ pub fn sneaking(host: &dyn Host, uuid: u128) -> bool {
+     host.player(uuid)
+-        .and_then(|p| p.entity().is_shift_key_down(host))
++        .and_then(|p| crate::util::body_of(host, p)?.is_shift_key_down(host))
+         .unwrap_or(false)
+ }
+ 
+@@ -39,7 +45,7 @@ pub fn kind_of(host: &dyn Host, entity: mod_api::EntityRef) -> Option<String> {
+ /// Who has this id, a player or any creature loaded.
+ pub fn by_uuid(host: &dyn ServerHost, uuid: u128) -> Option<mod_api::EntityRef> {
+     if let Some(player) = host.player(uuid) {
+-        return Some(player.entity());
++        return body_of(host, player);
+     }
+     let mut found = None;
+     let _ = host.levels().visit_levels(&mut |level| {
+@@ -138,7 +144,7 @@ pub fn use_up(host: &mut dyn ServerHost, player: PlayerRef, hand: Hand) {
+     if player.is_creative(&*host).unwrap_or(false) {
+         return;
+     }
+-    let Some(living) = host.living(player.entity()) else {
++    let Some(living) = crate::util::body_of(&*host, player).and_then(|me| host.living(me)) else {
+         return;
+     };
+     let held = living
+diff --git a/src/warp.rs b/src/warp.rs
+index 5439361..ab5960b 100644
+--- a/src/warp.rs
++++ b/src/warp.rs
+@@ -118,7 +118,7 @@ impl MobEffectPart for Ticking {
+         event.apply = every <= 1 || event.tick_count % every == 0;
+     }
+ 
+-    fn apply_effect_tick(&self, _: &dyn Host, event: &mut ApplyEffectTickEvent<'_>) {
++    fn apply_effect_tick(&self, _: &mut dyn ServerHost, event: &mut ApplyEffectTickEvent<'_>) {
+         if self.0 == UnnaturalHunger {
+             event.add_exhaustion(0.025 * (event.amplifier + 1) as f32);
+         } else {
+@@ -354,7 +354,7 @@ fn warp_from_gear(host: &mut dyn ServerHost, player: PlayerRef) -> i32 {
+                 .collect()
+         })
+         .unwrap_or_default();
+-    if let Some(living) = host.living(player.entity())
++    if let Some(living) = crate::util::body_of(&*host, player).and_then(|me| host.living(me))
+         && let Some(Some(held)) = living.with_hand_item(&*host, mod_api::Hand::Main, |view| {
+             view.item().id(&*host).map(str::to_owned)
+         })
+@@ -378,8 +378,11 @@ fn tell(host: &mut dyn ServerHost, player: PlayerRef, n: u32) {
+ 
+ /// Every tick of a player.
+ pub fn player_tick(host: &mut dyn ServerHost, player: PlayerRef) {
+-    let ticks = player.entity().tick_count(&*host).unwrap_or(0);
+-    let Some(living) = host.living(player.entity()) else {
++    let Some(me) = crate::util::body_of(&*host, player) else {
++        return;
++    };
++    let ticks = me.tick_count(&*host).unwrap_or(0);
++    let Some(living) = host.living(me) else {
+         return;
+     };
+     if ticks > 0 && ticks % 2000 == 0 && level_of(&*host, living, WarpWard).is_none() {
+@@ -586,7 +589,9 @@ fn gaze(host: &mut dyn ServerHost, player: PlayerRef, living: LivingRef) {
+         return;
+     };
+     let range = f64::from((8 + level * 3).min(24));
+-    let me = player.entity();
++    let Some(me) = crate::util::body_of(&*host, player) else {
++        return;
++    };
+     let (Some(look), Some(eyes)) = (me.view_vector(&*host), me.position(&*host)) else {
+         return;
+     };
+@@ -627,7 +632,7 @@ fn in_cone(look: [f64; 3], to: [f64; 3], far: f64, range: f64) -> bool {
+ 
+ /// Food eaten under the unnatural hunger: only rot and brains fill it.
+ pub fn eaten(host: &mut dyn ServerHost, player: PlayerRef, item: &str, food: bool) {
+-    let Some(living) = host.living(player.entity()) else {
++    let Some(living) = crate::util::body_of(&*host, player).and_then(|me| host.living(me)) else {
+         return;
+     };
+     let Some(hunger) = key(UnnaturalHunger) else {
+diff --git a/src/workbench.rs b/src/workbench.rs
+index 73e6d20..75c8446 100644
+--- a/src/workbench.rs
++++ b/src/workbench.rs
+@@ -1744,6 +1744,9 @@ impl Workbench {
+             outputs: Vec::new(),
+             insert_rules: Vec::new(),
+             menu: Some(MENU.into()),
++            items_path: Vec::new(),
++            silent_set_item: false,
++            handler_only: false,
+         }
+     }
+ }
+@@ -1776,7 +1779,8 @@ impl WorkbenchBlock {
+         pos: [i32; 3],
+     ) -> Option<InteractionResult> {
+         let player = host.player(player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let discount = crate::gear::discount(&*host, player);
+         let knowledge = crate::research::read(host, player);
+         self.0.refresh(host, level, pos, discount, &knowledge);
+@@ -1835,7 +1839,8 @@ impl ChargerBlock {
+         pos: [i32; 3],
+     ) -> Option<InteractionResult> {
+         let player = host.player(player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let below = [pos[0], pos[1] - 1, pos[2]];
+         let state = level.block_state(&*host, below)?;
+         let workbench = state_is(&*host, state, BLOCK);
+@@ -2041,7 +2046,7 @@ impl MenuPart for WorkbenchMenu {
+         let Some(player) = host.player(uuid) else {
+             return;
+         };
+-        let Some(level) = player.entity().level(&*host) else {
++        let Some(level) = crate::util::body_of(&*host, player).and_then(|me| me.level(&*host)) else {
+             return;
+         };
+         let slots = Slots {
+@@ -2152,7 +2157,8 @@ impl MenuPart for WorkbenchMenu {
+     ) -> Option<RecipeTransferResult> {
+         let pos = event.pos?;
+         let player = host.player(event.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let bench = host.block_entity(level, pos)?;
+         let Some(wanted) = self.0.wanted(&*host, event.recipe) else {
+             return Some(RecipeTransferResult::NotIntoMenu);
+diff --git a/src/workings.rs b/src/workings.rs
+index 06ab1d9..fd830f2 100644
+--- a/src/workings.rs
++++ b/src/workings.rs
+@@ -90,7 +90,8 @@ impl BlockPart for Dioptra {
+         let HostSide::Server(host) = host else {
+             return Some(InteractionResult::Success);
+         };
+-        let level = host.player(event.click.player)?.entity().level(&*host)?;
++        let avatar = host.player(event.click.player)?.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let value = if is_on(&*host, event.state) {
+             "false"
+         } else {
+@@ -126,6 +127,7 @@ impl BlockPart for DioptraEntity {}
+ impl BlockEntityPart for DioptraEntity {
+     fn block_entity_update_tag(
+         &self,
++        _host: &dyn mod_api::Host,
+         event: &mut BlockEntityUpdateTagEvent<'_>,
+     ) -> Option<Compound> {
+         let bytes = grid_of(event.entity.nbt()).map(|b| b as _).to_vec();
+@@ -272,7 +274,8 @@ impl BlockPart for Brain {
+             return Some(InteractionResult::Success);
+         };
+         let pos = event.click.pos;
+-        let level = host.player(event.click.player)?.entity().level(&*host)?;
++        let avatar = host.player(event.click.player)?.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let entity = host.block_entity(level, pos)?;
+         let xp = int(&entity.data(&*host)?, "xp");
+         let given = random((xp + 1).min(64));
+@@ -417,8 +420,8 @@ impl BlockEntityPart for BrainEntity {
+         let middle = centre(pos, 0.5);
+         let aim = host
+             .local_player()
+-            .filter(|p| p.entity().level(&*host) == Some(level))
+-            .and_then(|p| p.entity().position(&*host))
++            .filter(|p| crate::util::body_of(&*host, *p).and_then(|me| me.level(&*host)) == Some(level))
++            .and_then(|p| crate::util::body_of(&*host, p)?.position(&*host))
+             .map(|at| -> [f64; 3] { std::array::from_fn(|i| at[i] - middle[i]) })
+             .filter(|d| d.iter().map(|c| c * c).sum::<f64>() < 36.0)
+             .map(|d| d[2].atan2(d[0]) as f32);
+@@ -448,9 +451,8 @@ fn near_player(host: &dyn Host, level: LevelRef, pos: [i32; 3]) -> bool {
+     let middle = centre(pos, 0.5);
+     let mut near = false;
+     let _ = level.visit_online_players(host, &mut |p| {
+-        near |= p
+-            .entity()
+-            .position(host)
++        near |= crate::util::body_of(host, p)
++            .and_then(|me| me.position(host))
+             .is_some_and(|at| (0..3).map(|i| (at[i] - middle[i]).powi(2)).sum::<f64>() < 36.0);
+         ControlFlow::Continue(())
+     });
+@@ -763,7 +765,8 @@ impl BlockPart for LatticeBlock {
+             return filter.then_some(InteractionResult::Success);
+         };
+         let player = host.player(click.player)?;
+-        let level = player.entity().level(&*host)?;
++        let avatar = player.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         if !filter || !change_lattice(host, level, click.pos, LATTICE_DIRTY, LATTICE) {
+             return None;
+         }
+@@ -881,7 +884,8 @@ impl BlockPart for Crafter {
+         if click.hit.face != front {
+             return Some(InteractionResult::Pass);
+         }
+-        let level = host.player(click.player)?.entity().level(&*host)?;
++        let avatar = host.player(click.player)?.body(&*host)?.entity();
++        let level = avatar.level(&*host)?;
+         let entity = host.block_entity(level, click.pos)?;
+         let kind = (int(&entity.data(&*host)?, "type") + 1) % PATTERNS.len() as i32;
+         let _ = entity.merge_data(host, compound([("type", Tag::Int(kind))]));
+@@ -921,7 +925,7 @@ fn craft(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], cells: &[usi
+     };
+     let mut held: Vec<(ItemResource, u32)> = Vec::new();
+     for i in 0..above.size(host) {
+-        let amount = above.amount(host, i);
++        let amount = above.amount(host, i).clamp(0, i64::from(u32::MAX)) as u32;
+         if let Some(resource) = above.resource(host, i).filter(|_| amount > 0) {
+             match held.iter_mut().find(|h| h.0 == resource) {
+                 Some(h) => h.1 += amount,
+@@ -971,6 +975,7 @@ fn craft(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], cells: &[usi
+ impl BlockEntityPart for CrafterEntity {
+     fn block_entity_update_tag(
+         &self,
++        _host: &dyn mod_api::Host,
+         event: &mut BlockEntityUpdateTagEvent<'_>,
+     ) -> Option<Compound> {
+         let data = event.entity.nbt();
+diff --git a/src/worn.rs b/src/worn.rs
+index 1b6321d..74e33d1 100644
+--- a/src/worn.rs
++++ b/src/worn.rs
+@@ -326,15 +326,16 @@ pub fn wear(host: HostSide, event: &UseItemEvent<'_>) -> Option<InteractionResul
+     let mut one = event.stack.clone();
+     one.set_count(1).ok()?;
+     let player = host.player(event.player)?;
+-    let living = host.living(player.entity())?;
++    let avatar = player.body(&*host)?.entity();
++    let living = host.living(avatar)?;
+     if !set(host, event.player, slot, Some(&one)) {
+         return None;
+     }
+     let rest = event.stack.clone().shrink(1);
+     let _ = living.set_hand_item(host, event.hand, rest);
+     if let (Some(level), Some(at)) = (
+-        player.entity().level(&*host),
+-        player.entity().position(&*host),
++        avatar.level(&*host),
++        avatar.position(&*host),
+     ) {
+         level.play_sound(
+             host,
+@@ -352,7 +353,7 @@ pub fn wear(host: HostSide, event: &UseItemEvent<'_>) -> Option<InteractionResul
+ /// Whether `event`'s player sneaks.
+ pub fn sneaking(host: &dyn Host, event: &UseItemEvent<'_>) -> bool {
+     host.player(event.player)
+-        .and_then(|player| player.entity().is_shift_key_down(host))
++        .and_then(|player| crate::util::body_of(host, player)?.is_shift_key_down(host))
+         .unwrap_or(false)
+ }
+ 
+@@ -363,7 +364,9 @@ pub fn drops(host: &mut dyn ServerHost, event: &mut LivingDropsEvent<'_>) {
+     let Some(player) = host.player(uuid) else {
+         return;
+     };
+-    let entity = player.entity();
++    let Some(entity) = crate::util::body_of(&*host, player) else {
++        return;
++    };
+     let (Some(level), Some(at)) = (entity.level(&*host), entity.eye_position(&*host)) else {
+         return;
+     };
+diff --git a/src/worn_armour.rs b/src/worn_armour.rs
+index 66d462f..ee15789 100644
+--- a/src/worn_armour.rs
++++ b/src/worn_armour.rs
+@@ -274,7 +274,7 @@ impl ArmourLayer {
+             .filter(|(s, _)| *s == Set::Fortress)
+             .count() as u8;
+         let (walk, speed, scale, hurt) =
+-            entity.living.as_ref().map_or((0.0, 0.0, 1.0, false), |l| {
++            entity.living().map_or((0.0, 0.0, 1.0, false), |l| {
+                 (
+                     l.walk_animation_pos,
+                     l.walk_animation_speed.min(1.0),
