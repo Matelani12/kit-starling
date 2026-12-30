@@ -37,7 +37,12 @@ quedó en el puente 0.4.0.
   a los mods (`world_rest_common.rs`), y otra vez al abrir el mundo, ya con los del puente
   (`world_entry_server.rs`). En Linux sale solo al arrancar; ni al abrir el mundo ni con `/reload`.
 - Fase 5: `guia/GUIA.md` y `guia/plantilla/` (mod `mi_mod`). En Linux compila, el puente la acepta, lee
-  materiales y también arranca sin el puente. Sin probar: Android y que otro mod llame a su función `sumar`.
+  materiales y también arranca sin el puente. Con el 0.8.4: otro mod llama a su `sumar` (2+3=5), ANDROID OK, ACEPTADO.
+- **Publicar (preparado, nada subido):** `guia/GUIDE.md` (inglés), `puente/{icon.png,page.toml,page/,README.md,Cargo.lock}` y
+  `herramientas/publicar.sh CARPETA`, que junta solo lo público. El examen oficial (`check --release`) pasa con una
+  licencia y un autor provisionales. **Falta que el usuario decida**: licencia, nombre de autor y permiso para crear un
+  repositorio **público** aparte (este es privado). Pasos: `docs/modding/src/how-to/publish.md` de Starling.
+  Las órdenes y los mensajes del puente están solo en español.
 
 ### Fase 4: Twilight Forest 4.17.2 (Linux, 29-12-2026)
 - El usuario envió el código (`.tgz`, no se guarda aquí). Compila sin cambios. Con puente 0.5.0, Tinkers' 1.1.3 y

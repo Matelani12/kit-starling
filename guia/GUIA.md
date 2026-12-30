@@ -1,66 +1,73 @@
-# Conectar tu mod con otros mediante el puente
+# Conecta tu mod con el puente
 
-Para autores de mods de Starling. Tu mod **no depende del puente**: si el jugador no lo tiene, todo
-sigue igual. Los detalles exactos están en `CONTRATO.md`.
+Para autores de mods de Starling. Tu mod **no depende del puente**: si el jugador no lo tiene, todo sigue igual.
+Los formatos exactos están en [CONTRATO.md](../CONTRATO.md). [English](GUIDE.md)
 
-## 1. Sin escribir código (basta para la mayoría)
+## ¿Qué necesitas?
 
-El puente mira tus objetos, etiquetas y recetas, y completa las etiquetas comunes que falten. Ayúdale:
+| Tu mod tiene… | Haz esto |
+|---|---|
+| metales, gemas, polvos, maderas | paso 1, sin código |
+| una máquina con recetas | paso 1, sin código |
+| tanques o tuberías | la capacidad `FLUIDS` de Starling; no hace falta el puente |
+| maná, calor, sed, presión… | pasos 2 y 3 |
+| un metal con líquido propio | «Metal que nadie conocía» en el contrato |
+| recetas hechas solo en código | «Recetas que solo existen en el código» en el contrato |
+
+## 1. Materiales y recetas (sin código)
 
 - **Nombres normales:** `tin_ingot`, `tin_nugget`, `tin_block`, `raw_tin`, `tin_ore`, `tin_dust`, `tin_plate`.
-- **Recetas en archivos** (`data/<mod>/recipe/*.json`), no en código: el puente y JEI las leen solos.
-- **Lo mejor, tus propias etiquetas:** pon tu lingote en `c:ingots/tin`. Lo ya etiquetado se respeta.
-- **En tus recetas pide etiquetas** (`#c:ingots/tin`), no el objeto de un mod concreto.
+- **Tus propias etiquetas**, si puedes: tu lingote en `c:ingots/tin`. Lo ya etiquetado se respeta.
+- **Recetas en archivos** (`data/<tu_mod>/recipe/*.json`): el puente y JEI las leen solos.
+- **Pide etiquetas en las recetas** (`#c:ingots/tin`), no el objeto de un mod concreto.
+- **¿Tienes una máquina?** Con recetas iguales para tres metales o más, el puente calcula las de metales nuevos.
 
 > Si una receta pide una etiqueta que ningún archivo declara, el juego **no arranca** (Starling 0.9.3).
-> Decláralas siempre, aunque sea vacías: `data/c/tags/item/ingots/tin.json` con `{"values": []}`.
+> Declárala aunque sea vacía: `data/c/tags/item/ingots/tin.json` con `{"values": []}`.
 
-Con etiquetas vacías verás al arrancar «ingredient has no placement candidates». El puente las rellena
-después, al abrir el mundo.
+## 2. Una mecánica propia (una función)
 
-## 2. Líquidos
+[`plantilla/`](plantilla/) es un mod completo y pequeño. Para un mod nuevo, cópiala y cambia `mi_mod` por tu id.
+Para un mod que ya tienes:
 
-Para que tuberías y tanques de otros mods funcionen con tus bloques, ofrece la capacidad `FLUIDS` de
-Starling. No hace falta el puente.
+1. En `sunrise-mod.toml`, pon `"registries"` en `capabilities`. En `Cargo.toml`, `serde_json = "1"`.
+2. Copia de `plantilla/src/lib.rs` el tipo `Puerta`, las dos constantes y las funciones `puente` y `puerta`.
+3. Copia en tu `register` las dos líneas que registran la puerta.
+4. Cambia `calma` por tu mecánica. Solo debe saber **leer** y **sumar**, y decir lo que cambió de verdad.
+5. Cuando pase algo en tu mod, avisa como hace `avisar_de_un_susto`.
 
-## 3. Ofrecer algo propio (temperatura, magia, un metal nuevo…)
+La plantilla guarda la calma solo en memoria: se pierde al cerrar el juego. Tu mod debe guardar la suya.
 
-Parte de `plantilla/`: es un mod completo y pequeño. Cambia `mi_mod` por tu id. Enseña a:
+## 3. Únela con otras (una regla)
 
-1. anunciarte (`anuncio`);
-2. dar datos a otros mods (`datos`);
-3. ofrecer una función (`servicio`);
-4. leer datos de los demás cuando todos están listos (`aviso` de `puente:listo`).
+Un archivo en `data/<tu_mod>/puente/reglas/`. Esta da calma al comer:
 
-Un metal con líquido propio se anuncia en `puente:material`: ver «Metal que nadie conocía» en
-`CONTRATO.md`. Las recetas que solo existen en tu código: «Recetas que solo existen en el código».
+    {"al_ocurrir": "puente:consumir", "suma": {"mi_mod:calma": 5}}
 
-## 4. Conectar tu mecánica con las de otros mods
+Y esta hace que el bloque conversor cambie 10 de energía por 1 de tu recurso (`mi_mod:mana`, un `puente:recurso`):
 
-1. Anuncia lo que tienes (maná, calor, sed…) con una forma común y un servicio que la lea y la sume.
-2. Avisa de lo que pasa en tu mod (un hechizo, una explosión) con `puente:suceso`.
-3. Si quieres, añade reglas en `data/<tu_mod>/puente/reglas/`. El jugador también puede escribir las suyas.
+    {"convierte": "puente:energia", "en": "mi_mod:mana", "da": [10, 1]}
 
-La `plantilla/` ya trae las tres cosas: una cantidad (`calma`), un suceso (`susto`) y una regla.
+Ya puedes usar `puente:energia`, `puente:vida`, `puente:comida`, `puente:niveles`, `fluido:<id>` y `objeto:<id>`, y los
+sucesos `puente:matar`, `puente:romper`, `puente:consumir` y `puente:fabricar`. Si nombras otro mod y no está, la regla
+espera sin dar error. El jugador puede añadir o apagar reglas.
 
-No hace falta conocer a los otros mods. Formatos en `CONTRATO.md`, «Formas comunes»; ejemplos en `pruebas/formas/`.
-
-## 5. Reglas
-
-- Pon siempre tu id delante: `mi_mod:temperatura`.
-- Si cambias algo y lo viejo deja de servir, sube el primer número de la versión; si solo añades, el segundo.
-- Pide datos solo después de `puente:listo`.
-- Trata lo que llega de otro mod como dudoso: comprueba que está lo que esperas y no uses `unwrap`.
-- No llames al puente con un cerrojo (`Mutex`) cogido.
-
-## 6. Comprobarlo en el juego
+## 4. Compruébalo en el juego
 
 | Orden | Qué dice |
 |---|---|
 | `/puente` | tu mod debe salir en «Sí»; si sale en «No», dice por qué |
+| `/puente mecanicas` | tus cantidades, sucesos y valores |
+| `/puente reglas` | cada regla: en marcha, esperando o mal, y por qué |
 | `/puente auto` | qué etiquetó y qué recetas calculó |
 | `/puente porque tin` | el motivo de cada objeto |
-| `/puente mecanicas` | las cantidades, sucesos y valores de cada mod |
-| `/puente reglas` | cada regla: en marcha, esperando o mal, y por qué |
 
 La lista entera queda en `sunrise-mods/puente-conexiones.txt`. Prueba tu mod también **sin** el puente.
+
+## Errores típicos
+
+- **Ids sin tu mod delante.** Siempre `mi_mod:algo`, salvo el `id` de cada dato, que va solo (`calma`).
+- **Pedir datos demasiado pronto.** Espera al aviso `puente:listo`.
+- **Llamar al puente con un `Mutex` cogido.** Puede bloquear el juego; suéltalo antes.
+- **Usar `unwrap` con lo que llega de otro mod.** Trátalo como dudoso.
+- **Cambiar algo que otros usan.** Si lo viejo deja de servir, sube el primer número de la versión; si solo añades, el segundo.
