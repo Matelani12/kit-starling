@@ -145,6 +145,9 @@ class Traduce(Papel):
         if x.t == "mundo" and k in ("ServerLevel", "Level"): return 1
         if x.t == "pisa" and k == "LivingEntity": return V("bool", "nivel.entity_type_is_living(event.kind) == Some(true)")
         if x.t == "pisa" and k in ("Player", "ServerPlayer"): return V("bool", 'event.kind == "minecraft:player"')
+        if x.t == "viva" and k == "Entity": return 1
+        if x.t == "viva" and k in ("Player", "ServerPlayer"): return V("bool", f'es_un(host, {x.x["ent"]}, "minecraft:player")')
+        if x.t == "viva" and k == "LivingEntity": return V("bool", f"host.living({x.x['ent']}).is_some()") if not x.x.get("vivo") else 1
         raise No(f"instanceof {k} de {x.t}")
     def fijo(s, c, campo, tipo=""):   # lo que se calcula al cargar el mod no depende del juego
         if c.endswith("/CommonComponents") and campo in ("EMPTY", "SPACE", "NEW_LINE"): return Texto(f"Text::literal({R({'EMPTY': '', 'SPACE': ' ', 'NEW_LINE': chr(10)}[campo])})")
@@ -285,6 +288,8 @@ def juego(s, k, nombre, desc, yo, a):
         if nombre in ("use", "useOn", "useWithoutItem", "useItemOn"): return Cosa("InteractionResult.PASS")
         if nombre == "updateShape": return a[0]
         if desc.endswith(")V") and nombre in ("inventoryTick", "stepOn", "destroy", "setPlacedBy", "appendHoverText", "postHurtEnemy", "hurtEnemy", "fallOn", "neighborChanged", "onProjectileHit"): return None
+        if nombre == "onHitEntity": s.haz("golpe(host, g);"); return None
+        if nombre == "discard" and "onHitEntity" in s.yo.campos: s.haz("let _ = g.bala.discard(host);"); return None
     y = yo.t if isinstance(yo, V) else yo.clase.rsplit("/", 1)[-1] if isinstance(yo, Obj) else None
     if y == "mundo":
         if nombre == "isClientSide": return int(s.cliente)
@@ -319,17 +324,30 @@ def juego(s, k, nombre, desc, yo, a):
         return None
     if y == "azar":
         if nombre == "nextInt" and len(a) == 1: return s.deja(f"azar(host, {yo.e}, 0, {const(a[0], 'i32')} - 1)", "i32")
+        if nombre == "nextInt" and len(a) == 2: return s.deja(f"azar(host, {yo.e}, {s.como(a[0], 'i32')}, ({s.como(a[1], 'i32')} - 1).max({s.como(a[0], 'i32')}))", "i32")
         if nombre == "nextIntBetweenInclusive": return s.deja(f"azar(host, {yo.e}, {const(a[0], 'i32')}, {const(a[1], 'i32')})", "i32")
+    if y == "acierto" and nombre == "getEntity": return V("viva", "g.quien", vivo=None, ent="g.quien")
+    if y == "danos" and nombre in ("arrow", "thrown", "mobAttack", "playerAttack", "magic", "generic"):
+        quien = lambda x: "None" if x is None else "Some(g.bala)" if x is s.yo else f"Some({x.x['ent']})" if isinstance(x, V) and "ent" in x.x else None
+        r = [quien(x) for x in (*a, None, None)[:2]] if nombre in ("arrow", "thrown") else ["None", "None"] if not a else [quien(a[0])] * 2
+        if None in r: raise No("quién hace el daño")
+        return V("dano", {"mobAttack": "minecraft:mob_attack", "playerAttack": "minecraft:player_attack"}.get(nombre, "minecraft:" + nombre), r=r)
+    if y in ("jugador", "viva") and nombre == "damageSources": return V("danos", "")
+    if y in ("jugador", "viva") and nombre in ("hurt", "hurtServer", "hurtOrSimulate") and isinstance(a[-2], V) and a[-2].t == "dano":
+        return s.deja(f"{yo.x['ent']}.hurt(host, {R(a[-2].e)}, {s.como(a[-1], 'f32')}, {a[-2].x['r'][0]}, {a[-2].x['r'][1]}).unwrap_or(false)", "bool")
+    if y in ("jugador", "viva") and nombre in ("setPos", "teleportTo", "setPosRaw") and len(a) == 3: s.haz(f"let _ = {yo.x['ent']}.teleport_to(host, [{', '.join(s.como(x, 'f64') for x in a)}], None);"); return None
     if y in ("jugador", "viva", "pisa"):
         q = yo.x; v = q.get("vivo")
         if nombre == "level": return s.mundo
         if nombre in ("getX", "getY", "getZ"): return s.deja(f"{q['ent']}.position(host).unwrap_or_default()[{'XYZ'.index(nombre[3])}]", "f64") if y != "pisa" else V("f64", f"f64::from(event.pos.{nombre[3].lower()})")
         if nombre == "addEffect":
+            if y != "pisa" and not v: raise No("efecto a quien recibe el golpe")
             e, dura, nivel, amb, ve, icono = efecto(s, a[0]); k = s.clave("effect", e)
             if y == "pisa": s.haz(f"event.write_entity(EntityWrite::AddEffect {{ effect: {k}, duration: {s.como(dura, 'i32')}, amplifier: {int(nivel)} }});")
             else: s.haz(f"{v}.add_effect(host, &ActiveEffect::new({k}, {s.como(dura, 'i32')}, {s.como(nivel, 'i32')}, {const(amb, 'bool')}, {const(ve, 'bool')}, {const(icono, 'bool')}));")
             return 1
         if y == "pisa": raise No(f"{nombre} de quien pisa")
+        if not v: raise No(f"{nombre} de quien recibe el golpe")
         if nombre in ("removeEffect", "hasEffect") and ultimo(a[0]):
             k = s.clave("effect", "minecraft:" + ultimo(a[0]).lower())
             if nombre == "hasEffect": return V("bool", f"{v}.effect(host, {k}).is_some()")
@@ -434,6 +452,8 @@ ENTRA = {   # método: (parte, firma, antes, qué es cada argumento por su tipo,
     "onProjectileHit": ("block", "choca(&self, host: &mut dyn ServerHost, event: &ProjectileImpactEvent<'_>, nivel: LevelRef, estado: BlockState)", "let Some(bala) = host.entity(event.projectile) else { return };\n", {"Projectile": lambda: V("proyectil", "bala"), "BlockHitResult": lambda: V("golpe", "event")}, {"suelta": True}),
 }
 ENTRA["hurtEnemy"] = ENTRA["postHurtEnemy"]
+ENTRA["getBarColor"] = ("item", "item_bar(&self, _: &dyn ClientHost, event: &mut ItemBarEvent<'_>)", "", {}, {"cliente": True, "color": True})
+ENTRA["onHitEntity"] = ("flecha", "da(&self, host: &mut dyn ServerHost, g: &Golpe)", "let nivel = g.nivel;\n", {"EntityHitResult": lambda: V("acierto", "g")}, {})
 def explora(T, corre, plan=()):
     """El árbol de caminos: lista de líneas y de («si», condición, sí, no)."""
     T.empieza(plan); T.vueltas += 1
@@ -565,11 +585,13 @@ fn gasta(host: &mut dyn ServerHost, quien: LivingRef, donde: EquipmentSlot, n: i
     Some(host.block_states().property(s?, p).ok()??.to_owned())
 }""", "azar": """fn azar(host: &mut dyn ServerHost, nivel: LevelRef, de: i32, a: i32) -> i32 {
     nivel.with_random(host, |r| r.next_int_between_inclusive(de, a)).unwrap_or(de)
+}""", "es_un": """fn es_un(host: &dyn Host, e: mod_api::EntityRef, que: &str) -> bool {
+    e.kind(host).and_then(|k| k.id(host)).is_some_and(|k| k.to_string() == que)
 }""", "centro": """fn centro(p: [i32; 3]) -> [f64; 3] {
     p.map(|x| f64::from(x) + 0.5)
 }"""}
 LLAMAN = {"lleva_puesto": ("lleva",), "pon_gasto": ("lleva",), "gasta": ("lleva", "gastado", "aguante", "pon_gasto")}
-TRAE = """ActiveEffect BlockFace BlockKey BlockMetadata BlockPart BlockState BlockUpdateFlags ClientHost EffectKey EntityWrite EquipmentSlot FallOnEvent Flow Hand Host HostBlockStates HostSide HurtEnemyEvent InteractionResult InventoryTickEvent
+TRAE = """ActiveEffect BlockFace BlockKey BlockMetadata BlockPart BlockState BlockUpdateFlags ClientHost EffectKey EntityWrite EquipmentSlot FallOnEvent Flow Hand Host HostBlockStates HostSide HurtEnemyEvent InteractionResult ItemBarEvent InventoryTickEvent
 ItemKey ItemPart ItemPlace ItemStack LevelHost LevelRandomHost LevelRandomSide LevelRef LevelWriteHost LivingRef NeighborChangedEvent OnDestroyedByPlayerEvent ProjectileImpactEvent ServerHost SetPlacedByEvent SoundSource StepOnEvent SupportType Tag Text TickBlockEvent TooltipEvent UseItemEvent UseOnEvent""".split()
 
 def traducir(T, obj, metodo, d):
@@ -589,6 +611,9 @@ def traducir(T, obj, metodo, d):
         T.cliente = cliente; r = T.llama(obj.clase, metodo, d, obj, tuple(ar))
         for _, x in T.rayos: T.haz(x)
         if mas.get("vacia") and (T.tramo or not isinstance(r, Cosa) and not (isinstance(r, V) and r.e == "event.state")): raise No("cambia de forma")
+        if mas.get("color"):
+            if not isinstance(r, int): raise No("color que cambia")
+            T.tramo.append(f"if let Some((_, color)) = event.bar {{ *color = 0x{r & 0xFFFFFFFF:08X}; }}")
         if mas.get("da"):
             q = ultimo(r)
             if q not in RESULTADO: raise No(f"resultado {r}")
@@ -633,6 +658,7 @@ def dados(T):
             except (Alto, No, Fork, RecursionError, IndexError, KeyError, TypeError, AttributeError, ValueError) as x: print("alta:", c, repr(x)[:150], file=sys.stderr)
     T.blando -= 1; return fuera, campos
 
+from arcos import arcos
 def main():
     salida, jar = map(pathlib.Path, sys.argv[1:3]); raiz = salida/"carry"; P = desmontar(jar); boots = arranques(jar, P)
     ids = json.loads((pathlib.Path(sys.argv[3])/"registries.json").read_text()); ids = {k: set(x["entries"]) for k, x in ids.items() if k in ("minecraft:mob_effect", "minecraft:sound_event")}
@@ -656,8 +682,10 @@ def main():
             except (Alto, No, Fork, KeyError, IndexError, TypeError, AttributeError): cosas[("block", n)] = Obj(c)
             finally: T.blando -= 1
     vacias, plantillas = [], []
+    tiro = arcos(T, cosas, campos, nss, raiz)
+    for f in tiro["flechas"]: cosas[("flecha", f["id"].split(":")[1])] = o = Obj(f["clase"]); o.campos |= {"tickCount": V("i32", "g.edad"), "onHitEntity": 1}
     for (que, n), o in sorted(cosas.items(), key=lambda x: x[0]):
-        if ns := ns_de(n, que) or ns_de(n, "block"):   # cada bloque trae su objeto
+        if ns := que == "flecha" and next(f["id"].split(":")[0] for f in tiro["flechas"] if f["id"].endswith(":" + n)) or ns_de(n, que) or ns_de(n, "block"):   # cada bloque trae su objeto
             hechas, T.uno = [], {}; c = o.clase; escritos = {}
             while c in P:   # los campos sueltos que cambia al jugar
                 for (m, _), t in P[c]["metodos"].items():
@@ -688,7 +716,8 @@ def main():
     for i, (k, p) in enumerate(piezas.items()):
         que, codigo, usa, claves = k; usa = json.loads(usa); base = re.sub(r"\W", "", p["clase"].rsplit("/", 1)[-1]); n = base if base not in nombres.values() else f"{base}{i}"; nombres[k] = n
         texto += f"\npub struct {n} {{\n" + "".join(f"    pub k{j}: {TIPO[t]},\n" for j, t in enumerate(claves)) + "".join(f"    pub {v[0]}: Atomic{'I32' if v[1] == 'I' else 'Bool'},\n" for v in usa.values()) + "}\n"
-        if que == "item": texto += f"#[mod_api::sunrise_part]\nimpl ItemPart for {n} {{\n{codigo}\n}}\n"
+        if que == "flecha": texto += f"impl AlDar for {n} {{\n{codigo}\n}}\n"
+        elif que == "item": texto += f"#[mod_api::sunrise_part]\nimpl ItemPart for {n} {{\n{codigo}\n}}\n"
         else:
             suelta = "    // " + codigo[codigo.index("fn choca("):] if "fn choca(" in codigo else ""; resto = codigo
             if suelta: i0 = codigo.index("fn choca("); i0 = codigo.rindex("    // ", 0, i0); suelta, resto = codigo[i0:], codigo[:i0].rstrip()
@@ -702,6 +731,7 @@ def main():
         texto += "\npub enum Choca {\n" + "".join(f"    {n}({n}),\n" for n in chocan) + "}\nstatic CHOCAN: std::sync::Mutex<Vec<(BlockKey, std::sync::Arc<Choca>)>> = std::sync::Mutex::new(Vec::new());\npub fn apunta(que: BlockKey, pieza: Choca) {\n    if let Ok(mut x) = CHOCAN.lock() {\n        x.retain(|y| y.0 != que);\n        x.push((que, std::sync::Arc::new(pieza)));\n    }\n}\n"
         texto += "pub fn choca(host: &mut dyn ServerHost, event: &ProjectileImpactEvent<'_>) {\n    if event.entity.is_some() {\n        return;\n    }\n    let Some(nivel) = host.level(event.dimension) else { return };\n    let Some(estado) = nivel.block_state(host, event.block) else { return };\n    let pieza = CHOCAN.lock().ok().and_then(|x| x.iter().find(|y| y.0 == estado.block()).map(|y| y.1.clone()));\n    match pieza.as_deref() {\n" + "".join(f"        Some(Choca::{n}(x)) => x.choca(host, event, nivel, estado),\n" for n in chocan) + "        None => {}\n    }\n}\n"
     for que, i, k, claves, usa, _ in usos:
+        if que == "flecha": next(f for f in tiro["flechas"] if f["id"] == i)["al_dar"] = f"traducido::{nombres[k]} {{ " + ", ".join(f"k{j}: r.{t}_key({R(x)})" for (t, x), j in claves.items()) + " }"; continue
         poner.append(f"        let pieza = traducido::{nombres[k]} {{ " + ", ".join([f"k{j}: r.{t}_key({R(x)})" for (t, x), j in claves.items()] + [f"{v[0]}: std::sync::atomic::Atomic{'I32' if v[1] == 'I' else 'Bool'}::new({v[2] if v[1] == 'I' else str(bool(v[2])).lower()})" for v in usa.values()]) + " };")
         if nombres[k] in chocan: poner.append(poner.pop().replace("let pieza", "let suelta") + f"\n        let cual = r.block_key({R(i)});\n        traducido::apunta(cual, traducido::Choca::{nombres[k]}(suelta));")
         if nombres[k] in chocan and nombres[k] not in sin_pieza: poner.append(poner[-1].split("\n")[0].replace("let suelta", "let pieza"))
@@ -712,6 +742,8 @@ def main():
     if texto:
         trae = [x for x in TRAE if re.search(rf"\b{x}\b", todo) or x == "BlockMetadata" and "block_states()" in todo or x == "HostBlockStates" and "block_states()" in todo or x == "LevelHost" and ("entity_type_is_living" in todo or "level.dimension()" in todo)]
         texto = "//! Funciones de objetos y bloques traducidas por traduce.py de las clases del mod.\n#![allow(unused, clippy::all)]\nuse mod_api::{" + ", ".join(trae) + "};\n" + ("use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};\n" if "Atomic" in texto else "") + texto + "\n" + ay + "\n"
+    if tiro["flechas"] and texto: texto = texto.replace("\nuse mod_api::{", "\nuse crate::flecha::{AlDar, Golpe, golpe};\nuse mod_api::{", 1)
+    (salida/"arcos.json").write_text(json.dumps(tiro, indent=1) + "\n")
     (salida/"traducido.json").write_text(json.dumps({"codigo": texto, "poner": poner, "hecho": [[q, i, ms] for q, i, _, _, _, ms in usos], "vacias": vacias, "sin": sorted({(o_de[i], y) for (q, i, k, _, _, _) in usos for y in re.findall(r"(?m)^    // \S+; sin (.*)$", k[1])}), "clases": {f"{q}:{n}": o.clase for (q, n), o in cosas.items()}, "choca": bool(chocan), "plantillas": plantillas, "acaba": "luego(" in texto, "no": no}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     print("traducido:", {f"{que}:{m}": sum(q == que and m in ms for q, _, _, _, _, ms in usos) for que, m in dict.fromkeys((q, m) for q, _, _, _, _, ms in usos for m in ms)}, "sin saber:", {k: next(iter(v.items())) for k, v in no.items()})
 if __name__ == "__main__": main()

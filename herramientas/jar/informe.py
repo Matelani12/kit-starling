@@ -48,8 +48,11 @@ trad = json.loads((out/"traducido.json").read_text()) if (out/"traducido.json").
 quedan = {(k.split(":")[1], trad["clases"].get(f"{k.split(':')[0]}:{n}")) for k, v in trad.get("no", {}).items() for n in v}
 for que, i, ms in trad.get("hecho", []) + [[q, i, [m]] for q, i, m in trad.get("vacias", [])]:
     i = i.split(":")[1]
+    if que == "flecha": continue
     if que == "block": hecho[i] |= set(ms)
     else: hecho_obj[trad["clases"][f"item:{i}"].replace("/", ".")] |= {m for m in ms if (m, trad["clases"][f"item:{i}"]) not in quedan}
+tiro = json.loads((out/"arcos.json").read_text()) if (out/"arcos.json").is_file() else {"flechas": [], "arcos": []}   # de arcos.py
+for a in tiro["arcos"]: hecho_obj[a["clase"].replace("/", ".")] |= {"use", "releaseUsing"}
 for p in carry.glob("data/*/sunrise/block/**/*.json"):   # la lámpara de Minecraft ya se apaga con su espera
     if json.loads(p.read_text()).get("template") == "minecraft:redstone_lamp" and "useWithoutItem" in hecho[p.stem]: hecho[p.stem].add("tick")
 fuego = carry/"data/neoforge/data_maps/block/flammable.json"   # de materiales.py
@@ -106,6 +109,10 @@ vetas = [v for p in (out/"carry/data").glob("*/worldgen/*feature/*.json") if (v 
 pone = lambda v: {(s if isinstance(s := t["state"], str) else s.get("Name") or s.get("id") or str(s)) for t in v.get("targets", [])}
 salen = set().union(*(pone(v) for v in vetas if v.get("size", 9) > 2)); nunca = sorted(set().union(*(pone(v) for v in vetas if v.get("size", 9) <= 2)) - salen)
 if nunca: lineas.append(f"{len(nunca)} minerales que nunca salen en el mundo, igual que en el mod original (vetas de tamaño 1 o 2): {', '.join(nunca[:6])}")
+vuelan = {f["clase"].replace("/", "."): f for f in tiro["flechas"]}
+for c, f in vuelan.items():
+    if n := clases[c][1] & {"onHitEntity", "onHitBlock", "onHit", "tick", "doPostHurtEffects"} - ({"onHitEntity"} if f["al_dar"] else set()): lineas.append(f"la flecha {f['id']} vuela y pega, pero sin lo suyo ({', '.join(sorted(n))})")
+if vuelan and not [c for c in clases if c not in vuelan and re.search(r"minecraft\.world\.entity\.", cambia(c)[1] or "")]: ALTA = [x for x in ALTA if "criaturas" not in x[1]]
 if biomas: ALTA = [x for x in ALTA if "biomas" not in x[1]]
 ALTA = [x for x in ALTA if not (hecho_ya.get("casas") and "aldeas" in x[1] or hecho_ya.get("oficios") and "oficio" in x[1])]
 for r, que in ALTA:

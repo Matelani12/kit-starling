@@ -223,3 +223,18 @@ tamaños, etiquetas de plantas, qué objeto añade una maceta y cuánto gira cad
 - **Probado en el juego (Linux) con Beautify:** plantar, añadir hasta 4 macetas, no plantar dos veces en la misma, cambiar la
   disposición agachado, recuperar la planta (con su nombre), soltar todo al romper, los cuatro lados y volver a abrir el mundo.
 - **Como el original:** las plantas solo caen si lo rompe un jugador; con una explosión se pierden.
+
+## Arcos y flechas propios (`arcos.py` y `flecha.rs`)
+
+`arcos.py` (lo llama `traduce.py`) reconoce las flechas (`AbstractArrow`) y los arcos (`ProjectileWeaponItem`) de un mod por sus
+clases, no por el nombre, y saca del código qué dispara, con qué fuerza, tamaño y textura. Si falta un dato, quedan fuera y se dice.
+
+- **La flecha** es una entidad propia con la física de las de Minecraft escrita en Rust: cae, frena en el agua, se clava, se recoge,
+  desaparece al minuto. Lo que hace al dar a alguien (`onHitEntity`) lo traduce `traduce.py`; si no sabe, pega como una normal y
+  el informe lo dice.
+- **El arco** se tensa como el normal, gasta solo sus flechas y respeta Poder, Empuje, Fuego e Infinidad.
+- **También:** el color de la barra de desgaste (`getBarColor`).
+- **Probado en el juego (Linux) con MoreOres+:** no dispara sin flechas ni con flechas normales, gasta una, se desgasta, se clava,
+  se recoge, rayo, daño y salto de la vaca, creativo, Infinidad, Poder, Empuje, Fuego, bajo el agua, volver a abrir el mundo. Compila para Android.
+- **Sin probar:** dar a otro jugador, que desaparezca al minuto, y los sonidos (el laboratorio no tiene).
+- **Límite de Starling 0.9.3:** los comandos (`/kill`, `/data`) no ven las entidades de los mods.
