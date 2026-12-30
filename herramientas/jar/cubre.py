@@ -9,3 +9,7 @@ TODO = set(HACE); CUBRE = {"PuertaDoble": TODO, "PuertaEnrollable": TODO, "Valla
     "PuertaConSonido": {"useWithoutItem", "neighborChanged"}, "Dana": {"entityInside"}, "Enciende": {"useWithoutItem", "useItemOn", "neighborChanged"},
     "Guarda": {"useWithoutItem", "newBlockEntity", "getAnalogOutputSignal", "tick"}, "CambiaDibujo": {"useWithoutItem"}, "MeteObjeto": {"useItemOn"}, "Rellena": {"useItemOn"},
     "Persiana": {"useWithoutItem", "useItemOn", "neighborChanged"}}
+# Lo mismo para las piezas sueltas (`piezas/<modulo>.json`), de bloques y de objetos. Las tijeras no descuentan nada: si el mod
+# les cambia algo, falta.
+PIEZA = {"horno": {"useWithoutItem", "newBlockEntity", "getAnalogOutputSignal"}, "placa": {"entityInside", "tick", "getSignal", "canSurvive", "updateShape"},
+         "pista": {"appendHoverText"}, "arco_normal": {"use", "releaseUsing"}, "cubo": {"use", "useOn", "interactLivingEntity", "finishUsingItem", "getBurnTime"}}

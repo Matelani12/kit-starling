@@ -37,7 +37,7 @@ mios = {i: o for i, o in altas.items() if isinstance(o, Obj) and o.clase in P}
 def oido(f, *x):
     L.oye, L.pasos = [], 0
     try: f(*x)
-    except FALLOS: return []
+    except FALLOS: return None   # no se ha podido leer: lo dirá informe.py
     return L.oye
 
 # --- Placas de presión ---
@@ -86,8 +86,9 @@ for i, o in mios.items():
         m = next(((n, d) for (n, d), t in P[c]["metodos"].items() if t and (x := re.fullmatch(r"\(Lnet/minecraft/world/item/ItemStack;L([\w/$]+);\)V", d)) and x[1] in P and ("accept", "(Lnet/minecraft/network/chat/Component;)V") in P[x[1]]["metodos"]), None)
         c = P[c]["madre"]
     if not m or not (fichero("item", i).is_file() or fichero("block", i).is_file()): continue
-    ls = [linea(x) for x in oido(L.llama, o.clase, *m, o, (Cosa("pila"), ESCUCHA))]
-    if None in ls: mudas.append(i)
+    oidas = oido(L.llama, o.clase, *m, o, (Cosa("pila"), ESCUCHA))
+    ls = [linea(x) for x in oidas or []]
+    if oidas is None or None in ls: mudas.append(i)
     if ls := [x for x in ls if x]: pistas.append(f"        let cual = r.item_key({R_(i)});\n        r.item_part(cual, pista::Pista(vec![{', '.join(ls)}]));")
 if pistas: pon("pista", "Pista", pistas)
 
@@ -102,11 +103,14 @@ for c in propias:
         for p in sorted((rec/"data/minecraft/loot_table").rglob("*.json")):
             i = "minecraft:" + p.relative_to(rec/"data/minecraft/loot_table").with_suffix("").as_posix()
             a = [Cosa("clave", (Cosa("id", (i,)),)) if "ResourceKey" in x else ESCUCHA if "LootTable$Builder" in x else Cosa(x) for x in tipos(d)]
-            for grupo in oido(L.llama, c, n, d, None, tuple(a)):
+            oidas = oido(L.llama, c, n, d, None, tuple(a))
+            if oidas is None: raros.append(i)
+            for grupo in oidas or []:
                 suyas = [k for k in claves(grupo) if (carry/f"data/{k.replace(':', '/loot_table/', 1)}.json").is_file()]
                 if not suyas: raros.append(i); continue
                 for k in suyas:
                     q = carry/f"data/{k.split(':')[0]}/loot_modifiers/{i.split(':')[1]}.json"; q.parent.mkdir(parents=True, exist_ok=True); cofres += 1
                     q.write_text(json.dumps({"type": "neoforge:add_table", "table": k, "condition": {"type": "neoforge:loot_table_id", "loot_table_id": i}}, indent=1) + "\n")
+raros = sorted(set(raros))
 if cofres or raros: print("cofres con cosas del mod:", cofres, *(["sin saber:", raros] if raros else []))
 (out/"leido.json").write_text(json.dumps({"placas": len(placas), "hornos": len(hornos), "pistas": len(pistas), "pistas_sin_texto": mudas, "cofres": cofres, "cofres_raros": raros}) + "\n")

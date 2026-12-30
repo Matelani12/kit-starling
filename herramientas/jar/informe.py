@@ -10,7 +10,7 @@ z = zipfile.ZipFile(jar); datos = {n: z.read(n) for n in z.namelist() if n.endsw
 datos = {n: d for n, d in datos.items() if not re.search(r"(^|/)(compat|integration|datagen|jei|jade|emi|rei)/|/data/(client|loot|tags|recipes)/|DataGenerator", n)}
 OBJETO = {"use": "usarlo en la mano", "useOn": "usarlo sobre un bloque", "hurtEnemy": "efecto al golpear", "interactLivingEntity": "usarlo en una criatura",
           "inventoryTick": "efecto al llevarlo", "finishUsingItem": "efecto al terminar de usarlo", "appendHoverText": "textos de ayuda", "getTooltipImage": "dibujo en el texto de ayuda (con Control)", "postHurtEnemy": "efecto al golpear", "getBarColor": "color de la barra de desgaste", "isFoil": "brillo de encantado", "getBurnTime": "servir de combustible"}
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); from cubre import CUBRE, HACE
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); from cubre import CUBRE, HACE, PIEZA
 
 with tempfile.TemporaryDirectory() as tmp:
     fs = []
@@ -31,6 +31,25 @@ def solo_agua(c):
         m = re.search(r"(?m)^  .* updateShape\(.*\n((?:.+\n)*)", t); usa = set(re.findall(r"// (?:Interface)?Method \S*?(\w+):", m[1])) if m else {"?"}
         agua[c] = usa <= {"getValue", "booleanValue", "getTickDelay", "scheduleTick", "updateShape"} and "Fluids.WATER" in (m[1] if m else "")
     return agua[c]
+def lee_codigo(marca):
+    """El código (`javap -c`) de las clases del mod que nombran `marca`."""
+    with tempfile.TemporaryDirectory() as tmp:
+        fs = []
+        for i, d in enumerate(d for d in datos.values() if marca in d): f = pathlib.Path(tmp)/f"{i}.class"; f.write_bytes(d); fs.append(str(f))
+        return subprocess.run(["javap", "-p", "-c", *fs], capture_output=True, text=True, env=env, cwd=tmp).stdout if fs else ""
+def horno_normal(c):
+    """`animateTick` que solo hace el humo, la llama y el ruido del horno del juego: eso ya lo hace la plantilla."""
+    while c in clases and "animateTick" not in clases[c][1]: c = clases[c][0]
+    t = lee_codigo(c.rsplit(".", 1)[-1].encode()) if c in clases else ""
+    m = re.search(r"(?m)^  .* animateTick\(.*\n((?:.+\n)*)", next((x for x in re.split(r"(?m)^Compiled from .*\n", t) if re.search(rf"class {re.escape(c)}\b", x)), ""))
+    usa = set(re.findall(r"(?:SoundEvents|ParticleTypes)\.(\w+):", m[1] if m else ""))
+    return bool(usa) and usa <= {"FURNACE_FIRE_CRACKLE", "BLASTFURNACE_FIRE_CRACKLE", "SMOKER_SMOKE", "SMOKE", "FLAME"} and not re.search(r"invoke\w+ .*// Method (?!net/minecraft|java/)\S+\.", m[1])
+def solo_reparte():
+    """El aviso del texto de ayuda que solo llama a la interfaz propia del mod: esas líneas ya las pone pista.rs."""
+    m = re.findall(r"(?m)^  .*ItemStack, \S*TooltipContext, .*List\S*\);\n((?:.+\n)*)", lee_codigo(b"TooltipContext") )
+    m = [x for x in m if "invoke" in x]
+    llama = [l for x in m for l in x.split("\n") if re.search(r": invoke(?!dynamic)", l) and not re.search(r'getItem:|"<init>"', l)]
+    return bool(llama) and all(re.search(r"Method (?!net/minecraft|java/)\S+:\(Lnet/minecraft/world/item/ItemStack;L\S+;\)V", l) for l in llama)
 def cambia(c):
     f = set()
     while c in clases: f |= clases[c][1]; c = clases[c][0]
@@ -58,6 +77,14 @@ for p in carry.glob("data/*/sunrise/block/**/*.json"):   # la lámpara de Minecr
 fuego = carry/"data/neoforge/data_maps/block/flammable.json"   # de materiales.py
 for i, a in altas.items():
     if fuego.is_file() and a.get("arde"): hecho[i] |= {"isFlammable", "getFlammability"}
+leido = json.loads((out/"leido.json").read_text()) if (out/"leido.json").is_file() else {}   # de placas.py
+for p in (out/"piezas").glob("*.json"):   # de cubos.py, tijeras.py, placas.py: los que nombran en su alta
+    x = json.loads(p.read_text())
+    for que, i in re.findall(r'\b(block|item)_key\("((?!minecraft:)[^":]+:[^"]+)"\)', x["partes"]):
+        hace, n = PIEZA.get(x["modulo"], set()), i.split(":")[1]
+        if que == "block": hecho[n] |= hace
+        if c := trad.get("clases", {}).get(f"item:{n}"):   # la pista a medias no cuenta
+            hecho_obj[c.replace("/", ".")] |= hace - ({"appendHoverText"} if i in leido.get("pistas_sin_texto", []) else set())
 bloques = {p.stem for p in carry.glob("data/*/sunrise/block/**/*.json")}
 falta = collections.defaultdict(set)
 for b in bloques:
@@ -65,6 +92,8 @@ for b in bloques:
     if not c: continue
     c = c.replace("/", "."); f, _ = cambia(c)
     if solo_agua(c): f = f - {"updateShape"}
+    p = next(carry.glob(f"data/*/sunrise/block/**/{b}.json"))
+    if "animateTick" in f and json.loads(p.read_text()).get("template") in ("minecraft:furnace", "minecraft:blast_furnace", "minecraft:smoker") and horno_normal(c): f = f - {"animateTick"}
     for m in f & set(HACE) - hecho[b]:
         falta[HACE[m]].add(b)
 lineas = [f"{len(v)} bloque{'s' if len(v) > 1 else ''}: {k} ({', '.join(sorted(v)[:3])}{'…' if len(v) > 3 else ''})" for k, v in sorted(falta.items(), key=lambda x: (-len(x[1]), x[0]))]
@@ -85,9 +114,9 @@ sin_t = collections.defaultdict(set)
 for i, y in trad.get("sin", []): sin_t[y].add(i)
 for y, v in sin_t.items(): lineas.append(f"al traducir {', '.join(sorted(v)[:3])}{'…' if len(v) > 3 else ''} queda fuera: {y}")
 # Cosas que se dan de alta por código: la clase que las nombra.
-ALTA = [(r"StructureTemplatePool", "edificios añadidos a las aldeas del juego"), (r"entity/npc/(villager/)?VillagerProfession\b", "aldeanos con oficio propio"),
+ALTA = [(r"StructureTemplatePool", "edificios añadidos a las aldeas del juego"), (r"entity/npc/(villager/)?VillagerProfession\b", "aldeanos con oficio propio"), (r"TradeOfferHelper|VillagerTradesEvent|WandererTradesEvent", "tratos de aldeano añadidos por código"),
         (r"EntityType\$Builder|EntityType\$EntityFactory", "criaturas o vehículos propios"), (r"inventory/MenuType\$MenuSupplier|IMenuTypeExtension|ExtendedScreenHandlerType|ExtendedMenuType", "ventanas propias (menús)"),
-        (r"SimpleParticleType|FabricParticleTypes", "partículas propias"), (r"client/renderer/blockentity/BlockEntityRenderer\b", "bloques con dibujo animado"),
+        (r"SimpleParticleType|FabricParticleTypes", "partículas propias"), (r"ItemTooltipCallback|ItemTooltipEvent", "textos de ayuda que se añaden al señalar un objeto"), (r"client/renderer/blockentity/BlockEntityRenderer\b", "bloques con dibujo animado"),
         (r"BiomeModifications|BiomeModifier", "cambios en los biomas"), (r"levelgen/feature/Feature\b", "generación del mundo hecha con código"),
         (r"world/effect/MobEffect\b(?!s)", "efectos de poción propios"), (r"CriterionTrigger\b", "logros con condiciones propias")]
 hecho_ya = json.loads((out/"aldeas.json").read_text()) if (out/"aldeas.json").is_file() else {}   # de aldeas.py
@@ -102,6 +131,11 @@ if objetos.get("sin"): lineas.append(f"{len(objetos['sin'])} herramientas o arma
 inventadas = json.loads((out/"texturas.json").read_text()) if (out/"texturas.json").is_file() else []   # de texturas.py
 if inventadas: lineas.append(f"{len(inventadas)} texturas que el mod no trae, inventadas por parecido ({', '.join(x[0] for x in inventadas[:4])}): míralas")
 biomas = json.loads((out/"mundo.json").read_text()) if (out/"mundo.json").is_file() else {}   # de mundo.py
+def algunos(v): return f"{', '.join(v[:4])}{'…' if len(v) > 4 else ''}"
+if v := leido.get("cofres_raros"): lineas.append(f"lo que añade a {len(v)} cofres o tablas de botín, que no se ha sabido leer ({algunos(v)})")
+elif not leido.get("cofres") and (v := sorted(n.rsplit("/", 1)[-1][:-6] for n, d in datos.items() if re.search(rb"LootTableEvents|LootTableLoadEvent", d))):
+    lineas.append(f"cosas que añade por código a cofres u otras tablas de botín, que no se han sabido leer (mira {algunos(v)})")
+if v := leido.get("pistas_sin_texto"): lineas.append(f"líneas del texto de ayuda de {len(v)} objetos, que no se han sabido leer ({algunos(v)})")
 if biomas.get("sin"): lineas.append(f"{biomas['sin']} cambios en los biomas que no se han sabido leer")
 # Con tamaño 1 o 2 la fórmula de Minecraft no llega al centro de ningún bloque (0 de 20000): la veta no sale, tampoco en Java.
 def veta(p): d = json.loads(p.read_text(encoding="utf-8-sig")); d = d | d.get("config", {}); return d if d.get("type") == "minecraft:ore" else {}
@@ -116,18 +150,22 @@ if vuelan and not [c for c in clases if c not in vuelan and re.search(r"minecraf
 if biomas: ALTA = [x for x in ALTA if "biomas" not in x[1]]
 ALTA = [x for x in ALTA if not (hecho_ya.get("casas") and "aldeas" in x[1] or hecho_ya.get("oficios") and "oficio" in x[1])]
 for r, que in ALTA:
-    q = [n for n, d in datos.items() if re.search((r + r"[;\x00-\x08]").encode() if r[-1] != "b" else r.encode(), d)]
+    q = [n for n, d in datos.items() if re.search((r + r"[;\x00-\x08]").encode() if r[-1] != "b" and "|" not in r or "Particle" in r else r.encode(), d)]
+    # Nombrar un oficio o una partícula del juego no es traer uno propio: tiene que crearlo.
+    if "oficio" in que and not re.search(r'VillagerProfession\."<init>"|VillagerProfessionBuilder', lee_codigo(b"VillagerProfession")): continue
+    if "partículas" in que and not (any(re.match(r"assets/[^/]+/particles/", n) for n in z.namelist()) or re.search(r'FabricParticleTypes|SimpleParticleType\."<init>"', lee_codigo(b"ParticleType"))): continue
     if "hecha con código" in que: q = [n for n in q if (clases.get(n[:-6].replace("/", "."), ("",))[0] or "").endswith("levelgen.feature.Feature")]
     if maq and "menús" in que or (maq or mac) and "animado" in que:   # lo de las máquinas y maceteros ya está: quedan las ventanas y los dibujos de lo demás
         ya = {x for m in maq for x in (m["ventana"]["menu"], m["pintor"])} | {m["pinta"] for m in mac}; resto = [n for n in q if n[:-6] not in ya]
         hay = re.compile(b"world/inventory/AbstractContainerMenu" if "menús" in que else b"client/renderer/blockentity/BlockEntityRenderer\\b")
         otras = [n for n in resto if n[:-6] not in ya and hay.search(datos[n]) and re.search("Menu$|Handler$" if "menús" in que else "Renderer$", n[:-6]) and "abstract" not in n.lower()]
         if not otras and len(resto) < len(q) + ("menús" in que): continue
+    if "señalar" in que and leido.get("pistas") and solo_reparte(): continue
     if q: lineas.append(f"{que} ({', '.join(sorted({x.rsplit('/', 1)[-1][:-6].split('$')[0] for x in q})[:3])})")
 # Lo que trae para el mundo como archivos sí pasa; se dice para poder probarlo.
 nom = lambda n: n.split("/")
 mundo = collections.Counter("/".join(nom(n)[2:4]) if nom(n)[2] == "worldgen" else nom(n)[2] for n in z.namelist()
-    if n.startswith("data/") and len(nom(n)) > 3 and not n.endswith("/") and (nom(n)[2] in ("worldgen", "structure", "loot_modifiers", "dimension", "dimension_type") or "biome_modifier" in n))
+    if n.startswith("data/") and len(nom(n)) > 3 and not n.endswith("/") and (nom(n)[2] in ("worldgen", "structure", "loot_modifiers", "villager_trade", "dimension", "dimension_type") or "biome_modifier" in n))
 sin = sorted(n for n in z.namelist() if re.match(r"(assets|data)/[^/]+/.+[^/]$", n) and not (carry/n).exists() and not (carry/"sunrise-mod.toml").read_text().count("[[jar]]"))
 tipo = lambda n: "/".join(n.split("/")[:3])
 sin = collections.Counter(tipo(n) for n in sin)
