@@ -11,7 +11,8 @@ base es una puerta de valla, así que se abre al tocarla."""
 import collections, functools, itertools, json, math, os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from altas import SONIDO, registros
+from altas import LUCES, SONIDO, registros
+from reconocer import CAMPO as CAMPO_DE, Lector, luz
 
 salida, jar, rec = map(pathlib.Path, sys.argv[1:4])
 raiz = salida/"carry"
@@ -154,10 +155,27 @@ for k in clases.values():
         if len(set(ns_)) == 1 and len(q) == 1:
             alta[ns_[0]] = {"clase": q[0], "tipo": tipo and tipo[1].lower(), "sonido": sonido_de(q[0]), "herramienta": herramienta(q[0])}
             if re.search(r"Properties\.of(?:Full|Legacy)Copy:", m): copian.add(ns_[0])
-for n, r in registros(jar, nombres, defecto)[0].items():   # y los que lo escriben de otra manera
+vistos = registros(jar, nombres, defecto)[0]
+for n, r in vistos.items():   # y los que lo escriben de otra manera
     copian.add(n)
     if n not in alta and r.get("clase"):
         alta[n] = {"clase": r["clase"], "tipo": r.get("tipo"), "sonido": sonido_de(r["clase"]), "herramienta": herramienta(r["clase"])}
+# Los que siguen sin clase, por el nombre: `ElevatorBlock` -> `elevator_red`. Solo para saber qué hacen, no su material.
+propias = {re.sub(r"(?<!^)(?=[A-Z])", "_", re.sub("Block(Base)?$", "", k.rsplit("/", 1)[-1])).lower(): k for k in clases if "$" not in k and k.endswith("Block")}
+for n in nombres - set(alta):
+    k = max((x for x in propias if x and f"_{x}_" in f"_{n}_"), key=len, default=None)
+    if k: alta[n] = {"clase": propias[k], "tipo": None, "sonido": sonido_de(propias[k]), "herramienta": herramienta(propias[k])}
+# Qué hace cada bloque y cuánta luz da según su estado.
+lector = Lector(clases, metodo, propiedad, sonido_mc, propios_sonidos, {f"minecraft:{p.stem}" for p in (rec/"assets/minecraft/items").glob("*.json")})
+for n, a in alta.items():
+    a["piezas"] = lector.piezas(a["clase"]); a["defecto"] = lector.defecto(a["clase"])
+    if "luz" in vistos.get(n, {}):
+        cuerpo = LUCES[vistos[n]["luz"]]
+        si, num = lector.props(a["clase"], cuerpo, "Boolean"), lector.props(a["clase"], cuerpo, "Integer")
+        if len(si) == 1 and not num: v = {b: luz(cuerpo, int(b == "true")) for b in ("true", "false")}
+        elif len(num) == 1 and not si and (tope := lector.limite(a["clase"], num[0])): v = {str(i): luz(cuerpo, i) for i in range(tope + 1)}
+        else: continue
+        if None not in v.values(): a["luz"] = {"propiedad": (si + num)[0], "valores": v}
 escribir(salida/"altas.json", alta)
 
 def clase_de(props):

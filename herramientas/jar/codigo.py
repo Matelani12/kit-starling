@@ -7,13 +7,16 @@ Puerta doble: bloque con `facing`, `hinge`, `open` y una propiedad de parte con 
 Valla apilable: valla cuya única propiedad propia es la de parte (`bottom`, `top` y quizá `middle`).
 Puerta enrollable: `facing`, `open` y una parte con justo `middle` y `top`.
 Cambia con herramienta: su clase cambia una propiedad de sí o no al tocarlo con cierta herramienta.
+Las demás (Dana, Enciende, CambiaDibujo, MeteObjeto, Rellena) las reconoce reconocer.py en el código del mod.
 Puerta con sonido: puerta de Minecraft cuya clase toca un sonido del mod."""
 import json, pathlib, re, shutil, subprocess, sys
 
 raiz, st = map(pathlib.Path, sys.argv[1:3]); aqui = pathlib.Path(__file__).resolve().parent
 man = raiz/"sunrise-mod.toml"; t = man.read_text(encoding="utf-8")
 yo = re.search(r'^id\s*=\s*"([^"]+)"', t, re.M)[1]; version = re.search(r'^version\s*=\s*"([^"]+)"', t, re.M)[1]
-usos = {k: [] for k in ("PuertaDoble", "VallaApilable", "PuertaEnrollable", "PuertaConSonido", "CambiaConHerramienta")}
+usos = {k: [] for k in ("PuertaDoble", "VallaApilable", "PuertaEnrollable", "PuertaConSonido", "CambiaConHerramienta",
+    "Dana", "Enciende", "CambiaDibujo", "MeteObjeto", "Rellena")}
+R = lambda x: json.dumps(x, ensure_ascii=False)   # texto o número tal como se escribe en Rust
 altas = raiz.parent/"altas.json"; altas = json.loads(altas.read_text()) if altas.is_file() else {}   # de propios.py
 for ns in sorted((raiz/"data").iterdir()):
     base = ns/"sunrise/block"
@@ -26,6 +29,38 @@ for ns in sorted((raiz/"data").iterdir()):
         h = altas.get(i.split(":")[1], {}).get("herramienta")
         if h and h["propiedad"] in v and not v[h["propiedad"]]:
             usos["CambiaConHerramienta"].append((i, ", ".join(f"{k}: {json.dumps(x)}" for k, x in h.items())))
+        # Lo que reconocer.py ha visto en su clase, y la luz de cada estado.
+        a = altas.get(i.split(":")[1], {}); q = a.get("piezas") or {}; s = d.setdefault("state_properties", {}); antes = json.dumps(d)
+        def hace_falta(n, tope=None):   # propiedades que solo usa el código: no salen en los dibujos
+            if n in s: return
+            s[n] = {"type": "boolean"} if tope is None else {"type": "enum", "values": [str(x) for x in range(tope + 1)]}
+            d.setdefault("default_state", {})[n] = "false" if tope is None else "0"
+        if "Dana" in q: usos["Dana"].append((i, f"tipo: {R(q['Dana']['tipo'])}, cantidad: {float(q['Dana']['cantidad'])}"))
+        if x := q.get("Enciende"):
+            hace_falta(x["propiedad"])
+            if x["redstone"]: hace_falta("powered")
+            mechero = 'Some(r.item_key("minecraft:flint_and_steel"))' if x["mechero"] else "None"
+            usos["Enciende"].append((i, f"propiedad: {R(x['propiedad'])}, mano: {R(x['mano'])}, mechero: {mechero}, redstone: {R(x['redstone'])}, "
+                f"si: ({R(x['son_si'])}, {x['tono_si']}), no: ({R(x['son_no'])}, {x['tono_no']}), volumen: {x['volumen']}"))
+        if (x := q.get("CambiaDibujo")) and x["tope"]:
+            hace_falta(x["propiedad"], x["tope"])
+            usos["CambiaDibujo"].append((i, f"propiedad: {R(x['propiedad'])}, tope: {x['tope']}, agachado: {R(x['agachado'])}, sonido: {R(x['sonido'])}"))
+        if (x := q.get("MeteObjeto")) and x["propiedad"] in v:
+            if x["crece"]: hace_falta(x["crece"])
+            o = ", ".join(f"r.item_key({R(k)})" for k in x["objetos"][:len(v[x["propiedad"]])])
+            usos["MeteObjeto"].append((i, f"propiedad: {R(x['propiedad'])}, objetos: vec![{o}], crece: {R(x['crece'])}, polvo: r.item_key(\"minecraft:bone_meal\"), "
+                f"tijeras: r.item_key(\"minecraft:shears\"), pone: {R(x['pone'])}, quita: {R(x['quita'])}"))
+        if x := q.get("Rellena"):
+            hace_falta(x["propiedad"], x["tope"])
+            usos["Rellena"].append((i, f"propiedad: {R(x['propiedad'])}, objeto: r.item_key({R(x['objeto'])}), paso: {x['paso']}, tope: {x['tope']}, pone: {R(x['pone'])}, quita: {R(x['quita'])}"))
+        if (x := a.get("luz")) and any(x["valores"].values()):
+            if x["propiedad"] not in s: hace_falta(x["propiedad"], None if "true" in x["valores"] else len(x["valores"]) - 1)
+            d["state_light"] = {"properties": [x["propiedad"]], "values": {k: n for k, n in x["valores"].items() if n}, "default": 0}
+        for k, x in (a.get("defecto") or {}).items():
+            if k in s and k in d.get("default_state", {}) and (s[k]["type"] == "boolean" or x in s[k].get("values", ())): d["default_state"][k] = x
+        if not s: d.pop("state_properties")
+        if json.dumps(d) != antes: p.write_text(json.dumps(d, indent=1) + "\n")
+        v = {k: set(x.get("values", ())) for k, x in d.get("state_properties", {}).items()}
         rollo = [k for k, x in v.items() if x == {"middle", "top"}]
         if d["template"] == "minecraft:oak_fence_gate" and len(v) == 1 and rollo:
             d["template"] = "minecraft:white_glazed_terracotta"
@@ -51,14 +86,14 @@ for ns in sorted((raiz/"data").iterdir()):
             p.write_text(json.dumps(d, indent=1) + "\n"); usos["PuertaDoble"].append((i, f"id: {json.dumps(i)}, parte: {json.dumps(parte[0])}"))
         elif d["template"] == "minecraft:oak_fence" and len(v) == 1:
             usos["VallaApilable"].append((i, f"parte: {json.dumps(parte[0])}, medio: {str(medio).lower()}"))
-usos = {k: x for k, x in usos.items() if x}; SIN_BLOQUE = {"CambiaConHerramienta"}
+usos = {k: x for k, x in usos.items() if x}; SIN_BLOQUE = {"CambiaConHerramienta", "Dana", "Enciende", "CambiaDibujo", "MeteObjeto", "Rellena"}
 if not usos: print("sin comportamientos conocidos"); sys.exit()
 
 (raiz/"src").mkdir()
 modulo = {k: re.sub(r"(?<!^)(?=[A-Z])", "_", k).lower() for k in usos}
 for m in modulo.values(): shutil.copy(aqui/f"comportamientos/{m}.rs", raiz/"src")
 mods = "\n".join(f"mod {m};" for m in modulo.values()); trae = "\n".join(f"use {m}::{k};" for k, m in modulo.items())
-partes = "\n".join(f"        let bloque = r.block_key({json.dumps(i)});\n        r.block_part(bloque, {k} {{ {"" if k in SIN_BLOQUE else "bloque, "}{c} }});" for k, x in usos.items() for i, c in x)
+partes = "\n".join(f"        let bloque = r.block_key({json.dumps(i)});\n        let pieza = {k} {{ {"" if k in SIN_BLOQUE else "bloque, "}{c} }};\n        r.block_part(bloque, pieza);" for k, x in usos.items() for i, c in x)
 aire = '        let aire = r.block_key("minecraft:air");\n' if "PuertaEnrollable" in usos else ""
 (raiz/"src/lib.rs").write_text(f'''//! Generado por codigo.py: une cada bloque convertido con su comportamiento.
 {mods}

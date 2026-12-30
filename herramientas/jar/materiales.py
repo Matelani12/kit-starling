@@ -64,7 +64,7 @@ for nombre, (clave, p) in sorted(bloques.items()):
         if madre in sabido: suyo = {k: v for k, v in sabido[madre].items() if k in ("hardness", "explosion_resistance", "requires_tool", "sounds")}; madre = sabido[madre].get("madre")
         if madre: porque.setdefault(madre, []).append(nombre)
         else: madre = "stone"; piedra.append(nombre)
-    d = leer(p); d["properties"] = (propiedades(madre) if madre else {}) | suyo | d.get("properties", {})
+    d = leer(p); d["properties"] = (propiedades(madre) if madre else {}) | d.get("properties", {}) | suyo
     p.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8"); hechas += 1
 if porque: print("por familia:", {k: len(v) for k, v in porque.items()})
 print(f"{hechas} de {len(bloques)} con material; como piedra por el pico: {piedra}; sin cambio: {igual}; por revisar: {sorted(dudas)}")

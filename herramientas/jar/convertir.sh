@@ -16,6 +16,7 @@ import json, re, sys
 o = sys.argv[1]; c = json.load(open(o + "/check.json")); p = o + "/carry/sunrise-mod.toml"; t = open(p).read()
 if c.get("license") and not re.search(r"^license\s*=", t, re.M): open(p, "w").write(re.sub(r"^(version\s*=.*\n)", lambda m: m[1] + f"license = {json.dumps(c['license'])}\n", t, count=1, flags=re.M))
 P
+python3 -I "$H/informe.py" "$OUT" "$JAR" > "$OUT/informe.txt"
 [ -z "$REFERENCIA" ] || python3 -I "$H/referencia.py" "$OUT/carry" "$JAR" "$ST/target/release/cargo-sunrise-mod"
 cd "$OUT/carry"; M="$ST/target/release/cargo-sunrise-mod"
 hacer() { "$M" sunrise-mod "$1" > "$OUT/examen.txt" 2>&1; }
@@ -32,3 +33,4 @@ if [ -d src ]; then
 else paso check || { grep '^error' "$OUT/examen.txt" | cut -c1-230 | head -8; echo "EXAMEN: rechazado"; exit 1; }; fi
 paso build || { grep -E '^error' -A8 "$OUT/examen.txt" | cut -c1-230 | head -40; echo "COMPILAR: falló"; exit 1; }
 tail -1 "$OUT/examen.txt"; ls -la "$OUT"/carry/target/sunrise-mod/*.smod
+cat "$OUT/informe.txt"
