@@ -32,8 +32,9 @@ for ns in sorted((raiz/"data").iterdir()):
             botin = ns/f"loot_table/blocks/{i.split(':')[1]}.json"
             if not botin.exists():
                 botin.parent.mkdir(parents=True, exist_ok=True)
-                botin.write_text(json.dumps({"type": "minecraft:block", "pools": [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": i}],
-                    "conditions": [{"condition": "minecraft:block_state_property", "block": i, "properties": {rollo[0]: "top"}}]}]}, indent=1) + "\n")
+                # Formato de 26.3: con el viejo (`conditions`) el juego no se queja, pero suelta siempre.
+                botin.write_text(json.dumps({"type": "minecraft:block", "pools": [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": i,
+                    "condition": {"type": "minecraft:match_block", "blocks": i, "state": {rollo[0]: "top"}}}]}]}, indent=1) + "\n")
             continue
         parte = [k for k, x in v.items() if {"bottom", "top"} <= x <= {"bottom", "middle", "top"}]
         if len(parte) != 1: continue

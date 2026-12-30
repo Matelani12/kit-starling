@@ -192,7 +192,14 @@ def volver(bs):
 # --- Declarar -----------------------------------------------------------------------------------
 orden = lambda vs: sorted(vs, key=lambda v: (0, int(v), "") if v.isdigit() else (1, 0, v))
 CUBOS = {"stone", "oak_log", "carved_pumpkin", "furnace", "redstone_lamp"}
-def formas(bs, v):
+def hoja(partes):
+    """La caja entera de una puerta: con las piezas sueltas, papel y cristal (sin grosor) serían un hueco.
+    Tiradores y bisagras no cuentan: estrecharían el paso."""
+    cs = [c for n, x, y in partes for c in cajas(n, x, y)]
+    cara = lambda c: math.prod(sorted(c[i+3] - c[i] for i in range(3))[1:])
+    cs = [c for c in cs if cara(c) >= 0.04] or cs
+    return [[min(c[i] for c in cs) for i in range(3)] + [max(c[i] for c in cs) for i in range(3, 6)]] if cs else []
+def formas(bs, v, forma=forma):
     ks = sorted(v)
     return ks, {",".join(c): forma(partes(bs, dict(zip(ks, c)))) for c in itertools.product(*(orden(v[k]) for k in ks))}
 def compacta(ks, tabla):
@@ -215,8 +222,9 @@ for ns in sorted((raiz/"assets").iterdir()):
             a = alta.get(n, {}); cola = re.search(r"_(door|trapdoor|button|pressure_plate)$", d["template"]); antes = json.dumps(d)
             if cola and a.get("tipo") and f"minecraft:{a['tipo']}{cola[0]}" in defecto: d["template"] = f"minecraft:{a['tipo']}{cola[0]}"
             if cola and cola[1].endswith("door") and a.get("clase") in clases and "shapes" not in d and metodo(a["clase"], " getShape("):
-                ks, tabla = formas(bs, v); d["shapes"] = compacta(ks, tabla); formas_puerta += 1
-                if re.search(r"OPEN:.*\n(?:.*\n){0,3}?.*booleanValue.*\n.*ifeq.*\n.*Shapes\.empty", metodo(a["clase"], " getCollisionShape(")):
+                ks, tabla = formas(bs, v, hoja); d["shapes"] = compacta(ks, tabla); formas_puerta += 1
+                choque = metodo(a["clase"], " getCollisionShape(")   # que use las dos cosas quiere decir: abierta, se atraviesa
+                if re.search(r"Field \S*OPEN:", choque) and "Shapes.empty:" in choque:
                     i = ks.index("open"); d["collision_shapes"] = compacta(ks, {k: [] if k.split(",")[i] == "true" else x for k, x in tabla.items()})
             if json.dumps(d) != antes: escribir(destino, d)
             continue
