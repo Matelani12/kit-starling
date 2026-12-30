@@ -117,9 +117,10 @@ for m in maquinas:
     d.setdefault("properties", {}).update(push_reaction="IMMOVEABLE"); p.write_text(json.dumps(d, indent=1) + "\n")
     if m["corriente"]:
         q = R(m["corriente"]); usos["Enciende"].append((m["bloque"], f'propiedad: {q}, mano: false, mechero: None, redstone: true, testigo: {q}, si: ("", 1.0), no: ("", 1.0), volumen: 0.0'))
+macetas = raiz.parent/"macetas.json"; macetas = json.loads(macetas.read_text()) if macetas.is_file() else []   # de macetas.py
 usos = {k: x for k, x in usos.items() if x}; SIN_BLOQUE = {"CambiaConHerramienta", "Dana", "Enciende", "CambiaDibujo", "MeteObjeto", "Rellena"} | set(pieza_ambiente.values())
 aldeas = raiz.parent/"aldeas.json"; oficios = json.loads(aldeas.read_text())["oficios"] if aldeas.is_file() else []
-if not usos and not oficios and not grupos and not maquinas and not trad.get("poner"): print("sin comportamientos conocidos"); sys.exit()
+if not usos and not oficios and not grupos and not maquinas and not macetas and not trad.get("poner"): print("sin comportamientos conocidos"); sys.exit()
 
 (raiz/"src").mkdir()
 modulo = {k: "ambiente" if k in pieza_ambiente.values() else re.sub(r"(?<!^)(?=[A-Z])", "_", k).lower() for k in usos}
@@ -134,6 +135,18 @@ if grupos:
     guardan = "\nstatic GUARDAN: &[Guarda] = &[\n" + "".join(f"    Guarda {{ tipo: {R(ns + ':' + t)}, bloques: &[{', '.join(map(R, b))}], huecos: {n}, abierto: {R(ab)}, abre: {R(si)}, cierra: {R(no)} }},\n" for (ns, t, n, ab, si, no), b in grupos.items()) + "];\n"
 if trad.get("poner"):
     (raiz/"src/traducido.rs").write_text(trad["codigo"], encoding="utf-8"); mods += "\nmod traducido;"; partes += "\n" + "\n".join(trad["poner"])
+if macetas:
+    shutil.copy(aqui/"comportamientos/macetero.rs", raiz/"src"); mods += "\nmod macetero;"; trae += "\nuse macetero::Macetero;"
+    partes += "\n        macetero::registrar(r, MACETEROS);"; L = lambda xs: "&[" + ", ".join(xs) + "]"
+    guardan += "\nstatic MACETEROS: &[Macetero] = &[\n" + "".join(f"""    Macetero {{
+        bloque: {R(m["bloque"])}, cuantas: {R(m["cuantas"])}, disposicion: {R(m["disposicion"])}, agachado: {R(bool(m["variante"]))}, otra: {R(m["otra"])},
+        etiquetas: {L(map(R, m["etiquetas"]))},
+        plantas: {L(map(R, m["plantas"]))},
+        tallas: {L(f"({R(k)}, {float(v)})" for k, v in m["tallas"].items())},
+        sitios: {L(L(repr(list(map(float, s))) for s in y) for y in m["sitios"])},
+        escala: {m["escala"]}, cerca: {m["cerca"]}, giros: {list(map(float, m["giros"]))},
+    }},
+""" for m in macetas) + "];\n"
 if maquinas:
     shutil.copy(aqui/"comportamientos/maquina.rs", raiz/"src"); mods += "\nmod maquina;"; trae += "\nuse maquina::{Barra, Boton, Deposito, Lado, Maquina, Pintura, Receta};"
     partes += "\n        maquina::registrar(r, MAQUINAS);"
@@ -231,4 +244,4 @@ sunrise-mod-api = {{ path = ".sunrise/sdk/api/crates/sunrise-mod-api" }}
 rev = subprocess.check_output(["git", "-C", st, "rev-parse", "HEAD"], text=True).strip()
 t = re.sub(r'^api\s*=.*\n', "", t, flags=re.M)
 man.write_text(t.rstrip() + f'\n\n[native]\ngame = "26.3"\nsunrise = "{rev}"\n', encoding="utf-8")
-print("comportamientos:", {k: len(x) for k, x in usos.items()} | ({"Guarda": sum(map(len, grupos.values()))} if grupos else {}) | ({"Maquina": len(maquinas)} if maquinas else {}) | ({"traducidas": len(trad["hecho"])} if trad.get("poner") else {}) | ({"oficios": len(oficios)} if oficios else {}))
+print("comportamientos:", {k: len(x) for k, x in usos.items()} | ({"Guarda": sum(map(len, grupos.values()))} if grupos else {}) | ({"Maquina": len(maquinas)} if maquinas else {}) | ({"Macetero": len(macetas)} if macetas else {}) | ({"traducidas": len(trad["hecho"])} if trad.get("poner") else {}) | ({"oficios": len(oficios)} if oficios else {}))

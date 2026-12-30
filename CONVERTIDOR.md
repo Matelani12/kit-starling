@@ -209,7 +209,17 @@ que depende del juego vuelve a empezar por los dos lados, y con todos los camino
   de energía (usar, golpear, romper el bloque radiante entre 4 y 7 rayos), bloque de energía (pisar, lluvia, despejar) y textos.
 - **Beautify (probado):** velas con flecha de fuego, maceta colgante que suelta la flor, textos con y sin Mayúsculas.
 - **Sin oír:** los sonidos nuevos (libros al caer, bloque de energía al pisar); el laboratorio no tiene sonido.
-- **Sin poner:** el grupo de macetas de Beautify, dibujo de plantas con Control, color de la barra de la espada, Control + otra mano
+- **Sin poner:** el dibujo de plantas con Control, color de la barra de la espada, Control + otra mano
   del lingote, aviso a los sensores de sculk.
 - **Arreglado de paso:** `papel.py` cortaba las funciones largas en la instrucción 100 y no miraba las interfaces; `texturas.py` se
   quedaba colgado con muchos dibujos (de más de 80 s a menos de 27 s).
+
+## Maceteros (`macetas.py` y `macetero.rs`)
+
+Bloques que guardan varias plantas y las dibujan, cada una en su maceta y a su tamaño. `macetas.py` los reconoce por lo que tienen
+(entidad propia, tabla de sitios, función que dice qué es una planta), no por el nombre, y saca del código los números: sitios,
+tamaños, etiquetas de plantas, qué objeto añade una maceta y cuánto gira cada lado. Si falta un dato, se queda fuera.
+
+- **Probado en el juego (Linux) con Beautify:** plantar, añadir hasta 4 macetas, no plantar dos veces en la misma, cambiar la
+  disposición agachado, recuperar la planta (con su nombre), soltar todo al romper, los cuatro lados y volver a abrir el mundo.
+- **Como el original:** las plantas solo caen si lo rompe un jugador; con una explosión se pierden.

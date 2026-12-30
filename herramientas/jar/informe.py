@@ -42,6 +42,8 @@ for i, a in altas.items():
     if "Guarda" in (a.get("piezas") or {}) and (carry/"src/guarda.rs").is_file(): hecho[i] |= CUBRE["Guarda"]
 maq = json.loads((out/"maquinas.json").read_text()) if (out/"maquinas.json").is_file() else []
 for m in maq: hecho[m["bloque"].split(":")[1]] |= {"useWithoutItem", "newBlockEntity", "getAnalogOutputSignal", "tick", "neighborChanged"}   # de maquinas.py
+mac = json.loads((out/"macetas.json").read_text()) if (out/"macetas.json").is_file() else []
+for m in mac: hecho[m["bloque"].split(":")[1]] |= {"useItemOn", "useWithoutItem", "newBlockEntity", "playerWillDestroy"}   # de macetas.py
 trad = json.loads((out/"traducido.json").read_text()) if (out/"traducido.json").is_file() else {}; hecho_obj = collections.defaultdict(set)   # de traduce.py
 quedan = {(k.split(":")[1], trad["clases"].get(f"{k.split(':')[0]}:{n}")) for k, v in trad.get("no", {}).items() for n in v}
 for que, i, ms in trad.get("hecho", []) + [[q, i, [m]] for q, i, m in trad.get("vacias", [])]:
@@ -109,8 +111,8 @@ ALTA = [x for x in ALTA if not (hecho_ya.get("casas") and "aldeas" in x[1] or he
 for r, que in ALTA:
     q = [n for n, d in datos.items() if re.search((r + r"[;\x00-\x08]").encode() if r[-1] != "b" else r.encode(), d)]
     if "hecha con código" in que: q = [n for n in q if (clases.get(n[:-6].replace("/", "."), ("",))[0] or "").endswith("levelgen.feature.Feature")]
-    if maq and ("menús" in que or "animado" in que):   # lo de las máquinas ya está: quedan las ventanas y los dibujos de lo demás
-        ya = {x for m in maq for x in (m["ventana"]["menu"], m["pintor"])}; resto = [n for n in q if n[:-6] not in ya]
+    if maq and "menús" in que or (maq or mac) and "animado" in que:   # lo de las máquinas y maceteros ya está: quedan las ventanas y los dibujos de lo demás
+        ya = {x for m in maq for x in (m["ventana"]["menu"], m["pintor"])} | {m["pinta"] for m in mac}; resto = [n for n in q if n[:-6] not in ya]
         hay = re.compile(b"world/inventory/AbstractContainerMenu" if "menús" in que else b"client/renderer/blockentity/BlockEntityRenderer\\b")
         otras = [n for n in resto if n[:-6] not in ya and hay.search(datos[n]) and re.search("Menu$|Handler$" if "menús" in que else "Renderer$", n[:-6]) and "abstract" not in n.lower()]
         if not otras and len(resto) < len(q) + ("menús" in que): continue
