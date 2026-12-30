@@ -490,5 +490,6 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - Visto en el juego (Linux): taumio, vacío, hojacero, madera de hierro y ardiente, con color; mesa de piezas; salir y entrar; sin Puente las herramientas guardan sus números. Pruebas: Puente 92, Tinkers' 31, reales 17 OK, adaptadores exactos, examen 0.
 - El servidor no tiene dibujos ni en un mundo propio: el color siempre lo pone el cliente.
 - Un mundo con Thaumcraft no se abre sin él (faltan sus biomas): es de Starling.
-- Sin probar: teléfono, JEI con estos materiales, moldear en el juego (solo en pruebas de unidad), dos ordenadores. No hay armaduras, arcos ni rasgos especiales de esos materiales.
+- Con JEI (variantes de laboratorio con `serde` derive) arrancan sin fallos, pero sin mods con metales nuevos: no se ha visto si JEI los enseña.
+- Sin probar: teléfono, moldear en el juego (solo en pruebas de unidad), dos ordenadores. No hay armaduras, arcos ni rasgos especiales de esos materiales.
 - Pruebas de Tinkers': `lab/unidad-tc` + `lab/tags.json` + enlace `/home/user/tconstruct`.
