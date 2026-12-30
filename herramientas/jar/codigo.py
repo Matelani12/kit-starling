@@ -10,12 +10,14 @@ Cambia con herramienta: su clase cambia una propiedad de sí o no al tocarlo con
 Las demás (Dana, Enciende, CambiaDibujo, MeteObjeto, Rellena) las reconoce reconocer.py en el código del mod.
 Puerta con sonido: puerta de Minecraft cuya clase toca un sonido del mod."""
 import json, pathlib, re, shutil, subprocess, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from ambiente import modulo as modulo_ambiente
 
 raiz, st = map(pathlib.Path, sys.argv[1:3]); aqui = pathlib.Path(__file__).resolve().parent
 man = raiz/"sunrise-mod.toml"; t = man.read_text(encoding="utf-8")
 yo = re.search(r'^id\s*=\s*"([^"]+)"', t, re.M)[1]; version = re.search(r'^version\s*=\s*"([^"]+)"', t, re.M)[1]
 usos = {k: [] for k in ("PuertaDoble", "VallaApilable", "PuertaEnrollable", "PuertaConSonido", "CambiaConHerramienta",
-    "Dana", "Enciende", "CambiaDibujo", "MeteObjeto", "Rellena")}
+    "Persiana", "Dana", "Enciende", "CambiaDibujo", "MeteObjeto", "Rellena")}
 R = lambda x: json.dumps(x, ensure_ascii=False)   # texto o número tal como se escribe en Rust
 altas = raiz.parent/"altas.json"; altas = json.loads(altas.read_text()) if altas.is_file() else {}   # de propios.py
 for ns in sorted((raiz/"data").iterdir()):
@@ -50,6 +52,9 @@ for ns in sorted((raiz/"data").iterdir()):
             o = ", ".join(f"r.item_key({R(k)})" for k in x["objetos"][:len(v[x["propiedad"]])])
             usos["MeteObjeto"].append((i, f"propiedad: {R(x['propiedad'])}, objetos: vec![{o}], crece: {R(x['crece'])}, polvo: r.item_key(\"minecraft:bone_meal\"), "
                 f"tijeras: r.item_key(\"minecraft:shears\"), pone: {R(x['pone'])}, quita: {R(x['quita'])}"))
+        if x := q.get("Persiana"):
+            d["template"] = "minecraft:white_glazed_terracotta"; d.setdefault("properties", {}).setdefault("push_reaction", "PUSH_PULL"); hace_falta("open"); hace_falta("powered")
+            usos["Persiana"].append((i, f"oculta: {R(x['oculta'])}, radio: {x['radio']}, abre: {R(x['abre'])}, cierra: {R(x['cierra'])}"))
         if x := q.get("Rellena"):
             hace_falta(x["propiedad"], x["tope"])
             usos["Rellena"].append((i, f"propiedad: {R(x['propiedad'])}, objeto: r.item_key({R(x['objeto'])}), paso: {x['paso']}, tope: {x['tope']}, pone: {R(x['pone'])}, quita: {R(x['quita'])}"))
@@ -86,14 +91,20 @@ for ns in sorted((raiz/"data").iterdir()):
             p.write_text(json.dumps(d, indent=1) + "\n"); usos["PuertaDoble"].append((i, f"id: {json.dumps(i)}, parte: {json.dumps(parte[0])}"))
         elif d["template"] == "minecraft:oak_fence" and len(v) == 1:
             usos["VallaApilable"].append((i, f"parte: {json.dumps(parte[0])}, medio: {str(medio).lower()}"))
-usos = {k: x for k, x in usos.items() if x}; SIN_BLOQUE = {"CambiaConHerramienta", "Dana", "Enciende", "CambiaDibujo", "MeteObjeto", "Rellena"}
+hechos = raiz.parent/"ambientes.json"; hechos = json.loads(hechos.read_text()) if hechos.is_file() else {}   # partículas de ambiente
+texto_ambiente, pieza_ambiente = modulo_ambiente(hechos) if hechos else ("", {})
+for n, a in altas.items():
+    if a["clase"] in hechos and (c := next((f"{q.parent.parent.parent.name}:{n}" for q in (raiz/"data").glob(f"*/sunrise/block/{n}.json")), None)):
+        usos.setdefault(pieza_ambiente[a["clase"]], []).append((c, "particulas: vec![" + ", ".join(f"r.particle_key({R(x)})" for x in hechos[a["clase"]][2]) + "]"))
+usos = {k: x for k, x in usos.items() if x}; SIN_BLOQUE = {"CambiaConHerramienta", "Dana", "Enciende", "CambiaDibujo", "MeteObjeto", "Rellena"} | set(pieza_ambiente.values())
 aldeas = raiz.parent/"aldeas.json"; oficios = json.loads(aldeas.read_text())["oficios"] if aldeas.is_file() else []
 if not usos and not oficios: print("sin comportamientos conocidos"); sys.exit()
 
 (raiz/"src").mkdir()
-modulo = {k: re.sub(r"(?<!^)(?=[A-Z])", "_", k).lower() for k in usos}
-for m in modulo.values(): shutil.copy(aqui/f"comportamientos/{m}.rs", raiz/"src")
-mods = "\n".join(f"mod {m};" for m in modulo.values()); trae = "\n".join(f"use {m}::{k};" for k, m in modulo.items())
+modulo = {k: "ambiente" if k in pieza_ambiente.values() else re.sub(r"(?<!^)(?=[A-Z])", "_", k).lower() for k in usos}
+if "ambiente" in modulo.values(): (raiz/"src/ambiente.rs").write_text(texto_ambiente, encoding="utf-8")
+for m in set(modulo.values()) - {"ambiente"}: shutil.copy(aqui/f"comportamientos/{m}.rs", raiz/"src")
+mods = "\n".join(f"mod {m};" for m in dict.fromkeys(modulo.values())); trae = "\n".join(f"use {m}::{k};" for k, m in modulo.items())
 partes = "\n".join(f"        let bloque = r.block_key({json.dumps(i)});\n        let pieza = {k} {{ {"" if k in SIN_BLOQUE else "bloque, "}{c} }};\n        r.block_part(bloque, pieza);" for k, x in usos.items() for i, c in x)
 aire = '        let aire = r.block_key("minecraft:air");\n' if "PuertaEnrollable" in usos else ""
 # Sin sonido de trabajo a propósito: Starling busca ese sonido en los archivos de Minecraft y, si el jugador no los tiene

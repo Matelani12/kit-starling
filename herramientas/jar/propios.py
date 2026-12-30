@@ -13,6 +13,7 @@ import collections, functools, itertools, json, math, os, pathlib, re, shutil, s
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from altas import LUCES, SONIDO, registros
 from reconocer import CAMPO as CAMPO_DE, Lector, luz
+from ambiente import Ambiente
 
 salida, jar, rec = map(pathlib.Path, sys.argv[1:4])
 raiz = salida/"carry"
@@ -29,7 +30,7 @@ def desmontar():
         fs = []
         for i, n in enumerate(x for x in z.namelist() if x.endswith(".class")):
             d = z.read(n)
-            if b"level/block/" in d or b"sounds/SoundEvent" in d:
+            if b"level/block/" in d or b"sounds/SoundEvent" in d or re.search("(?i)config|options|settings", n.rsplit("/", 1)[-1]):
                 f = pathlib.Path(tmp)/f"{i}.class"; f.write_bytes(d); fs.append(str(f))
         env = {k: v for k, v in os.environ.items() if k not in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS")}
         return subprocess.run(["javap", "-p", "-c", *fs], capture_output=True, text=True, env=env, cwd=tmp).stdout if fs else ""
@@ -165,8 +166,22 @@ propias = {re.sub(r"(?<!^)(?=[A-Z])", "_", re.sub("Block(Base)?$", "", k.rsplit(
 for n in nombres - set(alta):
     k = max((x for x in propias if x and f"_{x}_" in f"_{n}_"), key=len, default=None)
     if k: alta[n] = {"clase": propias[k], "tipo": None, "sonido": sonido_de(propias[k]), "herramienta": herramienta(propias[k])}
+def opcion(c, nombre):
+    """Valor de fábrica de una opción del mod que devuelve `nombre()`: el número que le pone el constructor de sus opciones."""
+    m = metodo(c, f" {nombre}(")
+    if len(re.findall(r"(?m)^\s+\d+: ", m)) > 6 or not (x := re.search(r"Field (?:\S+\.)?(\w+):[IZ]\n.*ireturn", m)): return None
+    for k in clases.values():
+        for t in k["metodos"]:
+            if y := re.search(rf"(.*)\n.*put(?:field|static)\s+#\d+\s+// Field (?:\S+\.)?{x[1]}:[IZ]", t):
+                if (n := entero(y[1])) is not None: return int(n)
+propias_part = [f"{p.parent.parent.name}:{p.stem}" for p in (raiz/"assets").glob("*/particles/*.json")]
+def suena(d, campo): return sonido_mc(campo) if d.endswith("/SoundEvents") else next((x for x in propios_sonidos if re.sub(r"\W", "_", x.split(":")[1]).endswith(campo.lower())), None)
+traductor, ambientes = Ambiente(clases, propiedad, propias_part, suena, opcion), {}
+for k in {a["clase"] for a in alta.values()}:
+    if x := traductor.traducir(k): ambientes[k] = x
+escribir(salida/"ambientes.json", ambientes)
 # Qué hace cada bloque y cuánta luz da según su estado.
-lector = Lector(clases, metodo, propiedad, sonido_mc, propios_sonidos, {f"minecraft:{p.stem}" for p in (rec/"assets/minecraft/items").glob("*.json")})
+lector = Lector(clases, metodo, propiedad, sonido_mc, propios_sonidos, {f"minecraft:{p.stem}" for p in (rec/"assets/minecraft/items").glob("*.json")}, opcion)
 for n, a in alta.items():
     a["piezas"] = lector.piezas(a["clase"]); a["defecto"] = lector.defecto(a["clase"])
     if "luz" in vistos.get(n, {}):
@@ -176,6 +191,10 @@ for n, a in alta.items():
         elif len(num) == 1 and not si and (tope := lector.limite(a["clase"], num[0])): v = {str(i): luz(cuerpo, i) for i in range(tope + 1)}
         else: continue
         if None not in v.values(): a["luz"] = {"propiedad": (si + num)[0], "valores": v}
+# Arder: el mod apunta en el fuego del juego los bloques que dicen que arden, con dos números (prender y quemarse).
+odds = next(([int(entero(x)) for x in y] for k in clases.values() for m in k["metodos"] for y in re.findall(r"(.*)\n(.*)\n.*FlammableBlockRegistry\.add:", m) if all(map(entero, y))), None)
+for n, a in alta.items():
+    if (x := lector.arde(a["clase"])): a["arde"] = [x, *(odds or (5, 20))]
 escribir(salida/"altas.json", alta)
 
 def clase_de(props):

@@ -18,7 +18,9 @@ OBJETO = {"use": "usarlo en la mano", "useOn": "usarlo sobre un bloque", "hurtEn
           "inventoryTick": "efecto al llevarlo", "finishUsingItem": "efecto al terminar de usarlo", "appendHoverText": "textos de ayuda", "getBurnTime": "servir de combustible"}
 TODO = set(HACE); CUBRE = {"PuertaDoble": TODO, "PuertaEnrollable": TODO, "VallaApilable": {"updateShape", "neighborChanged"}, "CambiaConHerramienta": {"useItemOn"},
     "PuertaConSonido": {"useWithoutItem", "neighborChanged"}, "Dana": {"entityInside"}, "Enciende": {"useWithoutItem", "useItemOn", "neighborChanged"},
-    "CambiaDibujo": {"useWithoutItem"}, "MeteObjeto": {"useItemOn"}, "Rellena": {"useItemOn"}}
+    "CambiaDibujo": {"useWithoutItem"}, "MeteObjeto": {"useItemOn"}, "Rellena": {"useItemOn"},
+    "Persiana": {"useWithoutItem", "useItemOn", "neighborChanged"}}
+
 with tempfile.TemporaryDirectory() as tmp:
     fs = []
     for i, (n, d) in enumerate(datos.items()): f = pathlib.Path(tmp)/f"{i}.class"; f.write_bytes(d); fs.append(str(f))
@@ -44,7 +46,10 @@ def cambia(c):
     return f, c
 altas = json.loads((out/"altas.json").read_text()) if (out/"altas.json").is_file() else {}
 lib = carry/"src/lib.rs"; hecho = collections.defaultdict(set)
-for i, k in re.findall(r'block_key\("[^":]+:([^"]+)"\);\s*let pieza = (\w+)', lib.read_text() if lib.is_file() else ""): hecho[i] |= CUBRE.get(k, set())
+for i, k in re.findall(r'block_key\("[^":]+:([^"]+)"\);\s*let pieza = (\w+)', lib.read_text() if lib.is_file() else ""): hecho[i] |= {"animateTick"} if k.startswith("Ambiente") else CUBRE.get(k, set())
+fuego = carry/"data/neoforge/data_maps/block/flammable.json"   # de materiales.py
+for i, a in altas.items():
+    if fuego.is_file() and a.get("arde"): hecho[i] |= {"isFlammable", "getFlammability"}
 bloques = {p.stem for p in carry.glob("data/*/sunrise/block/**/*.json")}
 falta = collections.defaultdict(set)
 for b in bloques:

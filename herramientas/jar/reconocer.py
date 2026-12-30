@@ -5,7 +5,8 @@ propios.py; codigo.py escribe el resultado. Cada pieza es general: mira qué hac
 - Enciende: una propiedad de sí o no que cambia con la mano, el mechero o la redstone.
 - CambiaDibujo: tocarlo pasa al dibujo siguiente (una propiedad de número que vuelve a empezar).
 - MeteObjeto: guarda un objeto de una lista, y con la mano vacía se recupera; quizá crece con polvo de hueso.
-- Rellena: se llena a pasos con un objeto."""
+- Rellena: se llena a pasos con un objeto.
+- Persiana: se abren y cierran juntas la columna y las de los lados."""
 import re
 
 CAMPO = r"(?:getstatic\s+#\d+\s+)// Field (?:(\S+?)\.)?(\w+):L\S*?/{}Property;"
@@ -41,14 +42,15 @@ def luz(cuerpo, valor):
         pc = pc_n
 
 class Lector:
-    def __init__(s, clases, metodo, propiedad, sonido_mc, sonidos_mod, objetos):
+    def __init__(s, clases, metodo, propiedad, sonido_mc, sonidos_mod, objetos, entera=lambda c, n: None):
+        s.entera = entera
         s.clases, s.metodo, s.propiedad, s.sonido_mc, s.sonidos_mod, s.objetos = clases, metodo, propiedad, sonido_mc, sonidos_mod, objetos
-    def cuerpo(s, c, nombre, hondo=0):
+    def cuerpo(s, c, nombre, hondo=0, tope=2):
         """El método, con las funciones propias que llama detrás."""
         m = s.metodo(c, f" {nombre}(") if c in s.clases else ""
-        if hondo < 2:
+        if hondo < tope:
             for f in dict.fromkeys(re.findall(r"// Method (\w+):\(", m)):
-                if f != nombre and not f.startswith("get") and f not in ("defaultBlockState", "registerDefaultState"): m += "\n" + s.cuerpo(c, f, hondo + 1)
+                if f != nombre and not f.startswith("get") and f not in ("defaultBlockState", "registerDefaultState"): m += "\n" + s.cuerpo(c, f, hondo + 1, tope)
         return m
     def props(s, c, m, tipo): return list(dict.fromkeys(s.propiedad(c, *x) for x in re.findall(CAMPO.format(tipo), m)))
     def limite(s, c, prop):
@@ -90,6 +92,11 @@ class Lector:
                         if n is not None: fuera.setdefault(s.propiedad(c, d, campo), ("false", "true")[n] if tipo == "Boolean" and n < 2 else str(n))
             c = s.clases[c]["madre"]
         return fuera
+    def arde(s, c):
+        """True, False, None si no lo dice, o "?" si depende de cómo se crea el bloque."""
+        m = s.metodo(c, " isFlammable(") if c in s.clases else ""
+        if not m: return None
+        return "?" if "getfield" in m else bool(re.search(r"iconst_1\n.*ireturn", m)) and ": if" not in m
     def piezas(s, c):
         fuera = {}
         dentro = s.cuerpo(c, "entityInside")
@@ -111,6 +118,12 @@ class Lector:
                 "volumen": 1.0, "tono_si": 1.0, "tono_no": 1.0}
         if len(nums) == 1 and not solo and "iadd" in mano and "getBlockEntity:" not in mano:
             fuera["CambiaDibujo"] = {"propiedad": nums[0], "agachado": "isShiftKeyDown:" in mano, "sonido": son[0][0] if son else "", "tope": s.limite(c, nums[0])}
+        # Persiana: al tocarla se mueven su columna y las de los lados, y las de abajo se esconden.
+        toda = s.cuerpo(c, "useWithoutItem", tope=4); b = [p for p in s.props(c, toda, "Boolean") if p not in ("waterlogged", "open", "powered")]
+        if len(b) == 1 and {"open", "powered"} <= set(s.props(c, toda, "Boolean")) and all(x in toda for x in ("BlockPos.above:", "BlockPos.below:(I)", "BlockPos.relative:")):
+            radio = next((n for d, f in re.findall(r"// Method (\S+)\.(\w+):\(\)I", toda) if d in s.clases and (n := s.entera(d, f))), None)
+            son = {k: next((n for f in re.findall(r"\.(\w+):L\S*SoundEvent;", toda) if k in f for n in s.sonidos_mod if re.sub(r"\W", "_", n.split(":")[1]).endswith("_" + f.lower())), "") for k in ("OPEN", "CLOSE")}
+            if radio: fuera["Persiana"] = {"oculta": b[0], "radio": radio, "abre": son["OPEN"], "cierra": son["CLOSE"]}
         nums = s.props(c, obj, "Integer"); lista = s.lista(c, obj); son = s.sonidos(obj)
         if len(nums) == 1 and lista and "List.indexOf:" in obj and "getBlockEntity:" not in obj:
             crece = [p for p in s.props(c, obj, "Boolean") if p not in ("waterlogged", "hanging")] if "Items.BONE_MEAL:" in obj and "ShearsItem" in obj else []

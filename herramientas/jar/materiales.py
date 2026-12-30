@@ -66,6 +66,15 @@ for nombre, (clave, p) in sorted(bloques.items()):
         else: madre = "stone"; piedra.append(nombre)
     d = leer(p); d["properties"] = (propiedades(madre) if madre else {}) | d.get("properties", {}) | suyo
     p.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8"); hechas += 1
+# Los que arden: el juego lee la lista de NeoForge. "?" es que depende del bloque: no arden los de metal o piedra.
+arden = {}; hace = raiz.parent/"altas.json"; hace = leer(hace) if hace.is_file() else {}   # de propios.py
+for p in raiz.glob("data/*/sunrise/block/**/*.json"):
+    a = hace.get(p.stem, {}).get("arde")
+    if a and (a[0] is True or not re.search("iron|metal|stone|copper|chain|anvil|deepslate", leer(p).get("properties", {}).get("sounds", "") + p.stem)):
+        arden[f"{p.relative_to(raiz/'data').parts[0]}:{p.stem}"] = {"ignite_odds": a[1], "burn_odds": a[2]}
+if arden:
+    p = raiz/"data/neoforge/data_maps/block/flammable.json"; p.parent.mkdir(parents=True, exist_ok=True)
+    d = leer(p) if p.is_file() else {"values": {}}; d["values"] = arden | d["values"]; p.write_text(json.dumps(d, indent=1) + "\n", encoding="utf-8")
 if porque: print("por familia:", {k: len(v) for k, v in porque.items()})
 print(f"{hechas} de {len(bloques)} con material; como piedra por el pico: {piedra}; sin cambio: {igual}; por revisar: {sorted(dudas)}")
 
