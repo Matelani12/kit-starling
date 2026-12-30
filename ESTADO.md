@@ -428,7 +428,16 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
   las enseña con «Usar» y, al elegir a mano, pone el precio justo.
 - Precio de venta más bajo que el de compra en lava, energía, metal fundido y recursos de mods sin precio; lo que arde cuesta al
   menos su fuego; el cortapiedras cuenta. Así no se gana yendo y volviendo por hornos y mesas.
-- Límite conocido: las recetas de máquinas de otros mods (triturar y parecidas) no cuentan para el precio.
 - Unidad 67/67, adaptadores exactos, mods reales 17 OK y 0 FALLO, Android OK, examen bien, visto en el juego (`pruebas/conversor/sug*.py`).
 - Si la máquina se reinicia, falta `Xvfb :77 -screen 0 1600x900x24` y el jugador de prueba no entra.
 - `entrega/puente-0.12.0.smod`. Probada por él y subida a `Matelani12/puente` `main` (`4bea877`), sin etiqueta.
+
+## Puente 0.13.0 (30-12-2026): las máquinas de otros mods cuentan para el precio
+
+- `auto/puro.rs` `leer_proceso` lee recetas de cualquier tipo; `formas/precio.rs` `Cuentas` las resuelve: comprar algo cuesta al menos lo
+  que se saca de ello y nada se vende por más de lo que cuesta sacarlo. Con Create: 3019 recetas en 25 ms.
+- Con Create la piedra se compra cara (unos 135 puntos, un carbón): moliendo y lavando sale cuarzo. Es a propósito.
+- Límite conocido: no se ven las máquinas que un mod hace solo por código (la fundición de este Tinkers').
+- Unidad 76/76 (una con 200 juegos de máquinas al azar), adaptadores exactos, mods reales 17 OK y 0 FALLO, Android OK, examen bien.
+- Create solo entra en el laboratorio con `scripts/reales/union.py` + `build_u.sh` (mods `puente_u create_u`).
+- `entrega/puente-0.13.0.smod`. Falta que él la pruebe; el repositorio público sigue en la 0.12.0.
