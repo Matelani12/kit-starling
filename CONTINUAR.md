@@ -11,10 +11,10 @@ quedó en el puente 0.4.0.
 
 | Pieza | Versión | Dónde está | Teléfono |
 |---|---|---|---|
-| Puente | 0.8.4 | `puente/`, `entrega/` | falta la 0.8.4 (0.8.3 OK, lo dijo el usuario) |
+| Puente | 0.8.4 | `puente/`, `entrega/` | OK (0.8.4, lo dijo el usuario, sin capturas) |
 | Mods inventados | 1.0.0 | `pruebas/formas/`, `entrega/prueba_{magia,clima,maquinas,reglas}` | OK (lo dijo el usuario) |
 | Tinkers' | 1.1.3 | `entrega/`; código = rama `tconstruct` (1.1.2) + `parches/` | OK, menos bombas y tuberías |
-| Thaumcraft | 0.110.2 | lo tiene el usuario; aquí solo `parches/` | falta la 0.110.2 (0.110.1 OK) |
+| Thaumcraft | 0.110.2 | lo tiene el usuario; aquí solo `parches/` | OK (0.110.2, lo dijo el usuario, sin capturas) |
 
 ### Sigue, en este orden
 0. **Puente 0.8.0**: las reglas y los valores se ven en JEI (`ESTADO.md`, al final). Probado por el usuario en su teléfono: «funciona bien».

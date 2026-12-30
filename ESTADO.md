@@ -382,5 +382,5 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
   4096 bytes, y partido en varios mensajes JEI leía a medias. Ahora va en un mensaje con el texto partido por dentro.
   Con 82 reglas en vez de 2, páginas de JEI: 5238 con la vieja (sin las 41 de conexiones), 5359 con la 0.8.4 (5279 + 80),
   en un jugador y en servidor.
-- 47/47 de unidad; mods reales 17 OK, 0 FALLO; los dos ANDROID OK, ACEPTADO, 0 símbolos faltan. Falta el teléfono.
+- 47/47 de unidad; mods reales 17 OK, 0 FALLO; los dos ANDROID OK, ACEPTADO, 0 símbolos faltan. El usuario, tras recibirlos: «Funciona correctamente».
 - Laboratorio: si se llena el disco se cae la pantalla virtual (`Xvfb :77`); hay que levantarla a 1600x720.
