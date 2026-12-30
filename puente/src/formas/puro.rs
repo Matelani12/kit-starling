@@ -735,6 +735,9 @@ impl Regla {
     }
 }
 
+/// Cómo se llama el archivo de reglas del usuario.
+pub const DEL_USUARIO: &str = "puente-reglas.json";
+
 /// Así empieza el motivo de una regla que daría recursos gratis.
 pub const VUELTA: &str = "con las otras reglas";
 
@@ -775,6 +778,20 @@ impl Vueltas {
         }
         Ok(())
     }
+}
+
+/// Si una regla nueva cabe con las que ya funcionan, sean de quien sean: ni repetida ni con vuelta.
+pub fn cabe_con<'a>(otras: impl IntoIterator<Item = &'a Regla>, nueva: &Regla) -> Result<(), String> {
+    let mut vueltas = Vueltas::default();
+    for r in otras {
+        if let (Some(a), Some(b)) = (r.conversion(), nueva.conversion())
+            && (&a.de, &a.a) == (&b.de, &b.a)
+        {
+            return Err("ya hay una conversión de eso en eso".to_owned());
+        }
+        let _ = vueltas.admitir(r);
+    }
+    vueltas.admitir(nueva)
 }
 
 // ---- Valores de objeto ----
@@ -897,8 +914,23 @@ pub fn anadir(archivo: Option<&str>, regla: Value) -> Result<String, String> {
     })
 }
 
-/// El archivo del usuario sin la regla número `n` (desde 1).
+/// El archivo del usuario sin la regla número `n` (desde 1). Lo apagado por número sigue siendo
+/// lo mismo aunque las demás cambien de sitio.
 pub fn quitar(archivo: Option<&str>, n: usize) -> Result<String, String> {
+    let nuevo = quitar_regla(archivo, n)?;
+    let mut v: Value = serde_json::from_str(&nuevo).map_err(|e| e.to_string())?;
+    let Some(apagar) = v.get_mut("apagar").and_then(Value::as_array_mut) else { return Ok(nuevo) };
+    let numero = |x: &Value| x.as_str()?.strip_prefix(DEL_USUARIO)?.strip_prefix('#')?.parse::<usize>().ok();
+    apagar.retain(|x| numero(x) != Some(n));
+    for x in apagar.iter_mut() {
+        if let Some(k) = numero(x).filter(|k| *k > n) {
+            *x = json!(format!("{DEL_USUARIO}#{}", k - 1));
+        }
+    }
+    serde_json::to_string_pretty(&v).map_err(|e| e.to_string())
+}
+
+fn quitar_regla(archivo: Option<&str>, n: usize) -> Result<String, String> {
     editar(archivo, |reglas| {
         if n == 0 || n > reglas.len() {
             return Err(format!("no hay regla tuya con el número {n}"));

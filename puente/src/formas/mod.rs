@@ -83,7 +83,7 @@ pub struct Sitio {
 }
 
 fn archivo_del_usuario(host: &dyn ServerHost) -> PathBuf {
-    host.instance_dir().join("sunrise-mods").join("puente-reglas.json")
+    host.instance_dir().join("sunrise-mods").join(puro::DEL_USUARIO)
 }
 
 fn texto_del_usuario(host: &dyn ServerHost) -> Result<Option<String>, String> {
@@ -130,7 +130,11 @@ fn todo(host: &mut dyn ServerHost) -> Result<Arc<Todo>, String> {
         }
     }
     t.leer_adaptadores(host);
-    adaptador::olvidar();
+    // Tras una recarga se vuelve a probar con todos.
+    static VISTA: AtomicU64 = AtomicU64::new(u64::MAX);
+    if VISTA.swap(generacion, Ordering::Relaxed) != generacion {
+        adaptador::olvidar();
+    }
     t.leer_reglas(host);
     for fallo in &t.fallos {
         log::warn!("puente: {fallo}");
@@ -209,7 +213,7 @@ impl Todo {
         }
         let mut archivos: Vec<(String, bool, String)> = Vec::new();
         match texto_del_usuario(host) {
-            Ok(Some(t)) => archivos.push(("puente-reglas.json".to_owned(), true, t)),
+            Ok(Some(t)) => archivos.push((puro::DEL_USUARIO.to_owned(), true, t)),
             Ok(None) => {}
             Err(e) => self.fallos.push(format!("puente-reglas.json: {e}")),
         }
@@ -684,7 +688,8 @@ fn cambiar_reglas(host: &mut dyn ServerHost, cambio: impl FnOnce(Option<&str>) -
     let archivo = archivo_del_usuario(host);
     let nuevo = cambio(texto_del_usuario(host)?.as_deref())?;
     escribir_texto(&archivo, &nuevo)?;
-    parar();
+    // La guardia de los adaptadores sigue como estaba: solo cambiaron las reglas.
+    *guardado() = None;
     Ok(())
 }
 

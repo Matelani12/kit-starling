@@ -1,0 +1,11 @@
+exec(open('/home/user/lab/scripts/conv2.py').read().split("print('en CV")[0])
+ui=lambda n: g('screenshot '+L+n)
+c('tp @s 1.5 200 2.5 0 50'); con('item replace block 0 200 4 container.0 with diamond 5'); con('item replace block 2 200 4 container.0 with coal 1')
+def crea(n):
+    toca((180,215)); g('wait 25'); toca((130,52),(320,52))
+    for _ in range(n): toca((429,187))
+    toca((180,215)); time.sleep(1.5)
+g('interact 1 200 4'); g('wait 10'); crea(3); print('5 diamantes a 4 carbon:',hay(4)); ui('h0.png')
+con('item replace block 0 200 4 container.0 with diamond 5'); crea(3); ui('h1.png'); toca((355,215)); toca((355,215))
+con('setblock 1 200 4 air'); con('setblock 1 200 4 puente:conversor[facing=west]'); con('item replace block 0 200 4 container.0 with diamond 5'); g('interact 1 200 4'); g('wait 10'); crea(0); ui('h2.png')
+print(''.join(open('CV/game/sunrise-mods/puente-reglas.json').read().split()))

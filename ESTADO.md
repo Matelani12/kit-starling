@@ -412,3 +412,12 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - Un mod apagado al abrir el mundo entra de verdad al encenderlo en el menú, sin salir (`nucleo::pulso`).
 - Unidad 57/57, exactitud 213/214/998, crisol ↔ quemador de Create, mods reales 17 OK y 0 FALLO, Android OK, examen oficial de publicación.
 - `entrega/puente-0.10.0.smod`. Probada por él en su teléfono. Subida a `Matelani12/puente` (`main`), sin etiqueta: se pone cuando acepten el registro.
+
+## Puente 0.11.0 (30-12-2026): pantalla del conversor
+
+- Tocar el conversor abre su pantalla: `puente/src/formas/panel.rs` (servidor, lo comprueba todo) y `puente/src/menu/conversor.rs`
+  (dibujo y toques). Interruptor por conversor, crear y quitar conversiones (con trucos), cantidades al día cada segundo.
+- Probado en Linux con servidor y jugador (`pruebas/conversor/`): 40 carbón → 10 diamantes, 1000 lava → 50 de maná de otro mod,
+  apagado que se recuerda tras reiniciar, sin trucos solo se mira, y la trampa de ida y vuelta se rechaza sin guardarla.
+- Unidad 59/59, adaptadores exactos, mods reales 17 OK y 0 FALLO, Android OK, examen de publicación bien.
+- `entrega/puente-0.11.0.smod`. Falta que él la pruebe; el repositorio público sigue en la 0.10.0.

@@ -133,7 +133,8 @@ pub struct Panel {
     /// Lo que se puede tocar y lo que se puede deslizar, según lo último que se dibujó.
     toques: Vec<([f32; 4], Toque)>,
     listas: Vec<([f32; 4], f32)>,
-    dedo: Option<([f32; 2], f32)>,
+    /// Dónde empezó, cuánto se movió y qué había debajo entonces: la lista puede cambiar mientras.
+    dedo: Option<([f32; 2], f32, Option<Toque>)>,
     /// La regla cuyo «Quitar» ya se tocó una vez.
     segura: Option<String>,
     creando: bool,
@@ -359,6 +360,10 @@ impl Panel {
             Toque::Crear => {
                 let da = self.pasos.map(|p| puro::PASOS[p]);
                 self.creando = true;
+                // La respuesta del intento anterior no vale para este.
+                if let Some(a) = abierta().as_mut() {
+                    a.vista["creada"] = Value::Null;
+                }
                 pedir(host, json!({"pos": pos, "op": "crea", "de": self.elegidas[0], "a": self.elegidas[1], "da": da}));
             }
         }
@@ -404,12 +409,13 @@ impl ScreenWidget for Panel {
     }
 
     fn mouse_clicked(&mut self, _: &mut dyn ClientHost, mouse: [f32; 2], button: i32, _: u32, _: bool) -> bool {
-        self.dedo = (button == 0).then_some((mouse, 0.0));
+        let debajo = self.toques.iter().find(|(r, _)| dentro(*r, mouse)).map(|(_, t)| t.clone());
+        self.dedo = (button == 0).then_some((mouse, 0.0, debajo));
         button == 0
     }
 
     fn mouse_dragged(&mut self, _: &mut dyn ClientHost, _: [f32; 2], _: i32, delta: [f32; 2], _: u32) -> bool {
-        let Some((donde, movido)) = &mut self.dedo else { return false };
+        let Some((donde, movido, _)) = &mut self.dedo else { return false };
         *movido += delta[0].abs() + delta[1].abs();
         let donde = *donde;
         if *movido > TOQUE {
@@ -419,9 +425,9 @@ impl ScreenWidget for Panel {
     }
 
     fn mouse_released(&mut self, host: &mut dyn ClientHost, _: [f32; 2], _: i32, _: u32) -> bool {
-        let Some((donde, movido)) = self.dedo.take() else { return false };
+        let Some((_, movido, debajo)) = self.dedo.take() else { return false };
         if movido <= TOQUE
-            && let Some((_, que)) = self.toques.iter().find(|(r, _)| dentro(*r, donde)).cloned()
+            && let Some(que) = debajo
         {
             host.play_local_sound(&SoundPlay::ui("minecraft:ui.button.click").with_volume(0.25), 0);
             self.hacer(host, que);

@@ -3,7 +3,7 @@
 use super::{Sitio, Todo, conversor, juego, leer, puro, puro::{Donde, Regla}, sumar, todo};
 use crate::idioma::{de_jugador, decir};
 use crate::jei::textos::trocear;
-use mod_api::{LevelRef, PayloadId, PlayerRef, Registrar, ServerHost, ToClient, ToServer, Wire};
+use mod_api::{GameMode, LevelRef, PayloadId, PlayerRef, Registrar, ServerHost, ToClient, ToServer, Wire};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
@@ -144,6 +144,10 @@ fn atender(host: &mut dyn ServerHost, jugador: PlayerRef, v: &Value) {
     let (Some(pos), Some(nivel), Some(yo)) = (pos, jugador.entity().level(host), jugador.entity().position(host)) else { return };
     let lejos: f64 = (0..3).map(|i| (yo[i] - f64::from(pos[i]) - 0.5).powi(2)).sum();
     // `lados` comprueba que ahí haya un conversor cargado.
+    // Quien solo mira no toca nada.
+    if jugador.game_mode(host).is_none_or(|m| m == GameMode::Spectator) {
+        return;
+    }
     if lejos > ALCANCE * ALCANCE || conversor::lados(host, nivel, pos).is_none() {
         return;
     }
@@ -184,6 +188,8 @@ fn crear(host: &mut dyn ServerHost, v: &Value) -> Result<(), String> {
     let texto = |c: &str| v[c].as_str().unwrap_or_default().to_owned();
     let (gasta, da) = (v["da"][0].as_i64().unwrap_or(0), v["da"][1].as_i64().unwrap_or(0));
     let regla = puro::escribir_convierte(&format!("{} {} {gasta} {da}", texto("de"), texto("a")))?;
+    let nueva = puro::leer_regla(&regla)?;
+    puro::cabe_con(todo(host)?.reglas.iter().filter_map(super::Puesta::en_marcha), &nueva).map_err(en_corto)?;
     let mut n = 0;
     super::cambiar_reglas(host, |archivo| {
         let nuevo = puro::anadir(archivo, regla)?;
@@ -198,11 +204,13 @@ fn crear(host: &mut dyn ServerHost, v: &Value) -> Result<(), String> {
     match fallo {
         None => Ok(()),
         // Una regla que no sirve no se queda en el archivo.
-        Some(e) => {
-            let e = if e.starts_with(puro::VUELTA) { "No se puede: ir y volver daría cosas gratis".to_owned() } else { e };
-            super::cambiar_reglas(host, |archivo| puro::quitar(archivo, n)).and(Err(e))
-        }
+        Some(e) => super::cambiar_reglas(host, |archivo| puro::quitar(archivo, n)).and(Err(en_corto(e))),
     }
+}
+
+/// La pantalla solo tiene una línea para decirlo.
+fn en_corto(e: String) -> String {
+    if e.starts_with(puro::VUELTA) { "No se puede: ir y volver daría cosas gratis".to_owned() } else { e }
 }
 
 fn quitar(host: &mut dyn ServerHost, v: &Value) -> Result<(), String> {
