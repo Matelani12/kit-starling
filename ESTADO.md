@@ -384,3 +384,9 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
   en un jugador y en servidor.
 - 47/47 de unidad; mods reales 17 OK, 0 FALLO; los dos ANDROID OK, ACEPTADO, 0 símbolos faltan. El usuario, tras recibirlos: «Funciona correctamente».
 - Laboratorio: si se llena el disco se cae la pantalla virtual (`Xvfb :77`); hay que levantarla a 1600x720.
+
+## Puente 0.9.0: español e inglés (Linux, 30-12-2026)
+- El puente sigue pensando en español; `idioma.rs` traduce al enseñar, según el idioma que manda cada jugador.
+- Visto en `en_us` y `es_mx`: chat, archivo de conexiones y JEI (`pruebas/linux-090-idiomas.png`). 49/49 de unidad, una de
+  ellas falla si algún texto queda sin traducir. Mods reales 17 OK, 0 FALLO, mismas cuentas; ANDROID OK, ACEPTADO, 0 símbolos.
+- Sin probar: dos jugadores con idiomas distintos en el mismo servidor. Falta el teléfono.

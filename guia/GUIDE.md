@@ -68,11 +68,13 @@ switch them off.
 
 | Command | What it tells |
 |---|---|
-| `/puente` | your mod should be under «Sí» (yes); under «No» it says why |
-| `/puente mecanicas` | your amounts, events and values |
-| `/puente reglas` | each rule: running, waiting or wrong, and why |
+| `/puente` | your mod should be under “Yes”; under “No” it says why |
+| `/puente mechanics` | your amounts, events and values |
+| `/puente rules` | each rule: running, waiting or wrong, and why |
 | `/puente auto` | what it tagged and which recipes it worked out |
-| `/puente porque tin` | the reason for each item |
+| `/puente why tin` | the reason for each item |
+
+Players can also use `/puente link`, `/puente convert` and `/puente remove` to edit their own rules.
 
 The whole list is in `sunrise-mods/puente-conexiones.txt`. Try your mod **without** Puente too.
 

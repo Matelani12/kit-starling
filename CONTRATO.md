@@ -317,6 +317,10 @@ líquido que gasta o da una regla también lleva a ella, y cada `puente:valor_ob
 que declarar nada: sale de los `nombre` de las formas. Se pone al día al entrar al mundo y con `/reload`. Se apaga con
 `{"tipos": ["puente:conexiones"]}` en las excepciones.
 
+**Idiomas (0.9.0).** Cada jugador lee las órdenes, el conversor y las páginas de JEI en español o, si usa otro idioma, en
+inglés; la consola, según el sistema. Los nombres que ponen los mods, los ids, los motivos que recibe otro mod por la puerta y
+el registro del juego no se traducen. Órdenes en inglés: `why`, `mechanics`, `rules`, `link`, `convert`, `remove`.
+
 Órdenes: `/puente mecanicas`, `/puente reglas`; con permisos, `/puente une <suceso> <cosa> <cantidad>`,
 `/puente convierte <de> <a> <gasta> <da>` y `/puente quita <n>`. Se apagan todas con
 `{"tipos": ["puente:regla"]}` en las excepciones. Ejemplos completos: `pruebas/formas/`.

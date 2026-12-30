@@ -1,5 +1,6 @@
 //! Lógica pura de las formas comunes y las reglas: leerlas, comprobarlas y hacer sus
 //! cuentas. No usa la API del juego, para poder probarla aparte (ver CONTRATO.md).
+use crate::idioma::segun;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -293,14 +294,20 @@ impl Cuanto {
         x.is_finite().then(|| x.clamp(-(TOPE as f64), TOPE as f64) as i64)
     }
 
-    fn explicar(&self, signo: bool, nombre: &Nombrar) -> String {
+    fn explicar(&self, en: bool, signo: bool, nombre: &Nombrar) -> String {
         match self {
             Cuanto::Fijo(n) if signo && *n > 0 => format!("+{n}"),
             Cuanto::Fijo(n) => n.to_string(),
             Cuanto::Campo { campo, por } if *por == 1.0 => format!("«{campo}»"),
-            Cuanto::Campo { campo, por } => format!("{por} por «{campo}»"),
-            Cuanto::Valor { valor, de, por } if *por == 1.0 => format!("lo que vale «{de}» en {}", nombre("", valor)),
-            Cuanto::Valor { valor, de, por } => format!("{por} por lo que vale «{de}» en {}", nombre("", valor)),
+            Cuanto::Campo { campo, por } => segun!(en, "{por} por «{campo}»", "{por} times «{campo}»"),
+            Cuanto::Valor { valor, de, por } if *por == 1.0 => {
+                let valor = nombre("", valor);
+                segun!(en, "lo que vale «{de}» en {valor}", "what «{de}» is worth in {valor}")
+            }
+            Cuanto::Valor { valor, de, por } => {
+                let valor = nombre("", valor);
+                segun!(en, "{por} por lo que vale «{de}» en {valor}", "{por} times what «{de}» is worth in {valor}")
+            }
         }
     }
 }
@@ -332,15 +339,18 @@ impl Condicion {
         dentro(n, min, max)
     }
 
-    fn explicar(&self, nombre: &Nombrar) -> String {
+    fn explicar(&self, en: bool, nombre: &Nombrar) -> String {
         let rango = |min: Option<String>, max: Option<String>| match (min, max) {
-            (Some(a), Some(b)) => format!("está entre {a} y {b}"),
-            (Some(a), None) => format!("es {a} o más"),
-            (None, Some(b)) => format!("es {b} o menos"),
+            (Some(a), Some(b)) => segun!(en, "está entre {a} y {b}", "is between {a} and {b}"),
+            (Some(a), None) => segun!(en, "es {a} o más", "is {a} or more"),
+            (None, Some(b)) => segun!(en, "es {b} o menos", "is {b} or less"),
             _ => String::new(),
         };
         match self {
-            Condicion::Texto { campo, patrones } => format!("«{campo}» es {}", patrones.iter().map(|p| nombre(campo, p)).collect::<Vec<_>>().join(" o ")),
+            Condicion::Texto { campo, patrones } => {
+                let cuales = patrones.iter().map(|p| nombre(campo, p)).collect::<Vec<_>>().join(if en { " or " } else { " o " });
+                segun!(en, "«{campo}» es {cuales}", "«{campo}» is {cuales}")
+            }
             Condicion::Numero { campo, min, max } => format!("«{campo}» {}", rango(min.map(|n| n.to_string()), max.map(|n| n.to_string()))),
             Condicion::Entre { que, min, max } => format!("{} {}", nombre("", que), rango(min.map(|n| n.to_string()), max.map(|n| n.to_string()))),
         }
@@ -356,27 +366,40 @@ impl Conversion {
 
 impl Regla {
     /// La regla dicha con palabras.
-    pub fn explicar(&self) -> String {
-        self.explicar_con(&|_, id| id.to_owned())
+    pub fn explicar(&self, en: bool) -> String {
+        self.explicar_con(en, &|_, id| id.to_owned())
     }
 
     /// Lo mismo, llamando a cada cosa como diga `nombre`, que recibe su clase (vacía en cantidades
     /// y sucesos; `efecto`, o el campo del suceso) y su id.
-    pub fn explicar_con(&self, nombre: &Nombrar) -> String {
+    pub fn explicar_con(&self, en: bool, nombre: &Nombrar) -> String {
         match self {
-            Regla::Conversion(c) => format!("El conversor cambia {} de {} por {} de {}", c.da.0, nombre("", &c.de), c.da.1, nombre("", &c.a)),
+            Regla::Conversion(c) => {
+                let ((gasta, da), de, a) = (c.da, nombre("", &c.de), nombre("", &c.a));
+                segun!(en, "El conversor cambia {gasta} de {de} por {da} de {a}", "The converter turns {gasta} of {de} into {da} of {a}")
+            }
             Regla::Reaccion(r) => {
                 let mut t = match &r.cuando {
-                    Cuando::Suceso(s) => format!("Al ocurrir {}", nombre("", s)),
-                    Cuando::CadaSegundos(1) => "Cada segundo".to_owned(),
-                    Cuando::CadaSegundos(n) => format!("Cada {n} segundos"),
+                    Cuando::Suceso(s) => {
+                        let s = nombre("", s);
+                        segun!(en, "Al ocurrir {s}", "On {s}")
+                    }
+                    Cuando::CadaSegundos(1) => segun!(en, "Cada segundo", "Every second"),
+                    Cuando::CadaSegundos(n) => segun!(en, "Cada {n} segundos", "Every {n} seconds"),
                 };
                 if !r.si.is_empty() {
-                    t += &format!(", si {}", r.si.iter().map(|c| c.explicar(nombre)).collect::<Vec<_>>().join(" y "));
+                    let si = r.si.iter().map(|c| c.explicar(en, nombre)).collect::<Vec<_>>().join(if en { " and " } else { " y " });
+                    t += &segun!(en, ", si {si}", ", if {si}");
                 }
-                let mut hace: Vec<String> = r.paga.iter().map(|(q, c)| format!("gasta {} de {}", c.explicar(false, nombre), nombre("", q))).collect();
-                hace.extend(r.suma.iter().map(|(q, c)| format!("{} {}", nombre("", q), c.explicar(true, nombre))));
-                hace.extend(r.efectos.iter().map(|e| format!("da {} {} s", nombre("efecto", &e.id), e.segundos)));
+                let mut hace: Vec<String> = r.paga.iter().map(|(q, c)| {
+                    let (n, q) = (c.explicar(en, false, nombre), nombre("", q));
+                    segun!(en, "gasta {n} de {q}", "spends {n} of {q}")
+                }).collect();
+                hace.extend(r.suma.iter().map(|(q, c)| format!("{} {}", nombre("", q), c.explicar(en, true, nombre))));
+                hace.extend(r.efectos.iter().map(|e| {
+                    let (id, s) = (nombre("efecto", &e.id), e.segundos);
+                    segun!(en, "da {id} {s} s", "gives {id} {s} s")
+                }));
                 format!("{t}: {}", hace.join(", "))
             }
         }

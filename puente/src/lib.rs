@@ -2,6 +2,7 @@
 //! Aquí solo se une el juego con el núcleo (ver CONTRATO.md).
 mod auto;
 mod formas;
+mod idioma;
 mod jei;
 mod material;
 mod nucleo;
@@ -38,7 +39,9 @@ fn decir(host: &mut dyn ServerHost, source: &CommandSource, lineas: Vec<String>)
     if !matches!(source, CommandSource::Player { .. } | CommandSource::Console { .. }) {
         return;
     }
+    let en = idioma_de(source);
     for linea in lineas {
+        let linea = idioma::decir(en, &linea);
         // La consola de un servidor lee el registro: con esto ya tiene su respuesta.
         log::info!("[puente] {linea}");
         let CommandSource::Player { player, .. } = source else { continue };
@@ -46,6 +49,10 @@ fn decir(host: &mut dyn ServerHost, source: &CommandSource, lineas: Vec<String>)
             log::warn!("puente: no se pudo escribir en el chat: {error:?}");
         }
     }
+}
+
+fn idioma_de(source: &CommandSource) -> bool {
+    if let CommandSource::Player { player, .. } = source { idioma::de_jugador(player.uuid()) } else { idioma::de_la_maquina() }
 }
 
 fn argumento(command: &CommandInvocation, nombre: &str) -> String {
@@ -126,10 +133,16 @@ impl Hooks for Puente {
         jei::conexiones::enviar(host, event.player);
     }
 
+    /// Llega antes que `player_logged_in`.
+    fn client_information_updated(&self, _: &mut dyn ServerHost, event: &mut mod_api::ClientInformationUpdatedEvent<'_>) {
+        idioma::anotar(event.player, &event.new.language);
+    }
+
     /// Al entrar, `datapack_sync` llega antes de que al jugador se le pueda mandar nada.
     fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut mod_api::PlayerLoggedInEvent<'_>) {
         if let Some(jugador) = host.players().server_players().into_iter().find(|j| j.uuid() == event.player) {
             jei::conexiones::enviar(host, jugador);
+            auto::informe_en(host, idioma::de_jugador(event.player));
         }
     }
 
@@ -149,48 +162,59 @@ impl Hooks for Puente {
             decir(host, source, auto::lista());
             Ok(1)
         }));
-        event.commands.push(Command::new("puente porque").executes(|host: &mut dyn ServerHost, source: &CommandSource, _| {
-            decir(host, source, auto::ayuda_de_porque());
-            Ok(1)
-        }));
-        event.commands.push(Command::new("puente porque <objeto:text>").executes(
-            |host: &mut dyn ServerHost, source: &CommandSource, command| {
+        // Cada orden tiene su nombre en español y en inglés.
+        for uso in ["puente porque", "puente why"] {
+            event.commands.push(Command::new(uso).executes(|host: &mut dyn ServerHost, source: &CommandSource, _| {
+                decir(host, source, auto::ayuda_de_porque());
+                Ok(1)
+            }));
+        }
+        for uso in ["puente porque <objeto:text>", "puente why <objeto:text>"] {
+            event.commands.push(Command::new(uso).executes(|host: &mut dyn ServerHost, source: &CommandSource, command| {
                 decir(host, source, auto::porque(&argumento(command, "objeto")));
                 Ok(1)
-            },
-        ));
-        event.commands.push(Command::new("puente mecanicas").executes(|host: &mut dyn ServerHost, source: &CommandSource, _| {
-            let lineas = formas::mecanicas(host);
-            decir(host, source, lineas);
-            Ok(1)
-        }));
-        event.commands.push(Command::new("puente reglas").executes(|host: &mut dyn ServerHost, source: &CommandSource, _| {
-            let lineas = formas::reglas(host);
-            decir(host, source, lineas);
-            Ok(1)
-        }));
-        // Cambiar las reglas cambia el mundo de todos: pide permiso de trucos.
-        type Escribe = fn(&str) -> Result<serde_json::Value, String>;
-        let escribir: [(&str, Escribe); 2] =
-            [("puente une <orden:text>", formas::puro::escribir_une), ("puente convierte <orden:text>", formas::puro::escribir_convierte)];
-        for (uso, escribe) in escribir {
-            event.commands.push(Command::op(uso, 2).executes(move |host: &mut dyn ServerHost, source: &CommandSource, command: &CommandInvocation| {
-                let orden = argumento(command, "orden");
-                let lineas = formas::editar(host, |archivo| formas::puro::anadir(archivo, escribe(&orden)?));
+            }));
+        }
+        for uso in ["puente mecanicas", "puente mechanics"] {
+            event.commands.push(Command::new(uso).executes(|host: &mut dyn ServerHost, source: &CommandSource, _| {
+                let lineas = formas::mecanicas(host);
                 decir(host, source, lineas);
                 Ok(1)
             }));
         }
-        event.commands.push(Command::op("puente quita <numero:integer>", 2).executes(
-            |host: &mut dyn ServerHost, source: &CommandSource, command: &CommandInvocation| {
+        for uso in ["puente reglas", "puente rules"] {
+            event.commands.push(Command::new(uso).executes(|host: &mut dyn ServerHost, source: &CommandSource, _| {
+                let lineas = formas::reglas(host, idioma_de(source));
+                decir(host, source, lineas);
+                Ok(1)
+            }));
+        }
+        // Cambiar las reglas cambia el mundo de todos: pide permiso de trucos.
+        type Escribe = fn(&str) -> Result<serde_json::Value, String>;
+        let escribir: [(&str, Escribe); 4] = [
+            ("puente une <orden:text>", formas::puro::escribir_une),
+            ("puente link <orden:text>", formas::puro::escribir_une),
+            ("puente convierte <orden:text>", formas::puro::escribir_convierte),
+            ("puente convert <orden:text>", formas::puro::escribir_convierte),
+        ];
+        for (uso, escribe) in escribir {
+            event.commands.push(Command::op(uso, 2).executes(move |host: &mut dyn ServerHost, source: &CommandSource, command: &CommandInvocation| {
+                let orden = argumento(command, "orden");
+                let lineas = formas::editar(host, idioma_de(source), |archivo| formas::puro::anadir(archivo, escribe(&orden)?));
+                decir(host, source, lineas);
+                Ok(1)
+            }));
+        }
+        for uso in ["puente quita <numero:integer>", "puente remove <numero:integer>"] {
+            event.commands.push(Command::op(uso, 2).executes(|host: &mut dyn ServerHost, source: &CommandSource, command: &CommandInvocation| {
                 let n = match command.argument("numero") {
                     Some(CommandArgumentValue::Integer(n)) => usize::try_from(*n).unwrap_or(0),
                     _ => 0,
                 };
-                let lineas = formas::editar(host, |archivo| formas::puro::quitar(archivo, n));
+                let lineas = formas::editar(host, idioma_de(source), |archivo| formas::puro::quitar(archivo, n));
                 decir(host, source, lineas);
                 Ok(1)
-            },
-        ));
+            }));
+        }
     }
 }

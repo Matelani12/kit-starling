@@ -6,11 +6,11 @@ description = """
 - **Missing recipes.** If a machine already handles three metals the same way, it works out the recipe for the new one, and refuses when that would give free material.
 - **Different mechanics.** Mana, pressure, temperature, energy: mods describe what they have in a few common forms, and simple rules join them. The converter block trades one for another.
 - **Visible in JEI for Starling.** Every connection and value has its own page.
-- **You decide.** Everything can be switched off, and `/puente porque <text>` tells why each thing was or was not connected.
+- **You decide.** Everything can be switched off, and `/puente why <text>` tells why each thing was or was not connected.
 
 Mod makers: connecting takes tags and recipes alone, or one small function. No dependency on Puente is needed.
 
-The commands and messages are in Spanish for now.
+In English and Spanish: each player reads it in their own language.
 """
 
 [[screenshots]]

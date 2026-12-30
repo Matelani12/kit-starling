@@ -50,8 +50,8 @@ pub fn con_nombres(texto: &str, nombre: &dyn Fn(&str, &str) -> Option<String>) -
     while let Some((antes, resto)) = queda.split_once('⟦') {
         let Some((marca, despues)) = resto.split_once('⟧') else { break };
         let (clase, id) = marca.split_once(':').unwrap_or(("", marca));
-        match antes.strip_suffix(" de ") {
-            Some(cuanto) if clase == "fluido" => sale += &format!("{cuanto} mB de "),
+        match [" de ", " of "].iter().find_map(|d| Some((antes.strip_suffix(d)?, d))) {
+            Some((cuanto, de)) if clase == "fluido" => sale += &format!("{cuanto} mB{de}"),
             _ => sale += antes,
         }
         sale += &nombre(clase, id).unwrap_or_else(|| id.to_owned());
@@ -71,6 +71,7 @@ mod pruebas {
             con_nombres("Cambia 100 de ⟦fluido:a:lava⟧ por 5 de ⟦objeto:a:palo⟧.", &n),
             "Cambia 100 mB de Lava<a:lava> por 5 de a:palo."
         );
+        assert_eq!(con_nombres("turns 100 of ⟦fluido:a:lava⟧ into", &n), "turns 100 mB of Lava<a:lava> into");
         assert_eq!(con_nombres("sin marcas ⟦rota", &n), "sin marcas ⟦rota");
     }
 

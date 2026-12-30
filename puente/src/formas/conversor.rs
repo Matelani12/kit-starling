@@ -55,14 +55,15 @@ impl BlockPart for Conversor {
         let nivel = jugador.entity().level(host)?;
         let p = event.click.pos;
         let (de, a) = vecinos(nivel, p, hacia(host, event.state)?);
-        for linea in mirar(host, &de, &a) {
-            let _ = jugador.tell(host, Text::literal(linea));
+        let en = crate::idioma::de_jugador(jugador.uuid());
+        for linea in mirar(host, en, &de, &a) {
+            let _ = jugador.tell(host, Text::literal(crate::idioma::decir(en, &linea)));
         }
         Some(InteractionResult::Success)
     }
 }
 
-fn mirar(host: &mut dyn ServerHost, de: &Sitio, a: &Sitio) -> Vec<String> {
+fn mirar(host: &mut dyn ServerHost, en: bool, de: &Sitio, a: &Sitio) -> Vec<String> {
     let t = match todo(host) {
         Ok(t) => t,
         Err(e) => return vec![e],
@@ -71,8 +72,8 @@ fn mirar(host: &mut dyn ServerHost, de: &Sitio, a: &Sitio) -> Vec<String> {
     for p in &t.reglas {
         let Some(r @ Regla::Conversion(c)) = p.en_marcha() else { continue };
         let (Ok(Some((hay, _))), Ok(Some((tiene, max)))) = (leer(host, &t, &c.de, de), leer(host, &t, &c.a, a)) else { continue };
-        lineas.push(r.explicar());
-        let max = max.map_or_else(String::new, |m| format!(" de {m}"));
+        lineas.push(r.explicar(en));
+        let max = max.map_or_else(String::new, |m| format!("/{m}"));
         lineas.push(format!(" Detrás: {hay} ({}). Delante: {tiene}{max} ({}).", t.titulo(&c.de), t.titulo(&c.a)));
     }
     if lineas.is_empty() {

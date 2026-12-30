@@ -37,7 +37,7 @@ pub fn registrar(r: &mut dyn Registrar) {
 
 pub fn enviar(host: &mut dyn ServerHost, jugador: PlayerRef) {
     let Some(envio) = ENVIO.get() else { return };
-    let texto = match crate::formas::para_pantalla(host) {
+    let texto = match crate::formas::para_pantalla(host, crate::idioma::de_jugador(jugador.uuid())) {
         Ok(t) => t,
         Err(e) => {
             log::warn!("puente: conexiones sin enviar a la pantalla: {e}");
@@ -150,6 +150,8 @@ pub fn anadir(host: &dyn ClientHost, exc: &Excepciones, categorias: &mut Vec<Cat
     }
     let texto = LLEGADO.lock().unwrap_or_else(|e| e.into_inner()).completo.clone();
     let todo: Value = serde_json::from_str(&texto).unwrap_or_default();
+    // El servidor ya mandó los textos en el idioma del jugador.
+    let titulo = |es: &str, en: &str| if todo["en"] == true { en } else { es }.to_owned();
     let lista = |v: &Value| v.as_array().cloned().unwrap_or_default();
     let reglas: Vec<Receta> = lista(&todo["reglas"])
         .iter()
@@ -161,12 +163,12 @@ pub fn anadir(host: &dyn ClientHost, exc: &Excepciones, categorias: &mut Vec<Cat
         .collect();
     if !reglas.is_empty() {
         let pila = item(host, ESTACION).map(|p| (Some(p), None, None));
-        categorias.push(categoria(TIPO.to_owned(), "Conexiones".to_owned(), TAMANO, pila.clone()));
+        categorias.push(categoria(TIPO.to_owned(), titulo("Conexiones", "Connections"), TAMANO, pila.clone()));
         estaciones.extend(pila.map(|p| (TIPO.to_owned(), vec![p])));
         recetas.push((TIPO.to_owned(), reglas));
     }
     for valor in lista(&todo["valores"]) {
-        let (Some(id), Some(titulo)) = (valor["id"].as_str(), valor["titulo"].as_str()) else { continue };
+        let (Some(id), Some(nombre)) = (valor["id"].as_str(), valor["titulo"].as_str()) else { continue };
         let mut objetos: Vec<(i64, String, ItemStack)> = valor["tabla"]
             .as_object()
             .into_iter()
@@ -176,7 +178,7 @@ pub fn anadir(host: &dyn ClientHost, exc: &Excepciones, categorias: &mut Vec<Cat
         objetos.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
         let Some((_, _, primero)) = objetos.first() else { continue };
         let tipo = format!("puente:valor/{}", id.replace(':', "."));
-        categorias.push(categoria(tipo.clone(), format!("Valor: {titulo}"), [120, 18], Some((Some(primero.clone()), None, None))));
+        categorias.push(categoria(tipo.clone(), format!("{}: {nombre}", titulo("Valor", "Value")), [120, 18], Some((Some(primero.clone()), None, None))));
         let fichas = objetos.into_iter().map(|(n, objeto, pila)| {
             let ficha = Ficha { entra: vec![vec![(Some(pila), None, None)]], sale: Vec::new(), texto: format!("= {n}"), al_lado: true };
             (Some(format!("{tipo}/{}", objeto.replace(':', "."))), Arc::new(ficha) as Carga)

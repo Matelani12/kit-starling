@@ -189,7 +189,7 @@ fn escribir_desde_el_chat() {
 
 #[test]
 fn explicar() {
-    let t = regla(json!({"al_ocurrir": "m:s", "si": {"e": "f"}, "entre": {"c:t": [5, null]}, "paga": {"m:m": 3}, "suma": {"c:t": 2}})).explicar();
+    let t = regla(json!({"al_ocurrir": "m:s", "si": {"e": "f"}, "entre": {"c:t": [5, null]}, "paga": {"m:m": 3}, "suma": {"c:t": 2}})).explicar(false);
     assert_eq!(t, "Al ocurrir m:s, si «e» es f y c:t es 5 o más: gasta 3 de m:m, c:t +2");
 }
 
@@ -205,10 +205,12 @@ fn lo_que_se_ve_en_la_pantalla() {
     let c = regla(json!({"convierte": "fluido:minecraft:lava", "en": "magia:mana", "da": [100, 3]}));
     assert_eq!(c.cosas(), [vec![("fluido", "minecraft:lava", 100)], vec![]]);
     let titulo = |_: &str, n: &str| if n == "magia:mana" { "Maná".to_owned() } else { n.to_owned() };
-    assert_eq!(c.explicar_con(&titulo), "El conversor cambia 100 de fluido:minecraft:lava por 3 de Maná");
+    assert_eq!(c.explicar_con(false, &titulo), "El conversor cambia 100 de fluido:minecraft:lava por 3 de Maná");
+    assert_eq!(c.explicar_con(true, &titulo), "The converter turns 100 of fluido:minecraft:lava into 3 of Maná");
     let e = regla(json!({"cada_segundos": 1, "entre": {"magia:mana": [5, null]}, "efectos": {"minecraft:speed": {"segundos": 3}}}));
     let clase = |c: &str, n: &str| if c.is_empty() { titulo(c, n) } else { format!("{c}/{n}") };
-    assert_eq!(e.explicar_con(&clase), "Cada segundo, si Maná es 5 o más: da efecto/minecraft:speed 3 s");
+    assert_eq!(e.explicar_con(false, &clase), "Cada segundo, si Maná es 5 o más: da efecto/minecraft:speed 3 s");
+    assert_eq!(e.explicar_con(true, &clase), "Every second, if Maná is 5 or more: gives efecto/minecraft:speed 3 s");
     let r = regla(json!({"al_ocurrir": "puente:consumir", "si": {"objeto": ["minecraft:apple", "minecraft:*"]},
         "paga": {"objeto:minecraft:dirt": 2}, "suma": {"magia:mana": 1, "objeto:minecraft:stick": 4}}));
     assert_eq!(r.cosas(), [vec![("item", "minecraft:apple", 1), ("item", "minecraft:dirt", 2)], vec![("item", "minecraft:stick", 4)]]);

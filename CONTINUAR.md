@@ -11,7 +11,7 @@ quedó en el puente 0.4.0.
 
 | Pieza | Versión | Dónde está | Teléfono |
 |---|---|---|---|
-| Puente | 0.8.4 | `puente/`, `entrega/` | OK (0.8.4, lo dijo el usuario, sin capturas) |
+| Puente | 0.9.0 | `puente/`, `entrega/` | falta la 0.9.0 (0.8.4 OK, lo dijo el usuario) |
 | Mods inventados | 1.0.0 | `pruebas/formas/`, `entrega/prueba_{magia,clima,maquinas,reglas}` | OK (lo dijo el usuario) |
 | Tinkers' | 1.1.3 | `entrega/`; código = rama `tconstruct` (1.1.2) + `parches/` | OK, menos bombas y tuberías |
 | Thaumcraft | 0.110.2 | lo tiene el usuario; aquí solo `parches/` | OK (0.110.2, lo dijo el usuario, sin capturas) |
@@ -40,9 +40,9 @@ quedó en el puente 0.4.0.
   materiales y también arranca sin el puente. Con el 0.8.4: otro mod llama a su `sumar` (2+3=5), ANDROID OK, ACEPTADO.
 - **Publicar (preparado, nada subido):** `guia/GUIDE.md` (inglés), `puente/{icon.png,page.toml,page/,README.md,Cargo.lock}` y
   `herramientas/publicar.sh CARPETA`, que junta solo lo público. El examen oficial (`check --release`) pasa con una
-  licencia y un autor provisionales. **Falta que el usuario decida**: licencia, nombre de autor y permiso para crear un
-  repositorio **público** aparte (este es privado). Pasos: `docs/modding/src/how-to/publish.md` de Starling.
-  Las órdenes y los mensajes del puente están solo en español.
+  licencia y un autor provisionales. El usuario eligió **MIT** y dio permiso para un repositorio público aparte (este es
+  privado). **Falta su nombre de autor** (no lo ha dicho: preguntar, no inventarlo). Pasos: `docs/modding/src/how-to/publish.md` de Starling.
+  Español e inglés desde la 0.9.0 (`puente/src/idioma.rs`; una prueba avisa si un texto queda sin traducir).
 
 ### Fase 4: Twilight Forest 4.17.2 (Linux, 29-12-2026)
 - El usuario envió el código (`.tgz`, no se guarda aquí). Compila sin cambios. Con puente 0.5.0, Tinkers' 1.1.3 y

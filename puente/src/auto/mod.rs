@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use mod_api::{AddServerReloadListenersEvent, FileToIdConverter, Identifier, PackType, ReloadResourceError, ServerHost, ServerReloadContext, ServerReloadListener};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
@@ -262,8 +262,19 @@ fn linea_de_receta(c: &puro::Calculada) -> String {
     format!("{} ({})", c.id, c.motivo)
 }
 
+/// En qué idioma está el informe.
+static EN_INGLES: AtomicBool = AtomicBool::new(false);
+
+/// El informe se escribe antes de que entre nadie: si quien entra habla otro idioma, se rehace.
+pub fn informe_en(host: &dyn ServerHost, en: bool) {
+    if EN_INGLES.swap(en, Ordering::Relaxed) != en {
+        informar_en_archivo(host);
+    }
+}
+
 /// El informe completo, en un archivo que se puede abrir desde el teléfono.
 fn informar_en_archivo(host: &dyn ServerHost) {
+    let en = EN_INGLES.load(Ordering::Relaxed);
     let Some(texto) = visto().as_ref().map(|v| {
         let mut t = resumen_de(v).join("\n");
         t.push_str("\n\nEtiquetas añadidas:\n");
@@ -282,6 +293,8 @@ fn informar_en_archivo(host: &dyn ServerHost) {
     };
     let carpeta = host.instance_dir().join("sunrise-mods");
     let _ = std::fs::create_dir_all(&carpeta);
+    let texto: Vec<String> = texto.lines().map(|l| crate::idioma::decir(en, l)).collect();
+    let texto = texto.join("\n") + "\n";
     if let Err(error) = std::fs::write(carpeta.join("puente-conexiones.txt"), texto) {
         log::warn!("puente: no se pudo escribir el informe: {error}");
     }

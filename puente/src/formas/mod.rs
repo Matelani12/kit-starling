@@ -6,6 +6,7 @@ pub mod juego;
 pub mod puro;
 
 use crate::auto;
+use crate::idioma::decir;
 use crate::nucleo::{self, puro::Peticion};
 use mod_api::{ActiveEffect, Direction, LevelRef, PlayerRef, ServerHost};
 use puro::{Cantidad, Condicion, Conversion, Cuando, Donde, Reaccion, Regla};
@@ -510,7 +511,7 @@ pub fn resumen(host: &mut dyn ServerHost) -> Vec<String> {
 }
 
 /// Lo que JEI enseña de las conexiones: las reglas en marcha y cuánto vale cada objeto.
-pub fn para_pantalla(host: &mut dyn ServerHost) -> Result<String, String> {
+pub fn para_pantalla(host: &mut dyn ServerHost, en: bool) -> Result<String, String> {
     /// Más no caben cómodamente en la pantalla ni en la red.
     const OBJETOS: usize = 5000;
     let t = todo(host)?;
@@ -519,7 +520,7 @@ pub fn para_pantalla(host: &mut dyn ServerHost) -> Result<String, String> {
         Some(("fluido" | "objeto", _)) if clase.is_empty() => format!("⟦{n}⟧"),
         _ if clase.is_empty() => {
             let otro = t.sucesos.get(n).or_else(|| t.valores.get(n).map(|(titulo, _)| titulo));
-            otro.cloned().unwrap_or_else(|| t.titulo(n))
+            decir(en, &otro.cloned().unwrap_or_else(|| t.titulo(n)))
         }
         _ if matches!(clase, "efecto" | "objeto" | "bloque" | "criatura") && !n.contains('*') => format!("⟦{clase}:{n}⟧"),
         _ => n.to_owned(),
@@ -530,7 +531,7 @@ pub fn para_pantalla(host: &mut dyn ServerHost) -> Result<String, String> {
         .filter_map(|p| Some((&p.nombre, p.en_marcha()?)))
         .map(|(nombre, r)| {
             let [entra, sale] = r.cosas().map(|v| v.into_iter().map(|(clase, id, n)| json!([clase, id, n])).collect::<Vec<_>>());
-            json!({"id": nombre, "texto": r.explicar_con(&titulo), "entra": entra, "sale": sale})
+            json!({"id": nombre, "texto": r.explicar_con(en, &titulo), "entra": entra, "sale": sale})
         })
         .collect();
     let mut quedan = OBJETOS;
@@ -543,7 +544,7 @@ pub fn para_pantalla(host: &mut dyn ServerHost) -> Result<String, String> {
             json!({"id": nombre, "titulo": titulo, "tabla": tabla})
         })
         .collect();
-    Ok(json!({"reglas": reglas, "valores": valores}).to_string())
+    Ok(json!({"en": en, "reglas": reglas, "valores": valores}).to_string())
 }
 
 pub fn mecanicas(host: &mut dyn ServerHost) -> Vec<String> {
@@ -567,11 +568,11 @@ pub fn mecanicas(host: &mut dyn ServerHost) -> Vec<String> {
     lineas
 }
 
-pub fn reglas(host: &mut dyn ServerHost) -> Vec<String> {
-    lineas_de_reglas(host, false)
+pub fn reglas(host: &mut dyn ServerHost, en: bool) -> Vec<String> {
+    lineas_de_reglas(host, en, false)
 }
 
-fn lineas_de_reglas(host: &mut dyn ServerHost, solo_mias: bool) -> Vec<String> {
+fn lineas_de_reglas(host: &mut dyn ServerHost, en: bool, solo_mias: bool) -> Vec<String> {
     const TOPE: usize = 30;
     let t = match todo(host) {
         Ok(t) => t,
@@ -583,7 +584,7 @@ fn lineas_de_reglas(host: &mut dyn ServerHost, solo_mias: bool) -> Vec<String> {
         let quien = p.mia.map_or_else(|| p.nombre.clone(), |n| format!("Tuya {n}"));
         match &p.regla {
             Err(e) => format!("Mal: {quien}: {e}"),
-            Ok(r) if p.faltan.is_empty() => format!("Sí: {quien}: {}", r.explicar()),
+            Ok(r) if p.faltan.is_empty() => format!("Sí: {quien}: {}", r.explicar(en)),
             Ok(_) => format!("Espera: {quien}: falta {}", p.faltan.join(", ")),
         }
     }));
@@ -597,7 +598,7 @@ fn lineas_de_reglas(host: &mut dyn ServerHost, solo_mias: bool) -> Vec<String> {
 }
 
 /// Cambia el archivo del usuario y cuenta cómo quedó.
-pub fn editar(host: &mut dyn ServerHost, cambio: impl FnOnce(Option<&str>) -> Result<String, String>) -> Vec<String> {
+pub fn editar(host: &mut dyn ServerHost, en: bool, cambio: impl FnOnce(Option<&str>) -> Result<String, String>) -> Vec<String> {
     let archivo = archivo_del_usuario(host);
     let hecho = texto_del_usuario(host).and_then(|t| cambio(t.as_deref())).and_then(|nuevo| {
         if let Some(carpeta) = archivo.parent() {
@@ -609,7 +610,7 @@ pub fn editar(host: &mut dyn ServerHost, cambio: impl FnOnce(Option<&str>) -> Re
         return vec![e];
     }
     parar();
-    let mut lineas = lineas_de_reglas(host, true);
+    let mut lineas = lineas_de_reglas(host, en, true);
     lineas.push("Guardado en sunrise-mods/puente-reglas.json".to_owned());
     lineas
 }
