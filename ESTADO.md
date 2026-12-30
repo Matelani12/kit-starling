@@ -431,4 +431,4 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - Límite conocido: las recetas de máquinas de otros mods (triturar y parecidas) no cuentan para el precio.
 - Unidad 67/67, adaptadores exactos, mods reales 17 OK y 0 FALLO, Android OK, examen bien, visto en el juego (`pruebas/conversor/sug*.py`).
 - Si la máquina se reinicia, falta `Xvfb :77 -screen 0 1600x900x24` y el jugador de prueba no entra.
-- `entrega/puente-0.12.0.smod`. Falta que él la pruebe; el repositorio público sigue en la 0.11.0.
+- `entrega/puente-0.12.0.smod`. Probada por él y subida a `Matelani12/puente` `main` (`4bea877`), sin etiqueta.
