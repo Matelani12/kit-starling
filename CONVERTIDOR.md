@@ -63,15 +63,15 @@ encima; `middle` (si la tiene) con otra encima y debajo; si no, `bottom`. Se une
 - Android: compila para arm64. Distinto del original: admite agua dentro. Sin probar: teléfono y varios jugadores.
 
 ## Tercer mod: Macaw's Doors 1.1.5 (NeoForge, 26.3, MIT; 30-12-2026)
-301 de 301 bloques. 236 salieron bien con lo que ya había; lo demás se arregló en el conversor, no en el mod:
+301 de 301 bloques. Al principio el examen lo rechazaba. Todo se arregló en el conversor, no en el mod:
 - **Tipo de puerta** (`propios.py`): se lee el `BlockSetType` de cada alta. Antes todas eran de roble: sonido
   equivocado, y las 6 de tipo hierro se abrían a mano. Deja clase, tipo y sonido de cada bloque en `altas.json`.
 - **Forma** de las 54 con clase propia: la caja entera de la hoja (con las piezas sueltas, el papel era un hueco y se
   atravesaba cerrada). Si la clase lo dice, abierta no choca con nada.
 - **Modelos que ya faltan en el mod** (`limpiar.py`): fuera los que nadie usa; si se usan, el más parecido.
   `cherry_waffle_door` se ve de acacia y no tiene nombre ni receta: en el original tampoco están.
-- `puerta_enrollable.rs`: las 6 de garaje y rastrillo. `puerta_con_sonido.rs`: 53 con sonido propio (53 al tocarlas;
-  con redstone suena la de Minecraft).
+- `puerta_enrollable.rs`: las 6 de garaje y rastrillo. `puerta_con_sonido.rs`: 53 con sonido propio al tocarlas
+  (con redstone suena la de Minecraft).
 - **Botín en 26.3:** la condición es `"condition": {"type": "minecraft:match_block", ...}`. El formato viejo
   (`conditions`) no da error, se ignora: la pieza de en medio soltaba puertas infinitas.
 
