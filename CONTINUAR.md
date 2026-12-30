@@ -41,7 +41,10 @@ quedó en el puente 0.4.0.
 - **Publicar (preparado, nada subido):** `guia/GUIDE.md` (inglés), `puente/{icon.png,page.toml,page/,README.md,Cargo.lock}` y
   `herramientas/publicar.sh CARPETA`, que junta solo lo público. El examen oficial (`check --release`) pasa con una
   licencia y un autor provisionales. El usuario eligió **MIT** y dio permiso para un repositorio público aparte (este es
-  privado). **Falta su nombre de autor** (no lo ha dicho: preguntar, no inventarlo). Pasos: `docs/modding/src/how-to/publish.md` de Starling.
+  privado). Repositorio público: `Matelani12/puente`, rama
+  `main` (se rehace con `publicar.sh`; pidió subir directo a `main`). **Falta su nombre de autor** (no lo ha dicho:
+  preguntar, no inventarlo), registrar el repositorio en https://playsunrise.net/mods/submit (lo hace él) y la primera
+  versión (`cargo sunrise-mod release`). Pasos: `docs/modding/src/how-to/publish.md` de Starling.
   Español e inglés desde la 0.9.0 (`puente/src/idioma.rs`; una prueba avisa si un texto queda sin traducir).
 
 ### Fase 4: Twilight Forest 4.17.2 (Linux, 29-12-2026)
