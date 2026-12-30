@@ -390,3 +390,15 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - Visto en `en_us` y `es_mx`: chat, archivo de conexiones y JEI (`pruebas/linux-090-idiomas.png`). 49/49 de unidad, una de
   ellas falla si algún texto queda sin traducir. Mods reales 17 OK, 0 FALLO, mismas cuentas; ANDROID OK, ACEPTADO, 0 símbolos.
 - Sin probar: dos jugadores con idiomas distintos en el mismo servidor. El usuario lo probó en su teléfono: «funciona bien».
+
+## Prueba de adaptadores (Linux, 30-12-2026): SALE BIEN
+- `data/<mod>/puente/adaptadores/x.json` = `{"nombre", "bloques", "dato": "a.b", "max", "si_falta"}`: el dato numérico de un bloque ajeno
+  pasa a ser una cantidad para las reglas, el conversor y JEI. Código: `puente/src/formas/adaptador.rs`. Aún sin publicar (el repositorio
+  público sigue en la 0.9.0) ni probado en el teléfono; la versión no se ha subido.
+- **Hay que leer y escribir con la orden `/data`.** `merge_data` de la API no avisa al mod dueño (documentado en
+  `block_entity_load_additional`) y `data()` puede ser de hace un segundo: con Create se perdía el cambio o salían recursos gratis.
+- Vigilante: si un bloque vuelve a poner su número 3 veces seguidas, el adaptador se apaga hasta recargar y sale en `/puente`.
+- Servidor, sin cambiar los mods: crisol de Thaumcraft (`Heat`, `Water`) ↔ quemador de Create (`BurnerState.Remaining`), cuentas exactas en los
+  dos sentidos; destino casi lleno, sin dato, sin bloque, Nether y bloque terco (`pruebas/adaptadores/`). Mods reales 17 OK, 0 FALLO.
+- Un nombre de dato equivocado no se nota: el bloque lo guarda y lo ignora. Falta una orden que enseñe los datos del bloque que miras.
+- Falta: esa orden, adaptadores para mecánicas del jugador, guía, teléfono y Android.

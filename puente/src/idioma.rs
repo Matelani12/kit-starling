@@ -45,6 +45,12 @@ pub fn decir(en: bool, texto: &str) -> String {
 /// Se prueban en orden: lo concreto antes que lo general. Cada `{}` vale por cualquier texto, el más
 /// corto posible, y también se traduce.
 const FRASES: &[(&str, &str)] = &[
+    // Adaptadores
+    ("adaptador {} apagado: su mod no hace caso a los cambios", "adapter {} turned off: its mod ignores the changes"),
+    ("adaptador {}: {}", "adapter {}: {}"),
+    ("«{}» debe ser un número entero, 0 o más", "«{}» must be a whole number, 0 or more"),
+    ("«bloques» debe ser una lista de ids", "«bloques» must be a list of ids"),
+    ("«dato» tiene un nombre que no vale", "«dato» has a name that is not valid"),
     // Órdenes
     ("Fallos anotados: {}", "Problems noted: {}"),
     ("Funciones: {}", "Functions: {}"),
@@ -283,6 +289,10 @@ mod tests {
 
     #[test]
     fn frases_enteras() {
+        assert_eq!(
+            traducir("adaptador a:b apagado: su mod no hace caso a los cambios"),
+            "adapter a:b turned off: its mod ignores the changes"
+        );
         for (es, en) in [
             ("Conexión automática: 14 objetos de 2 mods; 70 dudosos sin tocar (44 ms)", "Automatic connection: 14 items from 2 mods; 70 unsure, left alone (44 ms)"),
             ("Mal: Tuya 2: falta «suma»", "Wrong: Yours 2: “suma” is missing"),

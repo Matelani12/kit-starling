@@ -244,3 +244,44 @@ fn menas_y_brutos_valen_lo_que_dan() {
     assert_eq!(de("m:pico"), None); // no es crudo: no se adivina
     assert_eq!(de("m:sola"), None);
 }
+
+#[test]
+fn adaptadores() {
+    let c = leer_adaptador(r#"{"nombre": "Calor", "bloques": ["m:horno"], "dato": "estado.calor", "max": 200}"#).unwrap();
+    let a = c.adaptador.unwrap();
+    assert_eq!((c.donde, a.dato.len()), (Donde::Lugar, 2));
+    assert_eq!((a.cabe(150, 100), a.cabe(150, -200), a.cabe(200, 1)), (50, -150, 0));
+    assert_eq!((a.cabe(300, 5), a.cabe(300, -5), a.cabe(-100, -5)), (0, -5, 0));
+    for malo in [
+        "{",
+        r#"{"nombre": "X", "dato": "a"}"#,
+        r#"{"nombre": "X", "bloques": ["horno"], "dato": "a"}"#,
+        r#"{"nombre": "X", "bloques": ["m:horno"], "dato": "a..b"}"#,
+        r#"{"nombre": "X", "bloques": ["m:horno"], "dato": "a", "max": -1}"#,
+        r#"{"nombre": "X", "bloques": ["m:horno"], "dato": "a\" set value 1"}"#,
+    ] {
+        assert!(leer_adaptador(malo).is_err(), "{malo}");
+    }
+}
+
+#[test]
+fn vigilar_adaptadores() {
+    assert!(hizo_caso(500.0, 700.0, 700.0, 700.0));
+    assert!(!hizo_caso(500.0, 700.0, 500.0, 500.0)); // el mod volvió a poner lo suyo
+    assert!(!hizo_caso(500.0, 700.0, 499.0, 498.0)); // y mientras se gasta
+    assert!(hizo_caso(500.0, 501.0, 500.0, 499.0)); // un cambio pequeño en algo que baja solo
+    assert!(!hizo_caso(500.0, 501.0, 499.0, 498.0));
+    assert!(hizo_caso(500.0, 500.0, 480.0, 480.0)); // entró y salió lo mismo: no dice nada
+}
+
+#[test]
+fn numeros_de_datos() {
+    let mas = |t: &str, n| Numero::leer(t).and_then(|x| x.mas(n)).map(|x| x.to_string());
+    for (t, n, sale) in [("5b", 2, "7b"), ("300s", -1, "299s"), ("12", 8, "20"), ("7L", 1, "8L"), ("1.5f", 2, "3.5f"), ("0.0d", 3, "3.0d"), ("-4", 1, "-3")] {
+        assert_eq!(mas(t, n).as_deref(), Some(sale), "{t}");
+    }
+    assert_eq!((mas("120b", 10), mas("2147483647", 1)), (None, None)); // no cabe: no se toca
+    for malo in ["", "\"5\"", "{a: 1}", "[I; 0, 5]", "inf", "nand", "b"] {
+        assert_eq!(Numero::leer(malo), None, "{malo}");
+    }
+}

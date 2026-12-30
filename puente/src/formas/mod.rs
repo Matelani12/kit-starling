@@ -1,6 +1,7 @@
 //! Formas comunes y reglas, fuera del núcleo: junta lo que cada mod dice que tiene
 //! (cantidades, sucesos, valores) y hace lo que mandan las reglas escritas en datos.
 //! Habla con los mods solo por la puerta. No conoce a ninguno (ver CONTRATO.md).
+mod adaptador;
 pub mod conversor;
 pub mod juego;
 pub mod puro;
@@ -19,6 +20,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 pub const CARPETA: &str = "puente/reglas";
+pub const CARPETA_ADAPTADORES: &str = "puente/adaptadores";
 const FIRMA: &str = "puente:cantidad";
 /// Lee o suma cualquier cantidad por su nombre, sin saber de qué mod es.
 const SERVICIO: &str = "puente:cantidad";
@@ -28,6 +30,7 @@ const VALOR_DE: &str = "puente:valor_de";
 
 /// Los archivos de reglas de todos los mods y datapacks, según se van recargando.
 pub static REGLAS_NUEVAS: auto::Nuevos = Mutex::new(BTreeMap::new());
+pub static ADAPTADORES_NUEVOS: auto::Nuevos = Mutex::new(BTreeMap::new());
 
 struct Puesta {
     nombre: String,
@@ -64,6 +67,7 @@ fn guardado() -> MutexGuard<'static, Option<Arc<Todo>>> {
 
 pub fn parar() {
     *guardado() = None;
+    adaptador::olvidar();
 }
 
 /// Dónde se lee o se suma: un jugador, un sitio del mundo, o los dos.
@@ -108,6 +112,8 @@ fn todo(host: &mut dyn ServerHost) -> Result<Arc<Todo>, String> {
             }
         }
     }
+    t.leer_adaptadores();
+    adaptador::olvidar();
     t.leer_reglas(host);
     for fallo in &t.fallos {
         log::warn!("puente: {fallo}");
@@ -148,6 +154,18 @@ impl Todo {
             }
         }
         Ok(())
+    }
+
+    /// Si el mod ya ofrece esa cantidad él mismo, vale la suya.
+    fn leer_adaptadores(&mut self) {
+        for (nombre, bytes) in auto::nuevos(&ADAPTADORES_NUEVOS) {
+            match puro::leer_adaptador(&String::from_utf8_lossy(&bytes)) {
+                Ok(c) => {
+                    self.cantidades.entry(nombre).or_insert(c);
+                }
+                Err(e) => self.fallos.push(format!("adaptador {nombre}: {e}")),
+            }
+        }
     }
 
     /// Primero las del usuario: si dos chocan, gana la suya.
@@ -216,6 +234,11 @@ impl Todo {
         self.valores.get(valor)?.1.get(objeto).copied()
     }
 
+    /// Si la regla toca algo que se lee con un adaptador.
+    fn adaptada(&self, c: &Conversion) -> bool {
+        [&c.de, &c.a].into_iter().any(|q| self.cantidades.get(q).is_some_and(|x| x.adaptador.is_some()))
+    }
+
     fn titulo(&self, nombre: &str) -> String {
         self.cantidades.get(nombre).map_or_else(|| nombre.to_owned(), |c| c.titulo.clone())
     }
@@ -252,6 +275,9 @@ fn leer(host: &mut dyn ServerHost, t: &Todo, nombre: &str, sitio: &Sitio) -> Res
         return r;
     }
     let Some(c) = t.cantidades.get(nombre) else { return Ok(None) };
+    if let Some(a) = &c.adaptador {
+        return Ok(adaptador::leer(host, nombre, a, sitio));
+    }
     match peticion(host, nombre, c, sitio, json!({"op": "leer"}))? {
         Some(v) => puro::leer_respuesta(&v).map_err(|e| format!("{nombre}: {e}")),
         None => Ok(None),
@@ -268,6 +294,9 @@ fn sumar(host: &mut dyn ServerHost, t: &Todo, nombre: &str, sitio: &Sitio, n: i6
         return r;
     }
     let Some(c) = t.cantidades.get(nombre) else { return Ok(0) };
+    if let Some(a) = &c.adaptador {
+        return Ok(adaptador::sumar(host, nombre, a, sitio, n, simular));
+    }
     match peticion(host, nombre, c, sitio, json!({"op": "sumar", "cantidad": n, "simular": simular}))? {
         Some(v) => puro::leer_sumado(&v, n).map_err(|e| format!("{nombre}: {e}")),
         None => Ok(0),
@@ -428,6 +457,10 @@ fn convertir(host: &mut dyn ServerHost, t: &Todo, c: &Conversion, de: &Sitio, a:
 
 /// Un segundo del mundo: las reglas de «cada tantos segundos», por jugador.
 pub fn pulso(host: &mut dyn ServerHost) {
+    if let Ok(t) = todo(host) && t.cantidades.values().any(|c| c.adaptador.is_some()) {
+        adaptador::vigilar(host, &t);
+        conversor::pulso(host, &t);
+    }
     static PULSOS: AtomicU64 = AtomicU64::new(0);
     let pulso = PULSOS.fetch_add(1, Ordering::Relaxed) + 1;
     if !pulso.is_multiple_of(20) {

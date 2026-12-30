@@ -70,6 +70,7 @@ pub fn escuchar_recargas(event: &mut AddServerReloadListenersEvent<'_>) {
         ("puente:recetas", "recipe", &RECETAS_NUEVAS),
         ("puente:etiquetas", "tags/item", &ETIQUETAS_NUEVAS),
         ("puente:reglas", crate::formas::CARPETA, &crate::formas::REGLAS_NUEVAS),
+        ("puente:adaptadores", crate::formas::CARPETA_ADAPTADORES, &crate::formas::ADAPTADORES_NUEVOS),
     ] {
         let (Ok(id), Ok(convertidor)) = (Identifier::parse(nombre), FileToIdConverter::json(carpeta)) else { continue };
         if let Err(error) = event.listeners.add_listener(id, convertidor, Arc::new(Lector(destino))) {

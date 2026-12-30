@@ -42,7 +42,8 @@ quedó en el puente 0.4.0.
   `herramientas/publicar.sh CARPETA`, que junta solo lo público. El examen oficial (`check --release`) pasa con una
   licencia y un autor provisionales. El usuario eligió **MIT** y dio permiso para un repositorio público aparte (este es
   privado). Repositorio público: `Matelani12/puente`, rama
-  `main` (se rehace con `publicar.sh`; pidió subir directo a `main`). Autor: `Matelani12` (lo dijo él). **Falta** registrar el repositorio en https://playsunrise.net/mods/submit (lo hace él) y la primera
+  `main` (se rehace con `publicar.sh`; pidió subir directo a `main`). Autor: `Matelani12` (lo dijo él). La solicitud de registro es la nº 922 de sunrise-mods (pendiente el 30-12-2026 a las 01:15 UTC; se ve en
+  `registry/repositories/1517388601.toml`). Después de la 0.9.0 vienen los adaptadores (ver el final de `ESTADO.md`). **Falta** que acepten el repositorio en https://playsunrise.net/mods/submit (lo hace él) y la primera
   versión (`cargo sunrise-mod release`). Pasos: `docs/modding/src/how-to/publish.md` de Starling.
   Español e inglés desde la 0.9.0 (`puente/src/idioma.rs`; una prueba avisa si un texto queda sin traducir).
 
