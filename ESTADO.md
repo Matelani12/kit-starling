@@ -420,4 +420,4 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - Probado en Linux con servidor y jugador (`pruebas/conversor/`): 40 carbón → 10 diamantes, 1000 lava → 50 de maná de otro mod,
   apagado que se recuerda tras reiniciar, sin trucos solo se mira, y la trampa de ida y vuelta se rechaza sin guardarla.
 - Unidad 59/59, adaptadores exactos, mods reales 17 OK y 0 FALLO, Android OK, examen de publicación bien.
-- `entrega/puente-0.11.0.smod`. Falta que él la pruebe; el repositorio público sigue en la 0.10.0.
+- `entrega/puente-0.11.0.smod`. Probada por él en su teléfono y subida a `Matelani12/puente` `main` (`7186aeb`), sin etiqueta.

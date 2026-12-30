@@ -43,7 +43,7 @@ quedó en el puente 0.4.0.
   licencia y un autor provisionales. El usuario eligió **MIT** y dio permiso para un repositorio público aparte (este es
   privado). Repositorio público: `Matelani12/puente`, rama
   `main` (se rehace con `publicar.sh`; pidió subir directo a `main`). Autor: `Matelani12` (lo dijo él). La solicitud de registro es la nº 922 de sunrise-mods (pendiente el 30-12-2026 a las 01:15 UTC; se ve en
-  `registry/repositories/1517388601.toml`). La 0.11.0 (pantalla del conversor) está en `entrega/`, sin probar aún en el teléfono. La 0.10.0 (adaptadores y menú) está en `entrega/`, ya probada en el teléfono y subida a `Matelani12/puente`; al aceptarse el registro se publica esta y no la 0.9.0 (ver el final de `ESTADO.md`). **Falta** que acepten el repositorio en https://playsunrise.net/mods/submit (lo hace él) y la primera
+  `registry/repositories/1517388601.toml`). La 0.11.0 (pantalla del conversor) está probada por él y subida a `Matelani12/puente` (sin etiqueta: falta el registro nº 922). La 0.10.0 (adaptadores y menú) está en `entrega/`, ya probada en el teléfono y subida a `Matelani12/puente`; al aceptarse el registro se publica esta y no la 0.9.0 (ver el final de `ESTADO.md`). **Falta** que acepten el repositorio en https://playsunrise.net/mods/submit (lo hace él) y la primera
   versión (`cargo sunrise-mod release`). Pasos: `docs/modding/src/how-to/publish.md` de Starling.
   Español e inglés desde la 0.9.0 (`puente/src/idioma.rs`; una prueba avisa si un texto queda sin traducir).
 
