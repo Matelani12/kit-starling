@@ -87,6 +87,8 @@ ajenas = json.loads((out/"recetas_fuera.json").read_text()) if (out/"recetas_fue
 for k, v in ajenas.items(): lineas.append(f"{len(v)} recetas de su máquina `{k}`")
 objetos = json.loads((out/"objetos.json").read_text()) if (out/"objetos.json").is_file() else {}   # de objetos.py
 if objetos.get("sin"): lineas.append(f"{len(objetos['sin'])} herramientas o armaduras sin sus números ({', '.join(objetos['sin'][:4])}…)")
+inventadas = json.loads((out/"texturas.json").read_text()) if (out/"texturas.json").is_file() else []   # de texturas.py
+if inventadas: lineas.append(f"{len(inventadas)} texturas que el mod no trae, inventadas por parecido ({', '.join(x[0] for x in inventadas[:4])}): míralas")
 biomas = json.loads((out/"mundo.json").read_text()) if (out/"mundo.json").is_file() else {}   # de mundo.py
 if biomas.get("sin"): lineas.append(f"{biomas['sin']} cambios en los biomas que no se han sabido leer")
 if biomas: ALTA = [x for x in ALTA if "biomas" not in x[1]]

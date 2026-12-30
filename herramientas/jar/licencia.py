@@ -18,5 +18,6 @@ for n in z.namelist():
 if codigo:
     print(f"PARADO: el mod entero tiene derechos reservados o uso limitado, según {codigo}. Hace falta permiso del autor: LICENCIA_OK=1"); sys.exit(4)
 if malo and os.environ.get("REFERENCIA"): print(f"solo por referencia: partes cerradas según {malo}; conviene preguntar al autor antes de publicarlo")
+elif malo and os.environ.get("INVENTA"): print(f"dibujos cerrados según {malo}: el .smod lleva otros inventados y ninguno del original; conviene preguntar al autor antes de publicarlo")
 elif malo:
-    print(f"PARADO: hay partes con derechos reservados o uso limitado, según {malo}. Con REFERENCIA=1 el .smod no las lleva (apunta al .jar); con permiso del autor, LICENCIA_OK=1"); sys.exit(4)
+    print(f"PARADO: hay partes con derechos reservados o uso limitado, según {malo}. Con INVENTA=1 se hacen dibujos nuevos; con REFERENCIA=1 el .smod no las lleva (apunta al .jar); con permiso del autor, LICENCIA_OK=1"); sys.exit(4)

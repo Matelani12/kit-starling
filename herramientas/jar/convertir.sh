@@ -9,6 +9,7 @@ unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
 "$ST/target/release/sunrise-port-pack" check "$JAR" "$OUT" | sed -n 1p | cut -c1-250
 python3 -I "$H/propios.py" "$OUT" "$JAR" "$R"
 python3 -I "$H/limpiar.py" "$OUT/carry" | tail -9
+python3 -I "$H/texturas.py" "$OUT" "$R"
 python3 -I "$H/aldeas.py" "$OUT" "$JAR" "$R"
 python3 -I "$H/objetos.py" "$OUT" "$JAR" "$R"
 python3 -I "$H/mundo.py" "$OUT" "$JAR"
@@ -20,6 +21,7 @@ o = sys.argv[1]; c = json.load(open(o + "/check.json")); p = o + "/carry/sunrise
 if c.get("license") and not re.search(r"^license\s*=", t, re.M): open(p, "w").write(re.sub(r"^(version\s*=.*\n)", lambda m: m[1] + f"license = {json.dumps(c['license'])}\n", t, count=1, flags=re.M))
 P
 python3 -I "$H/informe.py" "$OUT" "$JAR" > "$OUT/informe.txt"
+[ -z "$INVENTA" ] || python3 -I "$H/inventar.py" "$OUT" "$JAR" "$R"
 [ -z "$REFERENCIA" ] || python3 -I "$H/referencia.py" "$OUT/carry" "$JAR" "$ST/target/release/cargo-sunrise-mod"
 cd "$OUT/carry"; M="$ST/target/release/cargo-sunrise-mod"
 hacer() { "$M" sunrise-mod "$1" > "$OUT/examen.txt" 2>&1; }
