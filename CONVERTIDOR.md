@@ -5,17 +5,14 @@ No traduce código: máquinas, menús, criaturas y mixins se quedan fuera. Dise�
 (una IA por mod y comparar con el original): `docs/modpacks.md` de Starling.
 
 ## Pasos (en el código de Starling, etiqueta v0.9.3)
-    cargo build --release -p sunrise-port-pack -p cargo-sunrise-mod     # unos 15 minutos
-    sunrise-port-pack check MOD.jar SALIDA                              # deja SALIDA/carry y check.json
-    python3 -I herramientas/jar/limpiar.py SALIDA/carry
-    python3 -I herramientas/jar/materiales.py SALIDA/carry MOD.jar .local/sunrise-client/26.3   # necesita `sunrise-prepare`
-    # añadir license y authors a SALIDA/carry/sunrise-mod.toml
-    cd SALIDA/carry && cargo-sunrise-mod sunrise-mod check && cargo-sunrise-mod sunrise-mod build
+    cargo build --release -p sunrise-port-pack -p cargo-sunrise-mod     # unos 15 minutos, una vez
+    # recursos del juego en .local/sunrise-client/26.3: `sunrise-prepare` (herramientas/montar.sh, otra rama)
+    herramientas/jar/convertir.sh MOD.jar SALIDA CARPETA_DE_STARLING    # segundos; deja el .smod
 
-`limpiar.py` hace falta: sin él, el examen rechazó el resultado (etiquetas y botines de bloques no convertidos) y los
-bloques salían sin nombre.
+`convertir.sh` llama en orden a `sunrise-port-pack check`, `propios.py` (declara los bloques con propiedades propias),
+`limpiar.py` (referencias sueltas, nombres) y `materiales.py` (dureza, sonido, herramienta), y pasa el examen.
 
-## Primera prueba: Macaw's Fences and Walls 1.2.1 (NeoForge, 26.3, MIT)
+## Primera prueba (antes de `propios.py`): Macaw's Fences and Walls 1.2.1 (NeoForge, 26.3, MIT)
 - 166 de 198 bloques, 208 recetas, 59 texturas, 14 idiomas. El examen de paquetes pasa.
 - Fuera, 32: puertas dobles y vallas metálicas apilables. Usan la propiedad propia `fencepart`: es código.
 - Sin su comportamiento: 5 clases de bloque (p. ej. el daño del alambre) y 3 de objeto (combustible, textos de ayuda).
@@ -27,7 +24,17 @@ bloques salían sin nombre.
   hierro, 25,6 s y 2,1 s; roble y seto se sueltan a mano. Los 166 se vuelven a colocar.
 - El `.smod` no se guarda aquí (es de otro autor); se rehace con estos pasos.
 
-## Segunda prueba: Beautify 3.7.6 (Fabric, 26.3, MIT), solo conversión
-- **2 de 66 bloques.** Los otros 64 (celosías, macetas colgantes…) tienen propiedades propias, sin plantilla de Minecraft.
-- El examen lo rechaza: 12 errores, cofres de botín que nombran objetos no convertidos. `limpiar.py` aún no los quita.
-- Siguiente mejora, la que más cuenta: declarar bloques con propiedades y formas propias, en vez de dejarlos fuera.
+## Con `propios.py` (30-12-2026)
+| Mod | Antes | Ahora |
+|---|---|---|
+| Macaw's Fences 1.2.1 (NeoForge) | 166 de 198 | 198 de 198 |
+| Beautify 3.7.6 (Fabric, MIT) | 2 de 66, rechazado | 66 de 66, aceptado |
+
+- **En el juego (Linux), los dos a la vez:** 264 de 264 colocados y con nombre, sin errores. Vistos en captura 5 de los
+  bloques nuevos de Macaw's y 16 estados de Beautify. A mano: puerta doble y persianas se abren y cierran; la valla
+  metálica no se suelta sin pico; el candelabro alumbra. Sin probar: teléfono y varios jugadores.
+- **Límites (son código del mod):** la puerta doble se coloca en mitades sueltas, siempre la de arriba y a la
+  izquierda; las vallas metálicas no cambian al apilarse; no se puede poner flores en celosías y macetas ni elegir
+  cuadro o libros; las lámparas no se apagan (por eso salen encendidas); nada cuelga del techo al colocarlo.
+- Las formas salen de las cajas del modelo: aproximadas si hay giros raros o más de 10 cajas.
+- Solo dos mods probados, los dos de decoración. Siguiente: los comportamientos, en Rust.
