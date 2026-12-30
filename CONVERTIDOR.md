@@ -238,3 +238,10 @@ clases, no por el nombre, y saca del código qué dispara, con qué fuerza, tama
   se recoge, rayo, daño y salto de la vaca, creativo, Infinidad, Poder, Empuje, Fuego, bajo el agua, volver a abrir el mundo. Compila para Android.
 - **Sin probar:** dar a otro jugador, que desaparezca al minuto, y los sonidos (el laboratorio no tiene).
 - **Límite de Starling 0.9.3:** los comandos (`/kill`, `/data`) no ven las entidades de los mods.
+
+## Alta de objetos en papel (`registro.py`)
+
+`objetos.py` ya no depende de que los números estén escritos al lado de cada objeto: `registro.py` ejecuta en papel el alta del mod
+(con las librerías que lleva dentro del jar y su configuración por defecto) y apunta qué propiedades se piden para cada objeto.
+Lo leído a la antigua queda de respaldo. En MoreOres+ los dos coinciden en los números, y el nuevo ve además rareza, resistencia al
+fuego y material de adornos. En SimpleOres pasa de 0 a 40 herramientas y armaduras de 40.

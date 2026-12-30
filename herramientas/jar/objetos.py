@@ -9,6 +9,8 @@ import copy, json, pathlib, re, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from altas import metodos
 from reconocer import entero
+from papel import Cosa, Obj
+from registro import Registro, con_librerias
 
 out, jar, rec = pathlib.Path(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3]); carry = out/"carry"
 leer = lambda p: json.loads(p.read_text(encoding="utf-8-sig"))
@@ -49,13 +51,26 @@ def etiqueta(x, tipo, ns):
     s = next((y[1] for y in valor.get(x[1:3], []) if y[0] == "s"), x[2].lower()); s = s if ":" in s else f"{ns}:{s}"
     for a in (s, "c:" + s.split(":")[1]):
         if (carry/f"data/{a.split(':')[0]}/tags/{tipo}/{a.split(':')[1]}.json").is_file(): return "#" + a
+def traduce_etiqueta(x, tipo, ns):   # lo mismo, de un valor ejecutado en papel
+    if isinstance(x, Cosa) and "." in x.que: return etiqueta(("c", *x.que.rsplit(".", 1), ""), tipo, ns)
+    s = R.nombre(x)
+    return next(("#" + a for a in (s, "c:" + s.split(":")[1]) if (carry/f"data/{a.split(':')[0]}/tags/{tipo}/{a.split(':')[1]}.json").is_file()), None) if s else None
 def herramienta(x, ns):
+    if x[1] == "@papel":
+        o = papel[x[2]]; mina, dura, rapido, extra, encanta, repara = o.args
+        return {"dura": dura, "encanta": encanta, "rapido": rapido, "extra": extra, "mina": traduce_etiqueta(mina, "block", ns), "repara": traduce_etiqueta(repara, "item", ns)} if dura else None
     if x[1].startswith("net/minecraft/"): return x[2].lower()   # un material de Minecraft
     f = crea(valor.get(x[1:3], []), "ToolMaterial")
     if not f: return None
     n, d = [y[1] for y in f if y[0] == "n"], [y[1] for y in f if y[0] == "f"]; t = [y for y in f if y[0] == "c" and y[3].endswith("TagKey;")]
     return {"dura": n[0], "encanta": n[-1], "rapido": d[0], "extra": d[1], "mina": etiqueta(t[0], "block", ns), "repara": etiqueta(t[-1], "item", ns)} if len(n) >= 2 and len(d) == 2 and t else None
 def armadura(x, ns):
+    if x[1] == "@papel":
+        o = papel[x[2]]; dura, mapa, encanta, son, duro, firme, repara, traje = o.args; son = son.que.rsplit(".", 1)[-1] if isinstance(son, Cosa) else ""
+        defensa = {k.que.rsplit(".", 1)[-1]: v for k, v in (getattr(mapa, "campos", {}).get("mapa") or {}).values() if isinstance(k, Cosa)}; s = R.nombre(traje)
+        return {"dura": dura, "encanta": encanta, "defensa": defensa, "duro": duro, "firme": firme, "repara": traduce_etiqueta(repara, "item", ns),
+                "traje": s if s and (carry/f"assets/{s.split(':')[0]}/equipment/{s.split(':')[1]}.json").is_file() else "minecraft:" + traje.que.rsplit(".", 1)[1].lower() if isinstance(traje, Cosa) and traje.que.startswith("net/minecraft/") else None,
+                "sonido": "minecraft:item.armor.equip_" + son.lower().removeprefix("armor_equip_") if son.startswith("ARMOR_EQUIP_") else None} if defensa else None
     if x[1].startswith("net/minecraft/"): return x[2].lower()
     f = crea(valor.get(x[1:3], []), "ArmorMaterial")
     if not f: return None
@@ -129,6 +144,10 @@ def hacer(i, f):
         elif x[2] == "rarity" and antes[0] == "c": c["minecraft:rarity"] = antes[2].lower()
         elif x[2] == "stacksTo" and antes[0] == "n": c["minecraft:max_stack_size"] = antes[1]
         elif x[2] == "durability" and antes[0] == "n" and not (mat or arm): c |= {"minecraft:max_damage": antes[1], "minecraft:damage": 0, "minecraft:max_stack_size": 1}
+        elif x[2] == "enchantable" and antes[0] == "n": c["minecraft:enchantable"] = {"value": max(1, antes[1])}
+        elif x[2] == "repairable" and antes[0] == "r" and antes[1]: c["minecraft:repairable"] = {"items": antes[1]}
+        elif x[2] == "trimMaterial" and antes[0] == "r" and antes[1]: c["minecraft:provides_trim_material"] = antes[1]
+        elif x[2] == "component" and antes[0] == "t": c["minecraft:tool"] = normal[antes[1]]["minecraft:tool"]
         elif x[2] == "food":
             g = f[:k]; q = next((y for y in reversed(g) if y[0] == "c" and y[3].endswith("/FoodProperties;")), None)
             if q and q[1].startswith("net/minecraft/"): 
@@ -146,6 +165,29 @@ for f in codigo:
     for a, b in zip(sitios, sitios[1:] + [len(f)]):
         i = cortos[f[a][1].split(":")[-1]]; trozo = f[a + 1:b]; fin = next((k for k, x in enumerate(trozo) if x[0] == "p"), len(trozo))
         if i not in hechos and (h := hacer(i, trozo[:fin])): hechos[i] = h
+# Lo que no está escrito al lado del objeto: se ejecuta en papel su alta (registro.py) y se leen las mismas fichas de lo que se pidió.
+papel, R = [], None
+def fichas_de(o):
+    f = []
+    def pon(x):
+        if isinstance(x, bool): pass
+        elif isinstance(x, float): f.append(("f", x))
+        elif isinstance(x, int): f.append(("n", x))
+        elif isinstance(x, Obj) and x.clase.endswith(("/ToolMaterial", "/ArmorMaterial")) and len(x.args) in (6, 8): papel.append(x); f.append(("c", "@papel", len(papel) - 1, x.clase + ";"))
+        elif isinstance(x, Obj) and x.clase.endswith("FoodProperties"): f.extend(y for k, v in zip(("nutrition", "saturation"), x.args) for y in (("f" if isinstance(v, float) else "n", v), ("m", "", k, "")))
+        elif isinstance(x, Obj) and (s := next((R.nombre(b[0]) for q in x.args if isinstance(q, Obj) for a, b in q.campos.get("pasos", []) if a == "setId"), None)): f.append(("r", s))
+        elif isinstance(x, Cosa) and x.que == "etiqueta": f.append(("r", traduce_etiqueta(x, "item", "")))
+        elif isinstance(x, Cosa) and x.que == "clave": f.append(("r", R.nombre(x)))
+        elif isinstance(x, Cosa) and x.que.endswith("ShearsItem.createToolProperties"): f.append(("t", "minecraft:shears"))
+        elif isinstance(x, Cosa) and re.fullmatch(r"[\w/$]+\.[A-Z][A-Z0-9_]*", x.que): c, n = x.que.rsplit(".", 1); f.append(("c", c, n, (c if c.endswith(("ToolMaterial", "ArmorType", "Rarity")) else "net/minecraft/world/item/ToolMaterial" if c.endswith("ToolMaterials") else "net/minecraft/x/ArmorMaterial" if c.endswith("ArmorMaterials") else "net/minecraft/x/FoodProperties" if c.endswith("/Foods") else c) + ";"))
+    for p in o.args if isinstance(o, Obj) else ():
+        for n, a in p.campos.get("pasos", []) if isinstance(p, Obj) else []:
+            for x in a: pon(x)
+            f.append(("m", "net/minecraft/world/item/Item$Properties", n, ""))
+    return f
+P, B, propias = con_librerias(jar); R = Registro(P, B)
+for i, o in R.todo(propias).items():
+    if i in objetos and (h := hacer(i, fichas_de(o))): v = hechos.get(i, (None, {})); hechos[i] = h[0] or v[0], v[1] | h[1]
 nombres = {k for p in carry.glob("assets/*/lang/*.json") for k in leer(p)}
 usados = set(re.findall(r'"([\w.-]+:[\w/.-]+)"', "".join(p.read_text(encoding="utf-8") for k in ("recipe", "loot_table", "tags", "villager_trade") for p in carry.glob(f"data/*/{k}/**/*.json"))))
 falsos = [i for i in objetos if f"item.{i.replace(':', '.')}" not in nombres and f"block.{i.replace(':', '.')}" not in nombres and i.split(":")[1] not in textos and i not in textos and i not in usados]
