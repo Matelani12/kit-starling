@@ -8,7 +8,7 @@ raiz = pathlib.Path(sys.argv[1])
 propio = re.search(r'^id\s*=\s*"([^"]+)"', (raiz / "sunrise-mod.toml").read_text(), re.M)[1]
 leer = lambda p: json.loads(p.read_text(encoding="utf-8"))
 def escribir(p, d): p.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-cuenta = dict.fromkeys(("archivos", "etiquetas", "texturas", "nombres"), 0)
+cuenta = dict.fromkeys(("archivos", "etiquetas", "texturas", "nombres", "modelos"), 0)
 
 def nombres(tipo):
     return {f"{ns.name}:{p.relative_to(ns/'sunrise'/tipo).with_suffix('').as_posix()}"
@@ -49,6 +49,30 @@ for p in raiz.glob("assets/*/models/**/*.json"):
                 d["textures"][k] = "minecraft:" + n; cambio = True; cuenta["texturas"] += 1
                 print(f"textura: {p.relative_to(raiz)}: {v} -> minecraft:{n}")
     if cambio: escribir(p, d)
+
+# 3b. Modelos que ya faltaban en el mod: si nadie usa el que los pide, fuera; si se usan, el más parecido.
+def existe(m):
+    ns, r = m.split(":", 1) if ":" in m else ("minecraft", m)
+    return not (raiz/"assets"/ns).is_dir() or ns == "minecraft" or (raiz/f"assets/{ns}/models/{r}.json").is_file()
+quien = lambda: [p for c in ("blockstates", "items", "models") for p in raiz.glob(f"assets/*/{c}/**/*.json")]
+while True:
+    usados = {x for p in quien() for x in re.findall(r'"([\w.-]+:(?:block|item)/[^"]+)"', p.read_text(encoding="utf-8"))}
+    sobra = [p for p in raiz.glob("assets/*/models/block/**/*.json") if (m := leer(p).get("parent")) and not existe(m)
+             and f"{p.relative_to(raiz/'assets').parts[0]}:{p.relative_to(raiz/'assets').as_posix().split('/models/')[1][:-5]}" not in usados]
+    for p in sobra: p.unlink(); cuenta["modelos"] += 1
+    if not sobra: break
+def comun(a, b): return next((i for i, (x, y) in enumerate(zip(a[::-1], b[::-1])) if x != y), min(len(a), len(b)))
+for p in quien():
+    s = nuevo = p.read_text(encoding="utf-8")
+    for m in sorted(set(re.findall(r'"(?:model|parent)"\s*:\s*"([^"]+)"', s))):
+        if existe(m): continue
+        ns, r = m.split(":", 1); carpeta = raiz/f"assets/{ns}/models/{r}.json"
+        otros = sorted(x.stem for x in carpeta.parent.glob("*.json")) if carpeta.parent.is_dir() else []
+        mejor = max(otros, key=lambda o: comun(o, carpeta.stem), default=None)
+        if mejor and comun(mejor, carpeta.stem) >= 6:
+            nuevo = nuevo.replace(f'"{m}"', f'"{m.rsplit("/", 1)[0]}/{mejor}"'); cuenta["modelos"] += 1
+            print(f"modelo que falta en el mod: {m} -> {mejor}")
+    if nuevo != s: p.write_text(nuevo, encoding="utf-8")
 
 # 4. Nombres: algunos mods llaman a sus bloques `item.mod.x`; Starling busca `block.mod.x`.
 for p in raiz.glob("assets/*/lang/*.json"):

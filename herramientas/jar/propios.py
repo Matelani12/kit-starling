@@ -25,7 +25,7 @@ def desmontar():
         fs = []
         for i, n in enumerate(x for x in z.namelist() if x.endswith(".class")):
             d = z.read(n)
-            if b"level/block/" in d:
+            if b"level/block/" in d or b"sounds/SoundEvent" in d:
                 f = pathlib.Path(tmp)/f"{i}.class"; f.write_bytes(d); fs.append(str(f))
         env = {k: v for k, v in os.environ.items() if k not in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS")}
         return subprocess.run(["javap", "-p", "-c", *fs], capture_output=True, text=True, env=env, cwd=tmp).stdout if fs else ""
@@ -99,6 +99,29 @@ for c, k in clases.items():
                 if info[q]["material"] not in ({}, mat): choque.add(q)
                 info[q]["material"] = mat
 for q in choque: info[q]["material"] = {}
+# Altas del estilo `new Clase(..."nombre"..., BlockSetType.X)`: clase, tipo de puerta y sonido propio de cada bloque.
+sonidos = {}   # (clase, CAMPO) -> id
+for c, k in clases.items():
+    for m in k["metodos"]:
+        if "static {}" not in m or "sounds/SoundEvent" not in "".join(k["metodos"]): continue
+        for t in re.finditer(r"// String (\S+)\n(?:(?!.*// String).*\n)*?.*putstatic\s+#\d+\s+// Field (?:(\S+?)\.)?(\w+):", m): sonidos[(t[2] or c, t[3])] = t[1]
+propios_sonidos = {f"{ns.name}:{x}" for ns in (raiz/"assets").iterdir() if (ns/"sounds.json").is_file() for x in leer(ns/"sounds.json")}
+def sonido_de(c):
+    while c in clases:
+        for m in clases[c]["metodos"]:
+            if "playSound:" not in m: continue
+            for a, b in re.findall(r"getstatic\s+#\d+\s+// Field (?:(\S+?)\.)?(\w+):", m):
+                for s in propios_sonidos:
+                    if s.split(":")[1] == sonidos.get((a or c, b), "").split(":")[-1]: return s
+        c = clases[c]["madre"]
+alta = {}
+for k in clases.values():
+    for m in k["metodos"]:
+        ns_ = [x for x in re.findall(r"// String (\S+)", m) if x in nombres]; q = re.findall(r'// Method (\S+)\."<init>":\(L\S*BlockBehaviour\$Properties;', m)
+        tipo = re.search(r"// Field \S*BlockSetType\.([A-Z_]+):", m)
+        if len(set(ns_)) == 1 and len(q) == 1: alta[ns_[0]] = {"clase": q[0], "tipo": tipo and tipo[1].lower(), "sonido": sonido_de(q[0])}
+escribir(salida/"altas.json", alta)
+
 def clase_de(props):
     hay = [(len(i["props"] - props), c) for c, i in info.items() if props <= i["props"]]
     return min(hay)[1] if hay else None
@@ -175,7 +198,7 @@ def formas(bs, v):
 def compacta(ks, tabla):
     if len({json.dumps(x) for x in tabla.values()}) == 1: return {"default": next(iter(tabla.values()))}
     return {"properties": ks, "values": tabla}
-huecos = 0
+huecos = formas_puerta = 0
 hechos, sin_clase, no = collections.Counter(), [], {}
 for ns in sorted((raiz/"assets").iterdir()):
     for f in sorted((ns/"blockstates").rglob("*.json")):
@@ -188,6 +211,14 @@ for ns in sorted((raiz/"assets").iterdir()):
                 tabla = formas(bs, v)
                 if any(x != [[0, 0, 0, 1, 1, 1]] for x in tabla[1].values()):
                     d["shapes"] = compacta(*tabla); d["properties"] = d.get("properties", {}) | {"occludes": False}; escribir(destino, d); huecos += 1
+            # Puertas y parecidos: el tipo da el sonido y si se abren a mano; la forma, si la clase tiene la suya.
+            a = alta.get(n, {}); cola = re.search(r"_(door|trapdoor|button|pressure_plate)$", d["template"]); antes = json.dumps(d)
+            if cola and a.get("tipo") and f"minecraft:{a['tipo']}{cola[0]}" in defecto: d["template"] = f"minecraft:{a['tipo']}{cola[0]}"
+            if cola and cola[1].endswith("door") and a.get("clase") in clases and "shapes" not in d and metodo(a["clase"], " getShape("):
+                ks, tabla = formas(bs, v); d["shapes"] = compacta(ks, tabla); formas_puerta += 1
+                if re.search(r"OPEN:.*\n(?:.*\n){0,3}?.*booleanValue.*\n.*ifeq.*\n.*Shapes\.empty", metodo(a["clase"], " getCollisionShape(")):
+                    i = ks.index("open"); d["collision_shapes"] = compacta(ks, {k: [] if k.split(",")[i] == "true" else x for k, x in tabla.items()})
+            if json.dumps(d) != antes: escribir(destino, d)
             continue
         if "variants" not in bs and "multipart" not in bs: no[n] = "formato desconocido"; continue
         c = clase_de(set(v)); i = info.get(c, {"props": set(), "defecto": {}, "opuesto": True, "material": {}, "luz": None})
@@ -222,4 +253,4 @@ for p in (salida/"outside/data").glob("*/recipe/**/*.json"):
     ns = p.relative_to(salida/"outside/data").parts[0]; r = leer(p); r.pop("type", None)
     if all(x in bloques for x in re.findall(rf'"({ns}:[\w/]+)"', json.dumps(r))):
         q = raiz/p.relative_to(salida/"outside"); q.parent.mkdir(parents=True, exist_ok=True); shutil.copy(p, q); vueltas += 1
-print(f"declarados {sum(hechos.values())}: {dict(hechos)}; con forma añadida {huecos}; recetas recuperadas {vueltas}; sin clase clara: {sin_clase}; no: {no}")
+print(f"declarados {sum(hechos.values())}: {dict(hechos)}; con forma añadida {huecos}; puertas con forma propia {formas_puerta}; recetas recuperadas {vueltas}; sin clase clara: {sin_clase}; no: {no}")
