@@ -1,0 +1,18 @@
+# v9en.py : todas las pantallas del vídeo, en inglés
+exec(open('/home/user/lab/scripts/v3en.py').read())
+M='/home/user/lab/VI/game/sunrise-mods/'
+json.dump({"reglas":[{"cada_segundos":5,"paga":{"mio:mana":5},"suma":{"puente:vida":1}}]},open(M+'puente-reglas.json','w'))
+json.dump({"mio:mana":{"nombre":"Mana","de":"marcador","dato":"mana","max":100}},open(M+'puente-adaptadores.json','w'))
+con('gamemode survival Jugador','reload'); time.sleep(4)
+con('scoreboard objectives add mana dummy','scoreboard players set Jugador mana 80','item replace entity Jugador weapon.mainhand with air','item replace block 2 151 -2 container.0 with raw_iron 64','item replace block 2 151 -2 container.1 with coal 8','tp Jugador 2.5 151 1.5')
+g('wait 10'); g('look 180 30'); g('wait 5'); g('command puente connect'); g('wait 15'); g('key escape tap'); time.sleep(3)
+g('command puente connect'); foto('dat0',18); toca(614,151); foto('dat1'); toca(219,98); foto('dat2'); toca(262,427); foto('dat3',15)
+g('key escape tap')
+con('fill -5 151 -2 -1 151 -2 air','setblock -5 151 -2 chest[facing=south]','setblock -4 151 -2 puente:conversor[facing=east]','setblock -3 151 -2 prueba_magia:cristal','tp Jugador -3.5 151 1.5','puente convierte objeto:minecraft:coal prueba_magia:mana 1 1'); g('wait 5'); con('item replace block -5 151 -2 container.0 with coal 64')
+g('look 180 25'); g('wait 4'); g('interact -4 151 -2')
+for i in range(4): foto(f'conv{i}',12 if i==0 else 5)
+g('key escape tap'); g('command puente jugador'); g('wait 15'); toca(262,427); toca(330,60); foto('jug2'); toca(200,123); foto('jug3'); toca(471,60); foto('jug4'); toca(200,183); foto('jug5'); toca(262,427); foto('jug6',15)
+g('key escape tap'); g('wait 4'); g('options mods'); g('click-at 100 16'); g('type puente')
+g('click-at 100 47'); g('wait 3'); g('click-at 429 251'); foto('men0',10)
+toca(520,427); toca(624,106); toca(624,64); foto('bot1'); toca(624,64); foto('bot2'); toca(624,106); foto('bot3')
+hoja()

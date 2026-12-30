@@ -1,6 +1,11 @@
 // node graba.js IDIOMA DESDE HASTA CARPETA [paso]
 const {chromium}=require('playwright'),fs=require('fs'),[,,id,d,h,dir,paso]=process.argv;
-const T={es:{g1:'Tienes muchos mods.',g2:'Pero no se hablan entre ellos.',lema:'Conecta tus mods',m1:'Distintos mods, distintas mecánicas.',m2:'Ahora trabajan juntos.',nuevo:'NUEVO',
+const T={en:{g1:'You have lots of mods.',g2:"But they don't talk to each other.",lema:'Connect your mods',m1:'Different mods, different mechanics.',m2:'Now they work together.',nuevo:'NEW',
+conv:['Turn one thing into another','The converter block turns coal, fluids or energy into mana, heat… and back.'],
+jug:['Link what you carry','Mana, thirst, health, effects: pick what it takes and what it gives. No typing.'],
+dat:["Connect mods that don't know Puente",'Look at the block, tap the number that changes and name it. Done.'],
+bot:['Made for phones','Turn mod keys into buttons on the screen.'],
+lista:['Links recipes from different mods','In English and Spanish','Free and open source'],para:'For Starling · by Matelani12',aviso:'Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.'},es:{g1:'Tienes muchos mods.',g2:'Pero no se hablan entre ellos.',lema:'Conecta tus mods',m1:'Distintos mods, distintas mecánicas.',m2:'Ahora trabajan juntos.',nuevo:'NUEVO',
 conv:['Cambia una cosa por otra','El bloque conversor convierte carbón, líquidos o energía en maná, calor… y al revés.'],
 jug:['Une lo que llevas','Maná, sed, vida, efectos: elige qué te quita y qué te da. Sin escribir nada.'],
 dat:['Conecta mods que no conocen Puente','Mira el bloque, toca el número que cambia y ponle nombre. Listo.'],
