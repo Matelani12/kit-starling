@@ -18,5 +18,9 @@ bloques salían sin nombre.
 - 166 de 198 bloques, 208 recetas, 59 texturas, 14 idiomas. El examen de paquetes pasa.
 - Fuera, 32: puertas dobles y vallas metálicas apilables. Usan la propiedad propia `fencepart`: es código.
 - Sin su comportamiento: 5 clases de bloque (p. ej. el daño del alambre) y 3 de objeto (combustible, textos de ayuda).
-- **Sin probar en el juego**, ni en Linux ni en el teléfono.
+- **En el juego (Linux, 30-12-2026):** los 166 se colocan; unión, puertas, una receta, 6 botines y salir y volver, bien.
+  Aspecto mirado en una muestra de cada familia. Sin probar: teléfono, español, menú creativo, redstone, varios jugadores.
+- **Defecto:** los de piedra y metal se comportan como madera (se rompen con la mano y sueltan el bloque). El
+  convertidor elige la plantilla solo por las propiedades del estado (`sunrise-port-pack/src/carry.rs:238`): 125
+  `oak_fence` y 41 `oak_fence_gate`. Sin arreglar.
 - El `.smod` no se guarda aquí (es de otro autor); se rehace con estos pasos.
