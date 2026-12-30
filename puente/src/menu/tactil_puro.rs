@@ -1,6 +1,6 @@
 //! Los botones táctiles sin el juego: qué textos pueden ser teclas y la distribución con sus botones.
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 /// El juego no admite más botones propios que estos.
 const TOPE: usize = 64;
@@ -18,13 +18,16 @@ pub struct Boton {
     pub nombre: String,
 }
 
-/// Lo que el puente ha puesto.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Puestos {
-    /// La última vez: `mod:tecla` → la que pulsaba.
-    pub ahora: BTreeMap<String, String>,
-    /// Desde siempre: la que pulsa y su texto. La distribución activa puede ser aún la de antes de quitarlos.
-    pub todos: BTreeSet<(String, String)>,
+/// Los botones del puente llevan una marca en el color de su sombra, que no se dibuja y el juego guarda tal
+/// cual: transparente, `9E` y un resumen de `mod:tecla`. Así se reconocen aunque el jugador los cambie.
+fn marca(id: &str) -> u64 {
+    let resumen = id.bytes().fold(0x811C_9DC5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
+    0x009E_0000 | u64::from((resumen >> 16) ^ (resumen & 0xFFFF))
+}
+
+fn marcas(boton: &Value) -> BTreeSet<u64> {
+    let sitios = boton["layouts"].as_array().into_iter().flatten();
+    sitios.filter_map(|p| p["shadow_color"].as_u64()).filter(|c| c >> 16 == 0x9E).collect()
 }
 
 /// Los nombres internos que puede tener la tecla de ese texto. Vacío si no parece de una tecla.
@@ -102,36 +105,17 @@ fn corto(t: &str, letras: usize) -> String {
     trozo[..hasta].trim_end().to_owned()
 }
 
-/// La distribución con un botón por cada tecla, lo que se puso y cuántas no cupieron.
-/// Los botones que ya estaban se quedan donde el jugador los dejó.
-pub fn distribucion(base: &str, puestos: &Puestos, botones: &[Boton], id: &str, explica: &str) -> Result<(String, Puestos, usize), String> {
+/// La distribución con un botón por cada tecla y cuántas no cupieron. Los botones del puente que ya
+/// estaban siguen como el jugador los dejó, y los que son suyos no se tocan.
+pub fn distribucion(base: &str, botones: &[Boton], id: &str, explica: &str) -> Result<(String, usize), String> {
     let mut v: Value = serde_json::from_str(base).map_err(|e| e.to_string())?;
     let todo: &mut Map<String, Value> = v.as_object_mut().ok_or("no es un objeto JSON")?;
-    let mut suyos: Vec<Value> = match todo.get("custom_buttons") {
+    let hay = match todo.get("custom_buttons") {
         None => Vec::new(),
         Some(Value::Array(a)) => a.clone(),
         Some(_) => return Err("«custom_buttons» no es una lista".into()),
     };
-    // Los míos están al final: los que añadió él con la misma tecla no se tocan.
-    let mut sitios: BTreeMap<&str, Value> = BTreeMap::new();
-    let mut vistas: BTreeMap<&str, Value> = BTreeMap::new();
-    for (cual, clave) in &puestos.ahora {
-        if !vistas.contains_key(clave.as_str()) {
-            let Some(i) = suyos.iter().rposition(|b| b["key"] == clave.as_str()) else { continue };
-            vistas.insert(clave, suyos.remove(i)["layouts"].take());
-        }
-        sitios.insert(cual, vistas[clave.as_str()].clone());
-    }
-    let texto = |b: &Value, k: &str| b[k].as_str().unwrap_or_default().to_owned();
-    suyos.retain(|b| !puestos.todos.contains(&(texto(b, "key"), texto(b, "custom_label"))));
-    let filas = todo.get("layouts").and_then(Value::as_array).cloned().unwrap_or_default();
-    let mut ocupado: Vec<[f64; 4]> = filas.iter().filter_map(Value::as_array).flatten().filter_map(ocupa).collect();
-    let de_boton = |l: &Value| l.as_array().into_iter().flatten().filter_map(ocupa).collect::<Vec<_>>();
-    ocupado.extend(suyos.iter().flat_map(|b| de_boton(&b["layouts"])));
-    ocupado.extend(botones.iter().filter_map(|b| sitios.get(b.id.as_str())).flat_map(de_boton));
-    if let Some([x, y]) = todo.get("floating_menu_pos").and_then(|p| Some([p[0].as_f64()?, p[1].as_f64()?])) {
-        ocupado.push([x - 0.04, y - 0.05, 0.08, 0.1]);
-    }
+    let (mut mios, suyos): (Vec<Value>, Vec<Value>) = hay.into_iter().partition(|b| !marcas(b).is_empty());
     // Una tecla compartida por dos mods es un solo botón con los dos nombres.
     let mut juntos: Vec<(&str, Vec<&Boton>)> = Vec::new();
     for b in botones {
@@ -140,30 +124,47 @@ pub fn distribucion(base: &str, puestos: &Puestos, botones: &[Boton], id: &str, 
             None => juntos.push((&b.clave, vec![b])),
         }
     }
-    let (mut ahora, mut sobran) = (Puestos { ahora: BTreeMap::new(), todos: puestos.todos.clone() }, 0);
-    for (clave, quienes) in juntos {
-        let guardado = quienes.iter().find_map(|b| sitios.get(b.id.as_str()).filter(|l| l.is_array()).cloned());
-        let sitio = guardado.or_else(|| {
-            let c = hueco(&ocupado)?;
-            let p = nuevo(c);
-            ocupado.extend(ocupa(&p));
-            Some(json!([p, p, p]))
-        });
-        let Some(sitio) = sitio.filter(|_| suyos.len() < TOPE) else {
+    // Primero los que ya tienen sitio: los nuevos van a los huecos que dejan.
+    let viejos: Vec<Option<Value>> = juntos
+        .iter()
+        .map(|(_, quienes)| {
+            let i = mios.iter().position(|m| quienes.iter().any(|b| marcas(m).contains(&marca(&b.id))))?;
+            Some(mios.remove(i))
+        })
+        .collect();
+    let filas = todo.get("layouts").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut ocupado: Vec<[f64; 4]> = filas.iter().filter_map(Value::as_array).flatten().filter_map(ocupa).collect();
+    ocupado.extend(suyos.iter().chain(viejos.iter().flatten()).filter_map(|b| b["layouts"].as_array()).flatten().filter_map(ocupa));
+    if let Some([x, y]) = todo.get("floating_menu_pos").and_then(|p| Some([p[0].as_f64()?, p[1].as_f64()?])) {
+        ocupado.push([x - 0.04, y - 0.05, 0.08, 0.1]);
+    }
+    let (mut salen, mut sobran) = (suyos, 0);
+    for ((clave, quienes), viejo) in juntos.into_iter().zip(viejos) {
+        let sitio = || {
+            let p = nuevo(hueco(&ocupado)?);
+            Some(json!({"layouts": [p, p, p]}))
+        };
+        let Some(mut boton) = viejo.or_else(sitio).filter(|_| salen.len() < TOPE) else {
             sobran += quienes.len();
             continue;
         };
-        // El juego encoge el texto hasta que cabe: uno largo no se leería.
-        let letras = if quienes.len() > 1 { 9 } else { 15 };
-        let nombre = quienes.iter().map(|b| corto(&b.nombre, letras)).collect::<Vec<_>>().join(" / ");
-        suyos.push(json!({"key": clave, "custom_label": nombre, "layouts": sitio}));
-        ahora.todos.insert((clave.to_owned(), nombre));
-        ahora.ahora.extend(quienes.iter().map(|b| (b.id.clone(), clave.to_owned())));
+        let suyas: Vec<u64> = quienes.iter().take(3).map(|b| marca(&b.id)).collect();
+        if marcas(&boton) != suyas.iter().copied().collect() {
+            // El juego encoge el texto hasta que cabe: uno largo no se leería.
+            let letras = if quienes.len() > 1 { 9 } else { 15 };
+            boton["custom_label"] = json!(quienes.iter().map(|b| corto(&b.nombre, letras)).collect::<Vec<_>>().join(" / "));
+        }
+        boton["key"] = json!(clave);
+        for (i, p) in boton["layouts"].as_array_mut().into_iter().flatten().enumerate() {
+            ocupado.extend(ocupa(p));
+            p["shadow_color"] = json!(suyas.get(i).unwrap_or(&suyas[0]));
+        }
+        salen.push(boton);
     }
-    for (k, x) in [("custom_buttons", json!(suyos)), ("preset_id", json!(id)), ("active_profile", json!(id)), ("preset_name", json!("Puente")), ("preset_description", json!(explica))] {
+    for (k, x) in [("custom_buttons", json!(salen)), ("preset_id", json!(id)), ("active_profile", json!(id)), ("preset_name", json!("Puente")), ("preset_description", json!(explica))] {
         todo.insert(k.to_owned(), x);
     }
-    serde_json::to_string_pretty(&v).map(|t| (t, ahora, sobran)).map_err(|e| e.to_string())
+    serde_json::to_string_pretty(&v).map(|t| (t, sobran)).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -174,9 +175,14 @@ mod pruebas {
         Boton { id: id.into(), clave: clave.into(), nombre: id.to_uppercase() }
     }
 
-    fn sitio(texto: &str, clave: &str) -> [f64; 4] {
-        let v: Value = serde_json::from_str(texto).unwrap();
-        ocupa(&v["custom_buttons"].as_array().unwrap().iter().rfind(|x| x["key"] == clave).unwrap()["layouts"][0]).unwrap()
+    fn pon(base: &str, botones: &[Boton]) -> Vec<Value> {
+        let (t, sobran) = distribucion(base, botones, "puente", "x").unwrap();
+        assert_eq!(sobran, 0);
+        serde_json::from_str::<Value>(&t).unwrap()["custom_buttons"].as_array().unwrap().clone()
+    }
+
+    fn con(botones: &[Value]) -> String {
+        json!({"custom_buttons": botones}).to_string()
     }
 
     #[test]
@@ -200,34 +206,52 @@ mod pruebas {
         let base = r#"{"otra": 7, "layouts": [[{"center": [0.92, 0.2], "size": 0.16}]], "floating_menu_pos": [0.44, 0.05],
             "custom_buttons": [{"key": "g", "custom_label": "mio", "layouts": [{"center": [0.06, 0.15], "size": 0.1}]}]}"#;
         let botones: Vec<Boton> = (0..9).map(|i| b(&format!("m:{i}"), &format!("t{i}"))).chain([b("n:g", "g"), b("o:g", "g")]).collect();
-        let (t, puestos, sobran) = distribucion(base, &Puestos::default(), &botones, "puente", "x").unwrap();
-        let v: Value = serde_json::from_str(&t).unwrap();
-        assert_eq!((v["otra"].clone(), v["preset_id"].clone(), sobran, puestos.ahora.len()), (json!(7), json!("puente"), 0, 11));
-        let suyos = v["custom_buttons"].as_array().unwrap();
-        assert_eq!((suyos.len(), suyos[0]["custom_label"].clone(), suyos[10]["custom_label"].clone()), (11, json!("mio"), json!("N:G / O:G")));
-        let mut r: Vec<[f64; 4]> = suyos.iter().map(|x| ocupa(&x["layouts"][0]).unwrap()).collect();
+        let v: Value = serde_json::from_str(&distribucion(base, &botones, "puente", "x").unwrap().0).unwrap();
+        assert_eq!((&v["otra"], &v["preset_id"]), (&json!(7), &json!("puente")));
+        let salen = v["custom_buttons"].as_array().unwrap();
+        assert_eq!((salen.len(), &salen[0]["custom_label"], &salen[10]["custom_label"]), (11, &json!("mio"), &json!("N:G / O:G")));
+        let mut r: Vec<[f64; 4]> = salen.iter().map(|x| ocupa(&x["layouts"][0]).unwrap()).collect();
         r.push(ocupa(&v["layouts"][0][0]).unwrap());
         for (i, a) in r.iter().enumerate() {
             assert!(a[0] >= 0.0 && a[0] + a[2] <= 1.0 && a[1] + a[3] <= 1.0, "{a:?}");
             assert!(r[i + 1..].iter().all(|b| !chocan(a, b)), "{a:?}");
         }
-        // Él mueve uno, cambia otra tecla y quita el resto: lo suyo se queda.
-        let mut w = v.clone();
-        w["custom_buttons"][1]["layouts"][0]["center"] = json!([0.5, 0.5]);
-        let (t, puestos, _) = distribucion(&w.to_string(), &puestos, &[b("m:0", "z"), b("m:1", "t1")], "puente", "x").unwrap();
-        assert_eq!((sitio(&t, "z")[1], sitio(&t, "t1")), (0.5 - ALTO / 2.0, r[2]));
-        assert_eq!(puestos.ahora, BTreeMap::from([("m:0".into(), "z".into()), ("m:1".into(), "t1".into())]));
-        // Quitar uno y ponerlo otra vez sin haber vuelto a elegir la distribución no lo repite.
-        let (_, sin, _) = distribucion(&t, &puestos, &[b("m:0", "z")], "puente", "x").unwrap();
-        let (otra, ..) = distribucion(&t, &sin, &[b("m:0", "z"), b("m:1", "t1")], "puente", "x").unwrap();
-        assert_eq!(serde_json::from_str::<Value>(&otra).unwrap()["custom_buttons"].as_array().unwrap().len(), 3);
-        // Sin ninguno queda solo lo que ya era suyo.
-        let (t, ..) = distribucion(&t, &puestos, &[], "puente", "x").unwrap();
-        assert_eq!(serde_json::from_str::<Value>(&t).unwrap()["custom_buttons"], json!([suyos[0]]));
-        // Lo que no cabe se cuenta; lo que no se entiende no se toca.
+    }
+
+    #[test]
+    fn lo_que_cambia_el_jugador_se_queda() {
+        let mut hay = pon("{}", &[b("m:0", "a"), b("m:1", "b")]);
+        hay[0]["layouts"][0]["center"] = json!([0.5, 0.5]);
+        hay[0]["custom_label"] = json!("hola");
+        hay[0]["always_visible"] = json!(true);
+        // Añade uno propio con la misma tecla, y el mod cambia la suya.
+        let propio = json!({"key": "a", "custom_label": "M:0", "layouts": [{"center": [0.1, 0.9], "size": 0.1, "shadow_color": 0x9600_0000_u32}]});
+        hay.push(propio.clone());
+        let sale = pon(&con(&hay), &[b("m:0", "z"), b("m:1", "b")]);
+        assert_eq!((sale.len(), &sale[0], &sale[2]), (3, &propio, &hay[1]));
+        let mut esperado = hay[0].clone();
+        esperado["key"] = json!("z");
+        assert_eq!(sale[1], esperado);
+        // Quitar uno y ponerlo sobre la distribución de antes no lo repite; sin ninguno queda lo suyo.
+        assert_eq!(pon(&con(&hay), &[b("m:1", "b")]).len(), 2);
+        assert_eq!(pon(&con(&hay), &[b("m:0", "a"), b("m:1", "b")]).len(), 3);
+        assert_eq!(pon(&con(&hay), &[]), [propio]);
+    }
+
+    #[test]
+    fn dos_mods_que_dejan_de_compartir() {
+        let junto = pon("{}", &[b("m:0", "a"), b("n:0", "a")]);
+        let sale = pon(&con(&junto), &[b("m:0", "a"), b("n:0", "c")]);
+        assert_eq!((sale.len(), &sale[0]["custom_label"], &sale[1]["custom_label"]), (2, &json!("M:0"), &json!("N:0")));
+        assert_ne!(sale[0]["layouts"], sale[1]["layouts"]);
+        assert!(!chocan(&ocupa(&sale[0]["layouts"][0]).unwrap(), &ocupa(&sale[1]["layouts"][0]).unwrap()));
+        assert_eq!(pon(&con(&sale), &[b("m:0", "a"), b("n:0", "a")])[0]["custom_label"], "M:0 / N:0");
+    }
+
+    #[test]
+    fn lo_que_no_cabe_o_no_se_entiende() {
         let muchos: Vec<Boton> = (0..99).map(|i| b(&format!("m:{i}"), &format!("t{i}"))).collect();
-        let (_, p, sobran) = distribucion("{}", &Puestos::default(), &muchos, "puente", "x").unwrap();
-        assert_eq!((p.ahora.len(), sobran), (48, 51));
-        assert!(distribucion("[]", &Puestos::default(), &[], "p", "x").is_err() && distribucion(r#"{"custom_buttons": 1}"#, &Puestos::default(), &[], "p", "x").is_err());
+        assert_eq!(distribucion("{}", &muchos, "puente", "x").unwrap().1, 51);
+        assert!(distribucion("[]", &[], "p", "x").is_err() && distribucion(r#"{"custom_buttons": 1}"#, &[], "p", "x").is_err());
     }
 }

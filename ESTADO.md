@@ -458,3 +458,5 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - El juego no da la lista de teclas de los mods: se sacan los nombres de sus `lang/en_us.json` y de `sunrise-mods.txt`, y se prueba cada uno con `mod_key_mapping`.
 - `pruebas/tactil/`: `comprobador/` compila el `layout.rs` y `custom.rs` reales de Starling para leer lo que escribe el puente (los botones táctiles solo se dibujan en Android).
 - El disco del laboratorio se llena con `*/home/.sunrise-cache` de las partidas de prueba: se pueden borrar.
+- Cada botón del puente lleva una marca en `shadow_color` (transparente, `9E` y resumen de `mod:tecla`): el juego la conserva en los dos estilos (`third_key` lo borra en MCPE).
+- Unidad 84/84, reales 17 OK y 0 FALLO, adaptadores exactos, Android OK, examen bien. Revisado por un agente Sonnet (5 fallos, corregidos).

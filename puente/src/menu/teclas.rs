@@ -1,7 +1,7 @@
 //! Botones táctiles para las teclas de los mods. Hace una distribución aparte, «Puente», que se elige en
 //! el menú táctil del propio juego: la del jugador no se toca, y volver a ella los quita.
 use super::tactil::{self, BLANCO, GRIS, PIEDRA, ROJO, Tactil, VERDE, corta};
-use super::tactil_puro::{Boton, Puestos, cambiadas, distribucion, posibles};
+use super::tactil_puro::{Boton, cambiadas, distribucion, posibles};
 use super::{puro, tr};
 use crate::formas::{escribir_texto, leer_texto};
 use mod_api::serde_json::{self, Value, json};
@@ -107,7 +107,7 @@ fn buscar(host: &dyn ClientHost) -> Vec<Tecla> {
     for (m, _) in hay.keys() {
         *cuantas.entry(m.clone()).or_default() += 1;
     }
-    let elegidas = leer_apuntes(host).0;
+    let elegidas = leer_apuntes(host);
     let mut teclas: Vec<Tecla> = hay
         .into_iter()
         .filter_map(|((m, id), texto)| {
@@ -131,11 +131,10 @@ fn buscar(host: &dyn ClientHost) -> Vec<Tecla> {
     teclas
 }
 
-/// Lo elegido otra vez y lo que se puso entonces.
-fn leer_apuntes(host: &dyn ClientHost) -> (BTreeMap<String, bool>, Puestos) {
+/// Lo elegido otra vez.
+fn leer_apuntes(host: &dyn ClientHost) -> BTreeMap<String, bool> {
     let v: Value = std::fs::read_to_string(apuntes(host)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    let puestos = Puestos { ahora: serde_json::from_value(v["puestos"].clone()).unwrap_or_default(), todos: serde_json::from_value(v["todos"].clone()).unwrap_or_default() };
-    (serde_json::from_value(v["teclas"].clone()).unwrap_or_default(), puestos)
+    serde_json::from_value(v["teclas"].clone()).unwrap_or_default()
 }
 
 /// Dice cuántas no cupieron.
@@ -147,19 +146,18 @@ fn guardar(host: &dyn ClientHost, teclas: &[Tecla]) -> Result<usize, String> {
     let archivo = carpeta.join(format!("{ID}.json"));
     let mia = leer_texto(&archivo)?;
     let botones: Vec<Boton> = teclas.iter().filter(|t| t.si).map(|t| t.boton.clone()).collect();
-    let mut puestos = if mia.is_some() { leer_apuntes(host).1 } else { Puestos::default() };
     let mut sobran = 0;
     if !botones.is_empty() || mia.is_some() {
         // Con la mía puesta, la buena es la activa: ahí está lo último que movió.
         let base = if mia.is_some() && v["preset_id"] == ID { activa } else { mia.or(activa) };
         let base = base.map_or_else(|| leer_texto(&carpeta.join("default.json")), |t| Ok(Some(t)))?;
         let base = base.ok_or_else(|| tr(host, "puente.teclas.abre_antes"))?;
-        let (texto, ahora, no_caben) = distribucion(&base, &puestos, &botones, ID, &tr(host, "puente.teclas.explica"))?;
+        let (texto, no_caben) = distribucion(&base, &botones, ID, &tr(host, "puente.teclas.explica"))?;
         escribir_texto(&archivo, &texto)?;
-        (puestos, sobran) = (ahora, no_caben);
+        sobran = no_caben;
     }
     let elegidas: BTreeMap<&str, bool> = teclas.iter().filter(|t| t.puede).map(|t| (t.boton.id.as_str(), t.si)).collect();
-    escribir_texto(&apuntes(host), &json!({"teclas": elegidas, "puestos": puestos.ahora, "todos": puestos.todos}).to_string())?;
+    escribir_texto(&apuntes(host), &json!({"teclas": elegidas}).to_string())?;
     Ok(sobran)
 }
 

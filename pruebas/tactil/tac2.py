@@ -9,7 +9,9 @@ if json.load(open(A))['preset_id']!='puente': T('elige',H,'mcpe','puente')
 # el jugador mueve «f» y añade uno suyo con la tecla b
 v=json.load(open(A)); 
 for x in v['custom_buttons'][0]['layouts']: x['center']=[0.5,0.5]
-v['custom_buttons'].insert(0,dict(v['custom_buttons'][1],custom_label='mio')); json.dump(v,open(A,'w'))
+m=json.loads(json.dumps(v['custom_buttons'][1])); m['custom_label']='mio'
+for x in m['layouts']: x['shadow_color']=0x96000000
+v['custom_buttons'].append(m); json.dump(v,open(A,'w'))
 g('click-at 200 61'); guarda()            # quita baubles: queda el suyo
 g('click-at 200 61'); guarda()            # vuelve
 g('click-at 134 224'); guarda(); g(f'screenshot {L}t5.png'); print(T('elige',H,'mcpe','puente'))
