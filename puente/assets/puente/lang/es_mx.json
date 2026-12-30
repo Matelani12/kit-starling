@@ -1,6 +1,9 @@
 {
  "block.puente.conversor": "Conversor del puente",
  "puente.menu.titulo": "Puente: mods conectados",
+ "puente.menu.boton": "Menú de Puente",
+ "puente.menu.abrir": "Abrir",
+ "puente.menu.abrir2": "Abrir",
  "puente.menu.ayuda": "Toca un mod para que el puente lo conecte o lo deje en paz",
  "puente.menu.de_otro": "Este mundo es de otro servidor: aquí decide el servidor",
  "puente.menu.con": "Se une con: %s",

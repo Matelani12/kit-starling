@@ -121,9 +121,14 @@ impl Hooks for Puente {
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut mod_api::ClientTickPostEvent) {
+        menu::turno(host);
         menu::conversor::turno(host);
         menu::jugador::turno(host);
         menu::conectar::turno(host);
+    }
+
+    fn setting_changed(&self, _: &dyn mod_api::Host, event: &mut mod_api::SettingChangedEvent<'_>) {
+        menu::ajuste(event.key);
     }
 
     fn screen_init_post(&self, host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
@@ -213,6 +218,12 @@ impl Hooks for Puente {
                 Ok(1)
             }));
         }
+        event.commands.push(Command::new("puente menu").executes(|host: &mut dyn ServerHost, source: &CommandSource, _| {
+            if !matches!(source, CommandSource::Player { player, .. } if formas::jugador::abrir_menu(host, *player)) {
+                decir(host, source, vec!["Esa orden la tiene que dar un jugador".to_owned()]);
+            }
+            Ok(1)
+        }));
         for uso in ["puente jugador", "puente player"] {
             event.commands.push(Command::new(uso).executes(|host: &mut dyn ServerHost, source: &CommandSource, _| {
                 // Sin la pantalla (un puente más viejo), se cuenta en el chat.

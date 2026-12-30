@@ -79,7 +79,7 @@ Vale también para lo que lleva el jugador. En vez de `bloques`, pon de dónde s
 - `"de": "marcador"`: un marcador de `/scoreboard`; `dato` es su nombre. `{"nombre": "Maná", "de": "marcador", "dato": "mana", "max": 100}`
 - `"de": "jugador"`: los datos sueltos que muchos mods dejan en cada jugador (`NeoForgeData`).
 
-El jugador puede hacerlo todo **tocando** (con los trucos activados): Opciones → Mods → Puente → Config → «Conectar datos», o
+El jugador puede hacerlo todo **tocando** (con los trucos activados): `/puente menu` → «Conectar datos», o
 `/puente conecta`. Sale lo que guarda el bloque que miras y lo que llevas tú. Usa la cosa y vuelve a abrirla: lo que cambió sale
 arriba, en amarillo. Tócalo, elige un nombre y cuánto cabe, y ya sale en el conversor o en las mecánicas del jugador.
 Un mod que solo lleva sus números por dentro (sin marcador ni datos a la vista) no se puede leer: ese tiene que hablar con el puente (parte 2).
@@ -101,8 +101,7 @@ Toca el conversor con la mano. Verás cada cambio posible entre el bloque de det
 
 ## 6. La pantalla de las mecánicas del jugador
 
-Une lo que lleva cada jugador (maná, sed, vida, comida, niveles…). Se abre con `/puente jugador`, o en Opciones → Mods → Puente →
-Config → **Mecánicas del jugador**. Arriba sale cuánto tienes de cada cosa.
+Une lo que lleva cada jugador (maná, sed, vida, comida, niveles…). Se abre con `/puente jugador`, o en `/puente menu` → **Mecánicas del jugador**. Arriba sale cuánto tienes de cada cosa.
 
 - **Nueva** (con los trucos activados): elige **Cuándo** pasa (cada cierto tiempo, mientras te agachas o al ocurrir algo de cualquier mod),
   qué **Te quita**, qué **Te da** (también efectos, como Velocidad) y, si quieres, **Solo si** tienes más o menos de algo. Abajo lees la regla entera.
@@ -112,7 +111,7 @@ Tu mod no tiene que hacer nada: basta con que ofrezca su cantidad (`"donde": "ju
 
 ## 7. Botones táctiles para las teclas de los mods
 
-En un teléfono no hay teclado. En Opciones → Mods → Puente → Config → **Botones táctiles** sale cada tecla de tus mods:
+En un teléfono no hay teclado. En `/puente menu` → **Botones táctiles** sale cada tecla de tus mods:
 
 1. Deja en **Sí** las que quieras como botón y toca **Guardar**.
 2. En el menú de controles táctiles del juego elige la distribución **Puente**. Es una copia de la tuya con esos botones, y ahí mismo puedes moverlos.

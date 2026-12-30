@@ -344,7 +344,8 @@ el registro del juego no se traducen. Órdenes en inglés: `why`, `mechanics`, `
 
 ## Menú (desde la 0.10.0)
 
-Opciones → Mods → Puente → Config: los mods con los que se une cada uno y un interruptor. Escribe `mods` en
+Desde la 0.17.1: `/puente menu`, o en Starling Opciones → Mods → Ajustes (al lado de Puente) → «Menú de Puente: Abrir».
+En Sunrise de PC: Opciones → Mods → Puente → Config. Salen los mods con los que se une cada uno y un interruptor. Escribe `mods` en
 `sunrise-mods/puente-excepciones.json` y recarga al cerrarlo. En el servidor de otro solo se mira.
 
 ## Pantalla del conversor (desde la 0.11.0)

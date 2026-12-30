@@ -58,6 +58,9 @@ pub fn pedir_abrir(host: &mut dyn ClientHost) -> bool {
 /// Llega del servidor: al pedirla, y como respuesta a cada petición.
 pub fn llegar(host: &mut dyn ClientHost, texto: &str) {
     let Ok(mut vista) = serde_json::from_str::<Value>(texto) else { return };
+    if vista["menu"] == true {
+        return super::pedir_menu();
+    }
     let abre = vista["abre"] == true;
     // Con otra delante no se abre encima.
     if (!abre && !es_esta()) || super::conversor::es_esta() || super::conectar::es_esta() {

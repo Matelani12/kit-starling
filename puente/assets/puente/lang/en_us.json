@@ -1,6 +1,9 @@
 {
  "block.puente.conversor": "Bridge Converter",
  "puente.menu.titulo": "Puente: connected mods",
+ "puente.menu.boton": "Puente menu",
+ "puente.menu.abrir": "Open",
+ "puente.menu.abrir2": "Open",
  "puente.menu.ayuda": "Tap a mod to let Puente connect it or leave it alone",
  "puente.menu.de_otro": "This world belongs to another server: the server decides",
  "puente.menu.con": "Connects with: %s",

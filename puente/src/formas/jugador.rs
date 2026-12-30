@@ -56,6 +56,11 @@ pub fn abrir(host: &mut dyn ServerHost, jugador: PlayerRef) -> bool {
     enviar(host, jugador, true, None, "")
 }
 
+/// Que se abra el menú en el aparato de ese jugador; `false` si no lo tiene.
+pub fn abrir_menu(host: &mut dyn ServerHost, jugador: PlayerRef) -> bool {
+    VISTA.get().is_some_and(|v| v.send(host, jugador, &Vista { textos: vec![json!({"menu": true}).to_string()] }).is_ok())
+}
+
 /// `creada`: respuesta a «crea», si salió bien.
 fn enviar(host: &mut dyn ServerHost, jugador: PlayerRef, abre: bool, creada: Option<bool>, aviso: &str) -> bool {
     let Some(envio) = VISTA.get() else { return false };

@@ -11,7 +11,7 @@ quedó en el puente 0.4.0.
 
 | Pieza | Versión | Dónde está | Teléfono |
 |---|---|---|---|
-| Puente | 0.17.0 | `puente/`, `entrega/` | 0.17.0 OK (lo dijo el usuario); subida a `Matelani12/puente` `main`, sin etiqueta |
+| Puente | 0.17.1 | `puente/`, `entrega/` | **0.17.1 enviada, sin probar por él**; 0.17.0 OK y subida a `Matelani12/puente` `main`, sin etiqueta |
 | Mods inventados | 1.0.0 | `pruebas/formas/`, `entrega/prueba_{magia,clima,maquinas,reglas}` | OK (lo dijo el usuario) |
 | Tinkers' | 1.1.4 | `entrega/`; código = rama `tconstruct` (1.1.2) + `parches/` 1.1.3 y 1.1.4, en ese orden | 1.1.4 OK (lo dijo el usuario), menos bombas y tuberías |
 | Thaumcraft | 0.110.2 | lo tiene el usuario; aquí solo `parches/` | OK (0.110.2, lo dijo el usuario, sin capturas) |

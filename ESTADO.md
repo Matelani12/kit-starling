@@ -511,3 +511,9 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - Visto en el juego (Linux, los tres juntos): picos y martillo de taumio y vacío con color; botas de viajero fabricadas con un fabricador; el pedestal suelta el objeto con su daño; los pinchos hacen daño. 0 panics. No repetidas ahí las pruebas de unidad de Tinkers' y Thaumcraft.
 - Subido (lo pidió el usuario): rama `sunrise-pc` de `Matelani12/puente`, solo Puente. `main` sigue siendo la de Starling, la de la tienda. No subir ahí Thaumcraft (All-Rights-Reserved) ni Tinkers'.
 - Bosque sin mirar con esa versión. Los pasos del lanzador (`add-github … --mod puente`) salen de su documentación, sin probar.
+
+## Puente 0.17.1: el menú no se podía abrir desde la lista de mods de Starling (30-12-2026)
+- El usuario lo vio en su teléfono (Starling 0.9.4): Puente salía sin botón al lado. La lista de Starling (`options_ui/starling.rs`) solo pone «Ajustes» a los mods con `register_setting`; no mira `register_config_screen`. Con el SDK de Sunrise para PC sí hay «Config».
+- Arreglo: un ajuste `menu` (dos opciones con el mismo texto; tocarlo lo cambia y `setting_changed` pide abrir el menú en el turno siguiente con `mod_screen_open_child`) y la orden `/puente menu`.
+- Visto en Linux con la misma lista: abre, vuelve a abrir, al cerrar regresa a Ajustes, 0 panics. El laboratorio de Starling en Linux enseña esa misma lista.
+- Starling 0.9.4 (`3cf55a42`) no cambia nada de los mods respecto a la 0.9.3: solo lanzador, tienda y APK.

@@ -92,7 +92,7 @@ It also works for what the player carries. Instead of `bloques`, say where it co
 - `"de": "marcador"`: a `/scoreboard` objective; `dato` is its name. `{"nombre": "Mana", "de": "marcador", "dato": "mana", "max": 100}`
 - `"de": "jugador"`: the loose data many mods leave on each player (`NeoForgeData`).
 
-Players can do all of it **by tapping** (with cheats on): Options → Mods → Puente → Config → “Connect data”, or `/puente connect`.
+Players can do all of it **by tapping** (with cheats on): `/puente menu` → “Connect data”, or `/puente connect`.
 It shows what the block you look at stores and what you carry. Use the thing and open it again: what changed is on top, in yellow.
 Tap it, pick a name and how much fits, and it shows up in the converter or in the player mechanics.
 A mod that only keeps its numbers inside itself (no objective, no visible data) cannot be read: that one has to talk to Puente (part 2).
@@ -115,8 +115,7 @@ there is, and whether it is working.
 
 ## 6. The player mechanics screen
 
-It joins what each player carries (mana, thirst, health, food, levels…). Open it with `/puente player`, or in Options → Mods → Puente →
-Config → **Player mechanics**. The top line shows how much you have of each thing.
+It joins what each player carries (mana, thirst, health, food, levels…). Open it with `/puente player`, or in `/puente menu` → **Player mechanics**. The top line shows how much you have of each thing.
 
 - **New** (with cheats on): choose **When** it happens (every so often, while you sneak, or on any mod's event), what it **Takes**, what it
   **Gives** (effects too, such as Speed) and, if you like, **Only if** you have more or less of something. The whole rule is written below.
@@ -126,7 +125,7 @@ Your mod does not have to do anything: offering its amount (`"donde": "jugador"`
 
 ## 7. Touch buttons for the mods' keys
 
-A phone has no keyboard. Options → Mods → Puente → Config → **Touch buttons** lists every key your mods use:
+A phone has no keyboard. `/puente menu` → **Touch buttons** lists every key your mods use:
 
 1. Leave on **Yes** the ones you want as a button and tap **Save**.
 2. In the game's touch controls menu choose the **Puente** layout. It is a copy of yours plus those buttons, and you can move them there.

@@ -11,7 +11,7 @@ mod teclas;
 use crate::{auto, formas, nucleo};
 use crate::nucleo::puro::Excepciones;
 use mod_api::client::widgets::ScreenWidget;
-use mod_api::{ClientHost, DrawContext, Registrar, ScreenInitPostEvent, ServerHost, SoundPlay};
+use mod_api::{ClientHost, DrawContext, Registrar, ScreenInitPostEvent, ServerHost, SettingSpec, SoundPlay};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -32,6 +32,34 @@ static CAMBIOS: AtomicBool = AtomicBool::new(false);
 pub fn registrar(r: &mut dyn Registrar) {
     if let Err(error) = r.register_config_screen(Arc::new(|_: &dyn ClientHost| true)) {
         log::warn!("puente: sin menú: {error}");
+    }
+    // La lista de mods de Starling en Android solo pone «Ajustes» a quien tiene ajustes, aunque tenga pantalla.
+    let ajuste = SettingSpec::choice(AJUSTE, "puente.menu.boton", ["puente.menu.abrir", "puente.menu.abrir2"], 0);
+    if let Err(error) = r.register_setting(ajuste) {
+        log::warn!("puente: sin botón de ajustes: {error:?}");
+    }
+}
+
+/// No guarda nada: cambiarlo (tocarlo) abre el menú.
+const AJUSTE: &str = "menu";
+/// Se abre en el turno siguiente: donde se pide no se puede.
+static PEDIDO: AtomicBool = AtomicBool::new(false);
+
+pub fn pedir_menu() {
+    PEDIDO.store(true, Ordering::Relaxed);
+}
+
+/// Alguien tocó un ajuste del puente.
+pub fn ajuste(clave: &str) {
+    if clave == AJUSTE {
+        pedir_menu();
+    }
+}
+
+/// Encima de la que haya, para volver a ella al cerrarlo.
+pub fn turno(host: &mut dyn ClientHost) {
+    if PEDIDO.swap(false, Ordering::Relaxed) && !es_mia(host) && !host.mod_screen_open_child(YO) {
+        log::warn!("puente: el juego no dejó abrir el menú");
     }
 }
 
