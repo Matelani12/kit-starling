@@ -11,7 +11,7 @@ quedó en el puente 0.4.0.
 
 | Pieza | Versión | Dónde está | Teléfono |
 |---|---|---|---|
-| Puente | 0.16.0 | `puente/`, `entrega/` | 0.15.0 OK (lo dijo el usuario); la 0.16.0, por probar |
+| Puente | 0.16.0 | `puente/`, `entrega/` | 0.16.0 OK (lo dijo el usuario) |
 | Mods inventados | 1.0.0 | `pruebas/formas/`, `entrega/prueba_{magia,clima,maquinas,reglas}` | OK (lo dijo el usuario) |
 | Tinkers' | 1.1.3 | `entrega/`; código = rama `tconstruct` (1.1.2) + `parches/` | OK, menos bombas y tuberías |
 | Thaumcraft | 0.110.2 | lo tiene el usuario; aquí solo `parches/` | OK (0.110.2, lo dijo el usuario, sin capturas) |
@@ -43,7 +43,7 @@ quedó en el puente 0.4.0.
   licencia y un autor provisionales. El usuario eligió **MIT** y dio permiso para un repositorio público aparte (este es
   privado). Repositorio público: `Matelani12/puente`, rama
   `main` (se rehace con `publicar.sh`; pidió subir directo a `main`). Autor: `Matelani12` (lo dijo él). La solicitud de registro es la nº 922 de sunrise-mods (pendiente el 30-12-2026 a las 01:15 UTC; se ve en
-  `registry/repositories/1517388601.toml`). La 0.13.0 (máquinas en los precios) está probada por él y subida a `Matelani12/puente`, sin etiqueta. La 0.15.0 (botones táctiles para las teclas de los mods, lo pidió el 30-12-2026) incluye la 0.14.0 (mecánicas del jugador), está probada por él en el teléfono y subida a `Matelani12/puente`, sin etiqueta. La 0.12.0 (sugerencias) está probada por él y subida a `Matelani12/puente`, sin etiqueta. La 0.11.0 (pantalla del conversor) está probada por él y subida a `Matelani12/puente` (sin etiqueta: falta el registro nº 922). La 0.10.0 (adaptadores y menú) está en `entrega/`, ya probada en el teléfono y subida a `Matelani12/puente`; al aceptarse el registro se publica esta y no la 0.9.0 (ver el final de `ESTADO.md`). **Falta** que acepten el repositorio en https://playsunrise.net/mods/submit (lo hace él) y la primera
+  `registry/repositories/1517388601.toml`). La 0.13.0 (máquinas en los precios) está probada por él y subida a `Matelani12/puente`, sin etiqueta. La 0.16.0 (conectar datos), también probada y subida (`e728203`), sin etiqueta: es la que hay que publicar en la tienda cuando acepten el registro. La 0.15.0 (botones táctiles para las teclas de los mods, lo pidió el 30-12-2026) incluye la 0.14.0 (mecánicas del jugador), está probada por él en el teléfono y subida a `Matelani12/puente`, sin etiqueta. La 0.12.0 (sugerencias) está probada por él y subida a `Matelani12/puente`, sin etiqueta. La 0.11.0 (pantalla del conversor) está probada por él y subida a `Matelani12/puente` (sin etiqueta: falta el registro nº 922). La 0.10.0 (adaptadores y menú) está en `entrega/`, ya probada en el teléfono y subida a `Matelani12/puente`; al aceptarse el registro se publica esta y no la 0.9.0 (ver el final de `ESTADO.md`). **Falta** que acepten el repositorio en https://playsunrise.net/mods/submit (lo hace él) y la primera
   versión (`cargo sunrise-mod release`). Pasos: `docs/modding/src/how-to/publish.md` de Starling.
   Español e inglés desde la 0.9.0 (`puente/src/idioma.rs`; una prueba avisa si un texto queda sin traducir).
 
