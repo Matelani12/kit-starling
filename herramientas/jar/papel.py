@@ -31,13 +31,13 @@ def desmontar(jar, quiero=lambda datos: True):
         if not m: continue
         de = re.search(r" (?:implements|(?<=interface )\S+ extends) ([\w.$/, ]+)", cab)
         k = clases[m[1].replace(".", "/")] = {"madre": (m[2] or "").replace(".", "/"), "metodos": {}, "campos": {}, "fijos": set(), "trae": re.split(r",\s*", de[1].strip().replace(".", "/")) if de else []}
-        for f in re.finditer(r"(?m)^  ([^\n(]*?)(\S+?)(?:\((.*)\).*)?;\n    descriptor: (\S+)\n(    Code:\n((?:      .*\n)*))?", trozo):
+        for f in re.finditer(r"(?m)^  ([^\n(]*?)(\S+?)(?:\((.*)\).*)?;\n    descriptor: (\S+)\n(    Code:\n((?:(?:      | +\d+: ).*\n)*))?", trozo):
             quien, desc = f[2], f[4]
             if not desc.startswith("("): k["campos"][quien.split("=")[0]] = desc; continue
             nombre = "<init>" if quien.replace(".", "/") == m[1].replace(".", "/") else quien
             k["metodos"][(nombre, desc)] = f[6] or ""
             if " static " in " " + f[1]: k["fijos"].add((nombre, desc))
-        if s := re.search(r"(?m)^  static \{\};\n    descriptor: \(\)V\n    Code:\n((?:      .*\n)*)", trozo): k["metodos"][("<clinit>", "()V")] = s[1]
+        if s := re.search(r"(?m)^  static \{\};\n    descriptor: \(\)V\n    Code:\n((?:(?:      | +\d+: ).*\n)*)", trozo): k["metodos"][("<clinit>", "()V")] = s[1]
     return clases
 
 SALTOS = re.compile(r"(\d+): (?:table|lookup)switch\s*\{.*\n((?:\s+(?:-?\d+|default): \d+\n)+)\s*\}")
@@ -46,11 +46,23 @@ def _ins(texto):
     ins = {int(m[1]): (m[2], m[3]) for m in re.finditer(r"(?m)^\s+(\d+): ([a-z]\w*)[ \t]*(.*)$", SALTOS.sub(lambda m: f"{m[1]}: lookupswitch", texto))}
     orden = sorted(ins); return ins, sal, dict(zip(orden, orden[1:])), orden[0] if orden else None
 
+def arranques(jar, clases):
+    """{clase: {número: [lo que lleva cada `invokedynamic`]}}: a qué método va cada lambda, y con qué se pega cada texto."""
+    env = {k: v for k, v in os.environ.items() if k not in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS")}; fuera = {}
+    con = [c for c in clases if any("invokedynamic" in t for t in clases[c]["metodos"].values())]
+    if not con: return fuera
+    t = subprocess.run(["javap", "-v", "-p", "-cp", str(jar), *(c.replace("/", ".") for c in con)], capture_output=True, text=True, env=env).stdout
+    for trozo in re.split(r"(?m)^Classfile ", t)[1:]:
+        c = re.search(r"(?m)^\s+this_class: #\d+\s+// (\S+)", trozo); b = trozo.rpartition("\nBootstrapMethods:\n")[2]
+        if c and b: fuera[c[1].strip('"')] = {int(m[1]): [re.sub(r"^\s+#\d+ ?", "", l) for l in m[2].split("\n") if re.match(r"\s+#", l)] for m in re.finditer(r"(?m)^  (\d+): .*\n    Method arguments:\n((?:      .*\n?)*)", b)}
+    return fuera
+
 class Papel:
+    def raro(s, op, com, num, p, v, c): return NotImplemented   # lo amplía traduce.py: instrucciones con valores que no se saben
     def __init__(s, clases, fuera=None): s.clases, s.fuera, s.fijos, s.listas, s.llamadas, s.cache, s.pasos = clases, fuera or (lambda *a: NotImplemented), {}, set(), [], {}, 0
     def es(s, c, base):
         while c in s.clases:
-            if c == base or c.endswith("/" + base): return True
+            if c == base or c.endswith("/" + base) or any(s.es(x, base) for x in s.clases[c]["trae"]): return True
             c = s.clases[c]["madre"]
         return c == base or c.endswith("/" + base)
     def busca(s, c, nombre, desc=None):
@@ -101,6 +113,7 @@ class Papel:
             s.pasos += 1
             if s.pasos > 400000: raise Alto("demasiado largo")
             op, r = ins[pc]; ir = sig.get(pc); com = r.split("//", 1)[1].strip() if "//" in r else ""; num = r.split("//")[0].split()
+            if (y := s.raro(op, com, num, p, v, c)) is not NotImplemented: pc = ir if y is None else y; continue
             if m := re.fullmatch(r"([ilfda])load(?:_(\d))?", op): p.append(v.get(int(m[2] or num[0]), 0))
             elif m := re.fullmatch(r"([ilfda])store(?:_(\d))?", op): v[int(m[2] or num[0])] = p.pop()
             elif m := re.fullmatch(r"iconst_(m?\d)", op): p.append(int(m[1].replace("m", "-")))

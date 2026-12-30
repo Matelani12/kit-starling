@@ -37,7 +37,7 @@ MATERIAL = {}   # `cherry` -> la textura de Minecraft que da su paleta
 for forma in ("{}_planks", "{}_block", "{}_wool", "{}"):
     for k in mc:
         if (m := re.fullmatch("minecraft:block/" + forma.format("([a-z_]+?)"), k)): MATERIAL.setdefault(m[1], mc[k])
-def tiene(n, m): return re.search(rf"(?:^|_){m}(?:_|$)", n)
+def tiene(n, m): return f"_{m}_" in f"_{n}_"
 def paleta(p):
     """Los colores de una textura, de oscuro a claro."""
     im = Image.open(p).convert("RGBA"); return sorted((c[:3] for c in im.get_flattened_data() if c[3] > 0) if hasattr(im, "get_flattened_data") else (c[:3] for c in im.getdata() if c[3] > 0), key=lambda c: 299*c[0] + 587*c[1] + 114*c[2])
@@ -53,12 +53,13 @@ def pintar(hermana, de, a):
             if lejos > .22: continue
             k = luz((r, g, b))/max(1, luz(ma)); px[x, y] = tuple(min(255, round(w*k)) for w in mb) + (al,)
     return im
+DE = {k: [m for m in MATERIAL if tiene(k.rpartition("/")[2].rpartition(":")[2], m)] for k in suyas}   # de qué materiales habla cada nombre
 for v in sorted(falta):
     ns, ruta = v.split(":"); base, _, n = ruta.rpartition("/"); mejor = None
     for a in sorted((m for m in MATERIAL if tiene(n, m)), key=len, reverse=True):
         for k, p in suyas.items():
             q, _, h = k.split(":")[1].rpartition("/")
-            for de in (m for m in MATERIAL if m != a and tiene(h, m)):
+            for de in (m for m in DE[k] if m != a):
                 if re.sub(rf"(^|_){de}(?=_|$)", rf"\g<1>{a}", h, count=1) == n:
                     madera = lambda m: "planks" in MATERIAL[m].name; pr = (madera(de) == madera(a), q == base, k.split(":")[0] == ns, de == "oak", len(de), k)
                     if not mejor or pr > mejor[0]: mejor = (pr, p, de, a, k)

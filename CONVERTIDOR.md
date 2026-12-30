@@ -193,3 +193,23 @@ empezar, pausar, seguir y parar; las demás salen en «sin entender» y se queda
 - **Sin poner:** meter lo de la mano con Alt+clic derecho.
 - **Ojo:** la misma pieza puesta en un bloque, su entidad y su menú (que se llaman igual) no deja arrancar el juego, y el examen
   del SDK no lo dice; van en tres piezas.
+
+## Traductor de funciones (`traduce.py`)
+
+Ejecuta en papel cada función sencilla de un objeto o bloque con valores que no se saben (el jugador, lo que ha caído). En cada `if`
+que depende del juego vuelve a empezar por los dos lados, y con todos los caminos escribe la función en Rust
+(`src/traducido.rs`). Vale para cualquier mod. Si encuentra algo que no conoce, deja fuera **esa función entera** y sale en
+`QUE_FALTA.md`; no inventa nada. Lo que omite a sabiendas también sale («queda fuera: …»).
+
+- **Sabe:** llevar algo en el inventario o puesto, usarlo, usarlo sobre un bloque, golpear, texto de ayuda; pisar, colocar, romper,
+  caer encima, vecinos, espera programada y proyectiles.
+- **Al pisar, al caer y con los vecinos** Starling no deja sonar ni soltar objetos: se apunta y se hace al acabar ese instante.
+- **En el teléfono** no hay Mayúsculas ni Control: sale directamente el texto largo.
+- **MoreOres+ (probado en el juego, Linux):** traje radiante (efectos solo completo, frena la caída y gasta las botas), espada, lingote
+  de energía (usar, golpear, romper el bloque radiante entre 4 y 7 rayos), bloque de energía (pisar, lluvia, despejar) y textos.
+- **Beautify (probado):** velas con flecha de fuego, maceta colgante que suelta la flor, textos con y sin Mayúsculas.
+- **Sin oír:** los sonidos nuevos (libros al caer, bloque de energía al pisar); el laboratorio no tiene sonido.
+- **Sin poner:** el grupo de macetas de Beautify, dibujo de plantas con Control, color de la barra de la espada, Control + otra mano
+  del lingote, aviso a los sensores de sculk.
+- **Arreglado de paso:** `papel.py` cortaba las funciones largas en la instrucción 100 y no miraba las interfaces; `texturas.py` se
+  quedaba colgado con muchos dibujos (de más de 80 s a menos de 27 s).

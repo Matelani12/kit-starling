@@ -8,18 +8,9 @@ out, jar = pathlib.Path(sys.argv[1]), sys.argv[2]; carry = out/"carry"
 z = zipfile.ZipFile(jar); datos = {n: z.read(n) for n in z.namelist() if n.endswith(".class")}
 # Conexiones con otros mods y generadores de datos: no forman parte del juego.
 datos = {n: d for n, d in datos.items() if not re.search(r"(^|/)(compat|integration|datagen|jei|jade|emi|rei)/|/data/(client|loot|tags|recipes)/|DataGenerator", n)}
-HACE = {"useWithoutItem": "tocarlo con la mano", "useItemOn": "usar un objeto en él", "entityInside": "lo que hace al tocarlo o atravesarlo",
-        "stepOn": "lo que hace al pisarlo", "fallOn": "caer encima", "neighborChanged": "reaccionar a redstone o vecinos", "randomTick": "crecer o cambiar con el tiempo",
-        "tick": "acciones programadas", "animateTick": "partículas y sonidos de ambiente", "onProjectileHit": "que le dé un proyectil", "attack": "golpearlo",
-        "newBlockEntity": "guardar cosas o datos dentro", "getSignal": "dar señal de redstone", "getAnalogOutputSignal": "señal para comparadores",
-        "performBonemeal": "polvo de hueso", "playerWillDestroy": "algo especial al romperlo", "isFlammable": "arder", "getFlammability": "arder",
-        "updateShape": "cambiar o caerse según lo que tenga al lado", "canSurvive": "dónde puede colocarse"}
 OBJETO = {"use": "usarlo en la mano", "useOn": "usarlo sobre un bloque", "hurtEnemy": "efecto al golpear", "interactLivingEntity": "usarlo en una criatura",
-          "inventoryTick": "efecto al llevarlo", "finishUsingItem": "efecto al terminar de usarlo", "appendHoverText": "textos de ayuda", "getBurnTime": "servir de combustible"}
-TODO = set(HACE); CUBRE = {"PuertaDoble": TODO, "PuertaEnrollable": TODO, "VallaApilable": {"updateShape", "neighborChanged"}, "CambiaConHerramienta": {"useItemOn"},
-    "PuertaConSonido": {"useWithoutItem", "neighborChanged"}, "Dana": {"entityInside"}, "Enciende": {"useWithoutItem", "useItemOn", "neighborChanged"},
-    "Guarda": {"useWithoutItem", "newBlockEntity", "getAnalogOutputSignal", "tick"}, "CambiaDibujo": {"useWithoutItem"}, "MeteObjeto": {"useItemOn"}, "Rellena": {"useItemOn"},
-    "Persiana": {"useWithoutItem", "useItemOn", "neighborChanged"}}
+          "inventoryTick": "efecto al llevarlo", "finishUsingItem": "efecto al terminar de usarlo", "appendHoverText": "textos de ayuda", "getTooltipImage": "dibujo en el texto de ayuda (con Control)", "postHurtEnemy": "efecto al golpear", "getBarColor": "color de la barra de desgaste", "isFoil": "brillo de encantado", "getBurnTime": "servir de combustible"}
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); from cubre import CUBRE, HACE
 
 with tempfile.TemporaryDirectory() as tmp:
     fs = []
@@ -51,6 +42,14 @@ for i, a in altas.items():
     if "Guarda" in (a.get("piezas") or {}) and (carry/"src/guarda.rs").is_file(): hecho[i] |= CUBRE["Guarda"]
 maq = json.loads((out/"maquinas.json").read_text()) if (out/"maquinas.json").is_file() else []
 for m in maq: hecho[m["bloque"].split(":")[1]] |= {"useWithoutItem", "newBlockEntity", "getAnalogOutputSignal", "tick", "neighborChanged"}   # de maquinas.py
+trad = json.loads((out/"traducido.json").read_text()) if (out/"traducido.json").is_file() else {}; hecho_obj = collections.defaultdict(set)   # de traduce.py
+quedan = {(k.split(":")[1], trad["clases"].get(f"{k.split(':')[0]}:{n}")) for k, v in trad.get("no", {}).items() for n in v}
+for que, i, ms in trad.get("hecho", []) + [[q, i, [m]] for q, i, m in trad.get("vacias", [])]:
+    i = i.split(":")[1]
+    if que == "block": hecho[i] |= set(ms)
+    else: hecho_obj[trad["clases"][f"item:{i}"].replace("/", ".")] |= {m for m in ms if (m, trad["clases"][f"item:{i}"]) not in quedan}
+for p in carry.glob("data/*/sunrise/block/**/*.json"):   # la lámpara de Minecraft ya se apaga con su espera
+    if json.loads(p.read_text()).get("template") == "minecraft:redstone_lamp" and "useWithoutItem" in hecho[p.stem]: hecho[p.stem].add("tick")
 fuego = carry/"data/neoforge/data_maps/block/flammable.json"   # de materiales.py
 for i, a in altas.items():
     if fuego.is_file() and a.get("arde"): hecho[i] |= {"isFlammable", "getFlammability"}
@@ -63,7 +62,7 @@ for b in bloques:
     if solo_agua(c): f = f - {"updateShape"}
     for m in f & set(HACE) - hecho[b]:
         falta[HACE[m]].add(b)
-lineas = [f"{len(v)} bloque{'s' if len(v) > 1 else ''}: {k} ({', '.join(sorted(v)[:3])}{'…' if len(v) > 3 else ''})" for k, v in sorted(falta.items(), key=lambda x: -len(x[1]))]
+lineas = [f"{len(v)} bloque{'s' if len(v) > 1 else ''}: {k} ({', '.join(sorted(v)[:3])}{'…' if len(v) > 3 else ''})" for k, v in sorted(falta.items(), key=lambda x: (-len(x[1]), x[0]))]
 # Clases de bloque del mod que no se han podido unir a ningún bloque: también se dicen.
 unidas, propias = set(), {re.sub("[/$]", ".", (a or {}).get("clase") or "") for a in altas.values()}
 for c in propias:
@@ -75,8 +74,11 @@ obj = collections.defaultdict(set)
 for c in clases:
     f, base = cambia(c)
     if re.search(r"\.item\.", base or "") or re.search(r"Item$", (base or "").rsplit(".", 1)[-1]):
-        for m in f & set(OBJETO): obj[OBJETO[m]].add(c.rsplit(".", 1)[-1])
+        for m in f & set(OBJETO) - hecho_obj[c]: obj[OBJETO[m]].add(c.rsplit(".", 1)[-1])
 lineas += [f"objetos: {k} ({', '.join(sorted(v)[:4])})" for k, v in sorted(obj.items())]
+sin_t = collections.defaultdict(set)
+for i, y in trad.get("sin", []): sin_t[y].add(i)
+for y, v in sin_t.items(): lineas.append(f"al traducir {', '.join(sorted(v)[:3])}{'…' if len(v) > 3 else ''} queda fuera: {y}")
 # Cosas que se dan de alta por código: la clase que las nombra.
 ALTA = [(r"StructureTemplatePool", "edificios añadidos a las aldeas del juego"), (r"entity/npc/(villager/)?VillagerProfession\b", "aldeanos con oficio propio"),
         (r"EntityType\$Builder|EntityType\$EntityFactory", "criaturas o vehículos propios"), (r"inventory/MenuType\$MenuSupplier|IMenuTypeExtension|ExtendedScreenHandlerType|ExtendedMenuType", "ventanas propias (menús)"),

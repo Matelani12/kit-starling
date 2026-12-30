@@ -108,6 +108,7 @@ texto_ambiente, pieza_ambiente = modulo_ambiente(hechos) if hechos else ("", {})
 for n, a in altas.items():
     if a["clase"] in hechos and (c := next((f"{q.parent.parent.parent.name}:{n}" for q in (raiz/"data").glob(f"*/sunrise/block/{n}.json")), None)):
         usos.setdefault(pieza_ambiente[a["clase"]], []).append((c, "particulas: vec![" + ", ".join(f"r.particle_key({R(x)})" for x in hechos[a["clase"]][2]) + "]"))
+trad = raiz.parent/"traducido.json"; trad = json.loads(trad.read_text()) if trad.is_file() else {}   # de traduce.py
 grupos = {}   # un tipo de bloque con datos por cada clase del mod
 for i, x in usos.pop("Guarda"): grupos.setdefault((i.split(":")[0], x["tipo"], x["huecos"], x["abierto"], x["abre"], x["cierra"]), []).append(i)
 maquinas = raiz.parent/"maquinas.json"; maquinas = json.loads(maquinas.read_text()) if maquinas.is_file() else []   # de maquinas.py
@@ -118,7 +119,7 @@ for m in maquinas:
         q = R(m["corriente"]); usos["Enciende"].append((m["bloque"], f'propiedad: {q}, mano: false, mechero: None, redstone: true, testigo: {q}, si: ("", 1.0), no: ("", 1.0), volumen: 0.0'))
 usos = {k: x for k, x in usos.items() if x}; SIN_BLOQUE = {"CambiaConHerramienta", "Dana", "Enciende", "CambiaDibujo", "MeteObjeto", "Rellena"} | set(pieza_ambiente.values())
 aldeas = raiz.parent/"aldeas.json"; oficios = json.loads(aldeas.read_text())["oficios"] if aldeas.is_file() else []
-if not usos and not oficios and not grupos and not maquinas: print("sin comportamientos conocidos"); sys.exit()
+if not usos and not oficios and not grupos and not maquinas and not trad.get("poner"): print("sin comportamientos conocidos"); sys.exit()
 
 (raiz/"src").mkdir()
 modulo = {k: "ambiente" if k in pieza_ambiente.values() else re.sub(r"(?<!^)(?=[A-Z])", "_", k).lower() for k in usos}
@@ -131,6 +132,8 @@ if grupos:
     shutil.copy(aqui/"comportamientos/guarda.rs", raiz/"src"); mods += "\nmod guarda;"; trae += "\nuse guarda::Guarda;"
     partes += "\n        guarda::registrar(r, GUARDAN);"
     guardan = "\nstatic GUARDAN: &[Guarda] = &[\n" + "".join(f"    Guarda {{ tipo: {R(ns + ':' + t)}, bloques: &[{', '.join(map(R, b))}], huecos: {n}, abierto: {R(ab)}, abre: {R(si)}, cierra: {R(no)} }},\n" for (ns, t, n, ab, si, no), b in grupos.items()) + "];\n"
+if trad.get("poner"):
+    (raiz/"src/traducido.rs").write_text(trad["codigo"], encoding="utf-8"); mods += "\nmod traducido;"; partes += "\n" + "\n".join(trad["poner"])
 if maquinas:
     shutil.copy(aqui/"comportamientos/maquina.rs", raiz/"src"); mods += "\nmod maquina;"; trae += "\nuse maquina::{Barra, Boton, Deposito, Lado, Maquina, Pintura, Receta};"
     partes += "\n        maquina::registrar(r, MAQUINAS);"
@@ -184,6 +187,22 @@ if grupos: gancho += """
         guarda::miran(host, event);
     }
 """
+if trad.get("choca"): gancho += """
+    fn projectile_impact(&self, host: &mut dyn mod_api::ServerHost, event: &mut mod_api::ProjectileImpactEvent<'_>) -> mod_api::Flow {
+        traducido::choca(host, event);
+        mod_api::Flow::Continue
+    }
+"""
+if trad.get("plantillas"): gancho += """
+    fn item_tooltip(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::ItemTooltipEvent<'_>) {
+        traducido::sin_repetir(event);
+    }
+"""
+if trad.get("acaba"): gancho += """
+    fn server_tick(&self, host: &mut dyn mod_api::ServerHost, _: &mut mod_api::ServerTickEvent<'_>) {
+        traducido::acaba(host);
+    }
+"""
 if oficios: trae += "\nuse mod_api::{Identifier, PoiKey, ProfessionDefinition, ProfessionKey, ProfessionWorkstation, RegisterVillagerProfessionsEvent, TradeSetKey};"
 (raiz/"src/lib.rs").write_text(f'''//! Generado por codigo.py: une cada bloque convertido con su comportamiento.
 {mods}
@@ -212,4 +231,4 @@ sunrise-mod-api = {{ path = ".sunrise/sdk/api/crates/sunrise-mod-api" }}
 rev = subprocess.check_output(["git", "-C", st, "rev-parse", "HEAD"], text=True).strip()
 t = re.sub(r'^api\s*=.*\n', "", t, flags=re.M)
 man.write_text(t.rstrip() + f'\n\n[native]\ngame = "26.3"\nsunrise = "{rev}"\n', encoding="utf-8")
-print("comportamientos:", {k: len(x) for k, x in usos.items()} | ({"Guarda": sum(map(len, grupos.values()))} if grupos else {}) | ({"Maquina": len(maquinas)} if maquinas else {}) | ({"oficios": len(oficios)} if oficios else {}))
+print("comportamientos:", {k: len(x) for k, x in usos.items()} | ({"Guarda": sum(map(len, grupos.values()))} if grupos else {}) | ({"Maquina": len(maquinas)} if maquinas else {}) | ({"traducidas": len(trad["hecho"])} if trad.get("poner") else {}) | ({"oficios": len(oficios)} if oficios else {}))
