@@ -1,6 +1,6 @@
 import re
 exec(open('/home/user/lab/scripts/aldea.py').read().split("if q=='casa'")[0])
-S='/tmp/claude-0/s/232115658983/scratchpad/'
+S='/home/user/lab/tmp/'
 est=lambda p: str(do(f'block {p}').get('state'))
 item=lambda h,i: cmd(f'item replace entity @s {h} with {i}')
 def base():

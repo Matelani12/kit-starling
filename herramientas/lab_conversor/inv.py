@@ -1,6 +1,6 @@
 exec(open('/home/user/lab/scripts/aldea.py').read().split("if q=='casa'")[0])
 import glob,os
-C='/tmp/claude-0/s/232115658983/scratchpad/t/f_inv/carry'; B=sorted(os.path.basename(p)[:-5] for p in glob.glob(C+'/data/stoneworks/sunrise/block/*.json'))
+C='/home/user/lab/tmp/t/f_inv/carry'; B=sorted(os.path.basename(p)[:-5] for p in glob.glob(C+'/data/stoneworks/sunrise/block/*.json'))
 import threading
 def tanda(k,n,fin):
     s2=socket.socket(socket.AF_UNIX); s2.connect('/home/user/lab/xdg/p.sock'); g=s2.makefile('rw')
@@ -18,4 +18,4 @@ cas=[b for b in ('andesite_bricks','granite_tiles','basalt_shingles','calcite_pl
 for i,b in enumerate(cas): cmd(f'fill {13+2*i} 181 26 {14+2*i} 183 26 stoneworks:{b}')
 s=lambda x,y,z,b: cmd(f'setblock {x} {y} {z} stoneworks:{b}')
 for i,b in enumerate(('andesite_pillar','andesite_brick_stairs','andesite_brick_slab','andesite_brick_wall','granite_tile_stairs','granite_tile_wall','basalt_shingle_slab','calcite_pillar','diorite_paver_stairs','cinnabar_brick_wall')): print(b, b in B, end=' '); s(14+2*i,181,23,b)
-cmd('gamemode spectator'); cmd('tp @s 25 183.5 14.5 0 18'); time.sleep(3); do('look 0 18'); time.sleep(6); do('screenshot /tmp/claude-0/s/232115658983/scratchpad/invjuego.png')
+cmd('gamemode spectator'); cmd('tp @s 25 183.5 14.5 0 18'); time.sleep(3); do('look 0 18'); time.sleep(6); do('screenshot /home/user/lab/tmp/invjuego.png')

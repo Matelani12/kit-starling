@@ -1,5 +1,5 @@
 exec(open('/home/user/lab/scripts/prueba.py').read().split('blocks=')[0])
-G=sorted(set(re.findall(r'"mcwfences:(\w+gate)"',open('/tmp/claude-0/s/232115658983/scratchpad/g/conv/carry/src/lib.rs').read())))
+G=sorted(set(re.findall(r'"mcwfences:(\w+gate)"',open('/home/user/lab/tmp/g/conv/carry/src/lib.rs').read())))
 st=lambda x,y,z:str(do(f'block {x} {y} {z}').get('state'))
 def espera(p,bien):
     for _ in range(25):

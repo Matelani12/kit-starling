@@ -1,6 +1,6 @@
 #!/bin/bash
 set -e
-LAB=/home/user/lab; SRC=/tmp/claude-0/s/232115658983/scratchpad/starling
+LAB=/home/user/lab; SRC=/home/user/lab/tmp/starling
 export RUSTUP_HOME=$LAB/rustup CARGO_HOME=$LAB/cargo
 cd $LAB
 apt-get update > logs/apt.log 2>&1 || true

@@ -1,6 +1,6 @@
 exec(open('/home/user/lab/scripts/prueba.py').read().split('blocks=')[0])
 import glob,os
-G=re.findall(r'"mcwfences:(\w+)"',open('/tmp/claude-0/s/232115658983/scratchpad/g/conv/carry/src/lib.rs').read()); print(len(G))
+G=re.findall(r'"mcwfences:(\w+)"',open('/home/user/lab/tmp/g/conv/carry/src/lib.rs').read()); print(len(G))
 st=lambda x,y,z:str(do(f'block {x} {y} {z}').get('state'))
 P={g:(1+(i%9)*3,150,30+(i//9)*4) for i,g in enumerate(G)}
 if sys.argv[1]=='1':

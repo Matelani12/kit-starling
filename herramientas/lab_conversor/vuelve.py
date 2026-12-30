@@ -1,6 +1,6 @@
 exec(open('/home/user/lab/scripts/aldea.py').read().split("if q=='casa'")[0])
 import glob,os,json
-R=S='/tmp/claude-0/s/232115658983/scratchpad/t/f_beautify/carry'; F='/home/user/lab/vuelve.json'
+R=S='/home/user/lab/tmp/t/f_beautify/carry'; F='/home/user/lab/vuelve.json'
 B=sorted(os.path.basename(p)[:-5] for p in glob.glob(R+'/data/beautify/sunrise/block/*.json'))
 pos={b:(2+3*(i%12),150,2+3*(i//12)) for i,b in enumerate(B)}
 def lee(): return {b:do('block %d %d %d'%p).get('state') for b,p in pos.items()}

@@ -1,5 +1,5 @@
 exec(open('/home/user/lab/scripts/aldea.py').read().split("if q=='casa'")[0])
-S='/tmp/claude-0/s/232115658983/scratchpad/'
+S='/home/user/lab/tmp/'
 P='30 150 43'; K='34 150 43'
 pon=lambda p,h,i,n=1: cmd(f'item replace block {p} container.{h} with {i} {n}')
 dat=lambda p: c(f'data get block {p}')

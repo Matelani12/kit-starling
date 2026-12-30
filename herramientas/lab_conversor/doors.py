@@ -1,6 +1,6 @@
 exec(open('/home/user/lab/scripts/prueba.py').read().split('blocks=')[0])
 import glob,os
-D='/tmp/claude-0/s/232115658983/scratchpad/t/doors3/carry/data/mcwdoors/sunrise/block/'
+D='/home/user/lab/tmp/t/doors3/carry/data/mcwdoors/sunrise/block/'
 T={os.path.basename(p)[:-5]:json.load(open(p))['template'].split(':')[1] for p in sorted(glob.glob(D+'*.json'))}
 st=lambda x,y,z:str(do(f'block {x} {y} {z}').get('state')); 
 def P(s,k): m=re.search(k+r'=(\w+)',s); return m and m[1]

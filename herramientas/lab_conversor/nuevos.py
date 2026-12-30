@@ -1,6 +1,6 @@
 exec(open('/home/user/lab/scripts/prueba.py').read().split('blocks=')[0])
 import pathlib
-S='/tmp/claude-0/s/232115658983/scratchpad/t/'
+S='/home/user/lab/tmp/t/'
 B=[f'{ns}:{p.stem}' for d,ns in (('macaw','mcwfences'),('beautify','beautify')) for p in sorted(pathlib.Path(f'{S}{d}/carry/data/{ns}/sunrise/block').glob('*.json'))]
 cmd('gamemode spectator'); cmd('time set noon'); cmd('tp @s 24 165 20'); time.sleep(5); cmd('gamerule doDaylightCycle false')
 cmd('fill 0 149 0 59 149 49 minecraft:smooth_stone')

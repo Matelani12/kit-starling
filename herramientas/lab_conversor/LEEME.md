@@ -2,7 +2,7 @@
 
 Copia de los scripts de `/home/user/lab/scripts` (más `env.sh`, que va en `/home/user/lab/`). El laboratorio no se
 guarda: se monta como dice `ESTADO.md` y se copian estos archivos encima de los de `herramientas/`.
-Llevan escrita la carpeta temporal de la sesión del 30-12-2026 (`/tmp/claude-0/s/232115658983/scratchpad`): cámbiala por la nueva.
+Llevan escrita la carpeta temporal de la sesión del 30-12-2026 (`/home/user/lab/tmp`): cámbiala por la nueva.
 
 - `abre.sh MUNDO CARPETA`: abre el juego con el mod convertido (`SALIDA/carry`). SimpleOres usa el mundo `SO1`.
 - `sim.py CASO`: SimpleOres. Casos: hornos, placas, soporte, abre, pistas, cofres, tijeras, arcos. Necesita `tra.py` y los que él carga.

@@ -1,6 +1,6 @@
 exec(open('/home/user/lab/scripts/prueba.py').read().split('blocks=')[0])
 import glob,os,collections
-N=sorted(os.path.basename(p)[:-5] for p in glob.glob('/tmp/claude-0/s/232115658983/scratchpad/t/f_stone/carry/data/stoneworks/sunrise/block/*.json')); ns='stoneworks:'
+N=sorted(os.path.basename(p)[:-5] for p in glob.glob('/home/user/lab/tmp/t/f_stone/carry/data/stoneworks/sunrise/block/*.json')); ns='stoneworks:'
 st=lambda x,y,z:str(do(f'block {x} {y} {z}').get('state')); pos={n:((i%32)*2,150,(i//32)*2) for i,n in enumerate(N)}; q=sys.argv[1]; J='/home/user/lab/desstone.json'
 if q=='poner':
     cmd('gamemode creative'); cmd('tp @s 32 158 32 0 60'); time.sleep(3); cmd('fill 0 149 0 63 149 63 minecraft:smooth_stone')

@@ -1,5 +1,5 @@
 exec(open('/home/user/lab/scripts/aldea.py').read().split("if q=='casa'")[0])
-S='/tmp/claude-0/s/232115658983/scratchpad/'
+S='/home/user/lab/tmp/'
 ef=lambda e='@s': re.findall(r'(?:amplifier: (\d+)b?, )?[^{}]*?id: "minecraft:(\w+)"',c(f'data get entity {e} active_effects'))
 raw=lambda e='@s': c(f'data get entity {e} active_effects')[-700:]
 llueve=lambda: re.findall(r"'[^']*(?:rain|thunder|weather)[^']*': [^,}]*",str(do('state')))

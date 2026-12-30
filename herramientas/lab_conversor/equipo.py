@@ -12,4 +12,4 @@ for p in ('minecraft:diamond_pickaxe','moreores:ruby_pickaxe','minecraft:iron_pi
     cmd('setblock 30 151 29 minecraft:obsidian'); cmd('kill @e[type=item]'); cmd('clear @s minecraft:obsidian'); cmd(f'item replace entity @s weapon.mainhand with {p}'); time.sleep(.8); do('look-at 30.5 151.5 29.2'); time.sleep(.2); T=time.time(); do('mouse left down')
     while time.time()-T<13 and 'obsidian' in str(do('block 30 151 29').get('state')): time.sleep(.1)
     T=time.time()-T; do('mouse left up'); time.sleep(.8); print(p,round(T,1),'s',do('block 30 151 29').get('state'),'suelta',c('execute if entity @e[type=item]')[:40],{k:v for k,v in (do('inventory').get('counts') or {}).items() if 'obsid' in k})
-print('salud',do('state')['player']['health']); do('screenshot /tmp/claude-0/s/232115658983/scratchpad/equipo.png')
+print('salud',do('state')['player']['health']); do('screenshot /home/user/lab/tmp/equipo.png')

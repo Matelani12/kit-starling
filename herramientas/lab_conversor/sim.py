@@ -67,3 +67,35 @@ if q=='arcos':
         for _ in range(6): tira(1.1); time.sleep(.25)
         print(' quedan',c('data get entity @s Inventory')[-150:]); print(' arco',c('data get entity @s SelectedItem')[-150:])
     item('container.9','air'); item('container.10','minecraft:spectral_arrow 3'); tira(1.2); time.sleep(.6); print('espectral',c('data get entity @e[type=spectral_arrow,limit=1]')[-420:])
+CU='simpleores:copper_bucket'
+lleva=lambda: (lambda t: (re.findall(r'cubo: ?"(\w*)"',t)+re.findall(r'bicho: ?"([\w:]*)"',t)) or t[-70:])(c('data get entity @s SelectedItem'))
+def clic(x,y,z): do(f'look-at {x} {y} {z}'); time.sleep(.2); do('mouse right click'); time.sleep(.6)
+def es(p,x): return 'pass' in c(f'execute if block {p} {x}').lower()
+def nuevo(s=CU): cmd('clear @s'); item('weapon.mainhand',s); time.sleep(.3)
+def hoyo(x): cmd('fill 26 147 38 31 149 43 minecraft:smooth_stone'); cmd('fill 26 150 38 31 153 43 air'); cmd('kill @e[type=!player]'); cmd('setblock 28 149 41 '+x); time.sleep(.4)
+if q=='cubo':
+    sala()
+    for l in ('water','lava'):
+        nuevo(); hoyo(l); clic(28.5,149.9,41.5); print(l,'coge',lleva(),'casilla vacía',es('28 149 41','air'))
+        foto('so_cubo_'+l); clic(28.5,149.02,41.5); print('  echa',lleva(),'puesto',es('28 149 41',l),es('28 150 41',l))
+    nuevo(); hoyo('powder_snow'); clic(28.5,149.9,41.5); print('nieve coge',lleva(),es('28 149 41','air')); clic(28.5,149.02,41.5); print('  pone',lleva(),es('28 149 41','powder_snow'))
+    for k,ll in (('water_cauldron[level=3]','agua'),('lava_cauldron','lava'),('powder_snow_cauldron[level=3]','nieve')):
+        nuevo(); hoyo('smooth_stone'); cmd('setblock 28 150 41 '+k); time.sleep(.3); clic(28.5,150.95,41.1); print('caldero',ll,'saca',lleva(),es('28 150 41','cauldron')); clic(28.5,150.95,41.1); print('  llena',lleva(),es('28 150 41',k))
+    hoyo('smooth_stone')
+    for v in ('cow','goat','mooshroom'):
+        nuevo(); cmd(f'summon {v} 28.5 150 40.5 {{NoAI:1b}}'); time.sleep(.5); clic(28.5,150.7,40.5); print(v,'ordeña',lleva()); cmd('kill @e[type=!player]')
+    cmd('effect give @s speed 60'); do('look 0 -40'); do('mouse right down'); time.sleep(2.2); do('mouse right up'); print('bebe',lleva(),'efectos',c('data get entity @s active_effects')[-50:])
+if q=='cubo2':
+    sala()
+    for pez in ('cod','salmon','tropical_fish','pufferfish','axolotl','tadpole'):
+        nuevo(); hoyo('water'); clic(28.5,149.9,41.5); cmd('setblock 28 149 41 smooth_stone'); cmd(f'summon {pez} 28.5 150 40.5 {{NoAI:1b,CustomName:"Pepe"}}'); time.sleep(.5); clic(28.5,150.15,40.5)
+        a=lleva(); foto('so_cubo_'+pez); queda=c('execute if entity @e[type=%s]'%pez)[-7:]; clic(28.5,150.02,42.5); print(pez,'coge',a,'quedan',queda,'suelta',lleva(),c(f'data get entity @e[type={pez},limit=1] CustomName')[-20:])
+    hoyo('smooth_stone'); nuevo(CU+' 16'); cmd('setblock 28 149 41 water'); time.sleep(.3); clic(28.5,149.9,41.5); print('de 16 en 16:',c('data get entity @s SelectedItem.count')[-10:],c('data get entity @s Inventory')[-260:])
+    for l,k in (('water','agua'),('lava','lava'),('powder_snow','nieve')):
+        hoyo('smooth_stone'); cmd('setblock 28 150 42 dispenser[facing=north]{Items:[{Slot:0b,id:"%s",count:1}]}'%CU); cmd('setblock 28 150 41 '+l); time.sleep(.3)
+        cmd('setblock 28 151 42 redstone_block'); time.sleep(.8); print('dispensador coge',k,es('28 150 41','air'),c('data get block 28 150 42 Items')[-150:])
+        cmd('setblock 28 151 42 air'); time.sleep(.4); cmd('setblock 28 151 42 redstone_block'); time.sleep(.8); print('  echa',es('28 150 41',l),c('data get block 28 150 42 Items')[-60:]); cmd('setblock 28 150 41 air')
+    hoyo('lava'); nuevo(); clic(28.5,149.9,41.5); cmd('item replace block 28 150 42 container.0 with air'); cmd('setblock 28 150 42 air'); cmd('setblock 28 150 42 furnace[facing=north]{Items:[{Slot:0b,id:"minecraft:raw_iron",count:2}]}'); cmd('item replace block 28 150 42 container.1 from entity @s weapon.mainhand'); time.sleep(2); print('horno',c('data get block 28 150 42 Items')[-120:],c('data get block 28 150 42 lit_time_remaining')[-20:])
+    time.sleep(3); print('arde quien lo lleva:',c('data get entity @s Fire')[-12:])
+if q=='calabaza':
+    sala(); item('weapon.mainhand','simpleores:tin_shears'); cmd('setblock 28 150 41 pumpkin'); time.sleep(.3); clic(28.5,150.5,41.05); print('tallada',es('28 150 41','carved_pumpkin'),'suelta',c('data get entity @e[type=item,limit=1] Item')[-70:],'gasto',c('data get entity @s SelectedItem')[-70:])

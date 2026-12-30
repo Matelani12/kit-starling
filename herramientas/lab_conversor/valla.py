@@ -1,6 +1,6 @@
 exec(open('/home/user/lab/scripts/prueba.py').read().split('blocks=')[0])
 import glob,os
-D='/tmp/claude-0/s/232115658983/scratchpad/g/conv/carry/data/mcwfences/sunrise/block/'
+D='/home/user/lab/tmp/g/conv/carry/data/mcwfences/sunrise/block/'
 V={os.path.basename(p)[:-5]:'middle' in json.load(open(p))['state_properties']['fencepart']['values'] for p in sorted(glob.glob(D+'*.json')) if json.load(open(p))['template'].endswith('oak_fence') and 'fencepart' in json.load(open(p)).get('state_properties',{})}
 st=lambda x,y,z:str(do(f'block {x} {y} {z}').get('state'))
 P=lambda x,y,z,k='fencepart':(re.search(k+r'=(\w+)',st(x,y,z)) or [0,'-'])[1]

@@ -1,6 +1,6 @@
 exec(open('/home/user/lab/scripts/prueba.py').read().split('blocks=')[0])
 import glob,os
-S='/tmp/claude-0/s/232115658983/scratchpad/t/n_paths/carry/'
+S='/home/user/lab/tmp/t/n_paths/carry/'
 T={os.path.basename(p)[:-5]:json.load(open(p)) for p in sorted(glob.glob(S+'data/mcwpaths/sunrise/block/*.json'))}; N=list(T)
 st=lambda x,y,z:str(do(f'block {x} {y} {z}').get('state')); P=lambda s,k:(m:=re.search(k+r'=(\w+)',s)) and m[1]
 pos={n:(1+(i%20)*3,150,2+(i//20)*3) for i,n in enumerate(N)}; q=sys.argv[1]
