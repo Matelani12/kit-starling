@@ -389,4 +389,4 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - El puente sigue pensando en español; `idioma.rs` traduce al enseñar, según el idioma que manda cada jugador.
 - Visto en `en_us` y `es_mx`: chat, archivo de conexiones y JEI (`pruebas/linux-090-idiomas.png`). 49/49 de unidad, una de
   ellas falla si algún texto queda sin traducir. Mods reales 17 OK, 0 FALLO, mismas cuentas; ANDROID OK, ACEPTADO, 0 símbolos.
-- Sin probar: dos jugadores con idiomas distintos en el mismo servidor. Falta el teléfono.
+- Sin probar: dos jugadores con idiomas distintos en el mismo servidor. El usuario lo probó en su teléfono: «funciona bien».
