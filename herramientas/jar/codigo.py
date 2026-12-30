@@ -87,7 +87,8 @@ for ns in sorted((raiz/"data").iterdir()):
         elif d["template"] == "minecraft:oak_fence" and len(v) == 1:
             usos["VallaApilable"].append((i, f"parte: {json.dumps(parte[0])}, medio: {str(medio).lower()}"))
 usos = {k: x for k, x in usos.items() if x}; SIN_BLOQUE = {"CambiaConHerramienta", "Dana", "Enciende", "CambiaDibujo", "MeteObjeto", "Rellena"}
-if not usos: print("sin comportamientos conocidos"); sys.exit()
+aldeas = raiz.parent/"aldeas.json"; oficios = json.loads(aldeas.read_text())["oficios"] if aldeas.is_file() else []
+if not usos and not oficios: print("sin comportamientos conocidos"); sys.exit()
 
 (raiz/"src").mkdir()
 modulo = {k: re.sub(r"(?<!^)(?=[A-Z])", "_", k).lower() for k in usos}
@@ -95,6 +96,26 @@ for m in modulo.values(): shutil.copy(aqui/f"comportamientos/{m}.rs", raiz/"src"
 mods = "\n".join(f"mod {m};" for m in modulo.values()); trae = "\n".join(f"use {m}::{k};" for k, m in modulo.items())
 partes = "\n".join(f"        let bloque = r.block_key({json.dumps(i)});\n        let pieza = {k} {{ {"" if k in SIN_BLOQUE else "bloque, "}{c} }};\n        r.block_part(bloque, pieza);" for k, x in usos.items() for i, c in x)
 aire = '        let aire = r.block_key("minecraft:air");\n' if "PuertaEnrollable" in usos else ""
+# Sin sonido de trabajo a propósito: Starling busca ese sonido en los archivos de Minecraft y, si el jugador no los tiene
+# descargados, no abre el mundo (UnknownSound). informe.py avisa.
+ID = lambda x: f"id({R(x)})"
+altas_oficios = "".join(f"""
+        event.professions.register(ProfessionDefinition {{
+            key: ProfessionKey({ID(o["oficio"])}),
+            workstations: vec![ProfessionWorkstation {{ poi: PoiKey({ID(o["poi"])}), block: {ID(o["bloque"])}, properties: vec![] }}],
+            held_poi: vec![PoiKey({ID(o["poi"])})],
+            acquirable_poi: vec![PoiKey({ID(o["poi"])})],
+            requested_items: vec![],
+            secondary_blocks: vec![],
+            work_sound: None,
+            trades: vec![{", ".join(f"({n}, TradeSetKey({ID(k)}))" for n, k in o["tratos"])}],
+        }});""" for o in oficios)
+gancho = f"""
+    fn register_villager_professions(&self, _: &RegistrationContext, event: &mut RegisterVillagerProfessionsEvent<'_>) {{
+        let id = |x: &str| Identifier::parse(x).expect("nombre válido");{altas_oficios}
+    }}
+""" if oficios else ""
+if oficios: trae += "\nuse mod_api::{Identifier, PoiKey, ProfessionDefinition, ProfessionKey, ProfessionWorkstation, RegisterVillagerProfessionsEvent, TradeSetKey};"
 (raiz/"src/lib.rs").write_text(f'''//! Generado por codigo.py: une cada bloque convertido con su comportamiento.
 {mods}
 use mod_api::{{Hooks, Registrar, RegistrationContext}};
@@ -108,7 +129,7 @@ impl Hooks for Convertido {{
     fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {{
 {aire}{partes}
     }}
-}}
+{gancho}}}
 ''', encoding="utf-8")
 semver = ".".join((re.findall(r"\d+", version) + ["0", "0"])[:3])
 (raiz/"Cargo.toml").write_text(f'''[package]
@@ -122,4 +143,4 @@ sunrise-mod-api = {{ path = ".sunrise/sdk/api/crates/sunrise-mod-api" }}
 rev = subprocess.check_output(["git", "-C", st, "rev-parse", "HEAD"], text=True).strip()
 t = re.sub(r'^api\s*=.*\n', "", t, flags=re.M)
 man.write_text(t.rstrip() + f'\n\n[native]\ngame = "26.3"\nsunrise = "{rev}"\n', encoding="utf-8")
-print("comportamientos:", {k: len(x) for k, x in usos.items()})
+print("comportamientos:", {k: len(x) for k, x in usos.items()} | ({"oficios": len(oficios)} if oficios else {}))

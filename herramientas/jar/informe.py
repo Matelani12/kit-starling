@@ -74,6 +74,9 @@ ALTA = [(r"StructureTemplatePool", "edificios añadidos a las aldeas del juego")
         (r"SimpleParticleType|FabricParticleTypes", "partículas propias"), (r"client/renderer/blockentity/BlockEntityRenderer\b", "bloques con dibujo animado"),
         (r"BiomeModifications|BiomeModifier", "cambios en los biomas"), (r"levelgen/feature/Feature\b", "generación del mundo hecha con código"),
         (r"world/effect/MobEffect\b(?!s)", "efectos de poción propios"), (r"CriterionTrigger\b", "logros con condiciones propias")]
+hecho_ya = json.loads((out/"aldeas.json").read_text()) if (out/"aldeas.json").is_file() else {}   # de aldeas.py
+if any(o["sonido"] for o in hecho_ya.get("oficios", [])): lineas.append("el sonido del aldeano al trabajar (con él, el mundo no abre a quien no tenga descargados los sonidos de Minecraft)")
+ALTA = [x for x in ALTA if not (hecho_ya.get("casas") and "aldeas" in x[1] or hecho_ya.get("oficios") and "oficio" in x[1])]
 for r, que in ALTA:
     q = [n for n, d in datos.items() if re.search((r + r"[;\x00-\x08]").encode() if r[-1] != "b" else r.encode(), d)]
     if q: lineas.append(f"{que} ({', '.join(sorted({x.rsplit('/', 1)[-1][:-6].split('$')[0] for x in q})[:3])})")

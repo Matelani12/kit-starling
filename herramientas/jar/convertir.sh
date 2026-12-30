@@ -9,6 +9,7 @@ unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
 "$ST/target/release/sunrise-port-pack" check "$JAR" "$OUT" | sed -n 1p | cut -c1-250
 python3 -I "$H/propios.py" "$OUT" "$JAR" "$R"
 python3 -I "$H/limpiar.py" "$OUT/carry" | tail -9
+python3 -I "$H/aldeas.py" "$OUT" "$JAR" "$R"
 python3 -I "$H/codigo.py" "$OUT/carry" "$ST"
 python3 -I "$H/materiales.py" "$OUT/carry" "$JAR" "$R" | cut -c1-300
 python3 -I - "$OUT" <<'P'
