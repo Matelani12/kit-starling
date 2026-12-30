@@ -11,7 +11,7 @@ quedó en el puente 0.4.0.
 
 | Pieza | Versión | Dónde está | Teléfono |
 |---|---|---|---|
-| Puente | 0.9.0 | `puente/`, `entrega/` | OK (0.9.0, lo dijo el usuario, sin capturas) |
+| Puente | 0.16.0 | `puente/`, `entrega/` | 0.15.0 OK (lo dijo el usuario); la 0.16.0, por probar |
 | Mods inventados | 1.0.0 | `pruebas/formas/`, `entrega/prueba_{magia,clima,maquinas,reglas}` | OK (lo dijo el usuario) |
 | Tinkers' | 1.1.3 | `entrega/`; código = rama `tconstruct` (1.1.2) + `parches/` | OK, menos bombas y tuberías |
 | Thaumcraft | 0.110.2 | lo tiene el usuario; aquí solo `parches/` | OK (0.110.2, lo dijo el usuario, sin capturas) |

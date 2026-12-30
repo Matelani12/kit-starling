@@ -460,3 +460,18 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - El disco del laboratorio se llena con `*/home/.sunrise-cache` de las partidas de prueba: se pueden borrar.
 - Cada botón del puente lleva una marca en `shadow_color` (transparente, `9E` y resumen de `mod:tecla`): el juego la conserva en los dos estilos (`third_key` lo borra en MCPE).
 - Unidad 84/84, reales 17 OK y 0 FALLO, adaptadores exactos, Android OK, examen bien. Revisado por un agente Sonnet (5 fallos, corregidos).
+
+## Puente 0.16.0 (30-12-2026): conectar datos tocando
+
+- Pantalla «Conectar datos» (menú del puente o `/puente conecta`, con trucos): `formas/conectar.rs` (servidor, lo comprueba todo) y
+  `menu/conectar.rs`. Enseña los números del bloque que miras y los del jugador; los que cambiaron desde la última vez suben, en amarillo.
+  Tocando se elige nombre y máximo; crea y quita entradas de `puente-adaptadores.json`.
+- Los adaptadores valen también para el jugador: `NeoForgeData` y marcadores, para leer y escribir. Con el mismo vigilante.
+- **Las fichas propias de un mod (`attachments`) no se pueden leer desde otro:** no salen en `/data` ni hay forma común en la API
+  (comprobado en el juego con `prueba_suelta`). Esos mods tienen que hablar con el puente.
+- Un mod que copie su número al marcador cada mucho rato puede burlar al vigilante, que mira solo los dos turnos siguientes.
+- `pruebas/formas/prueba_suelta`: mod inventado que no conoce el puente y deja maná, cansancio y un dato terco en el jugador.
+- Visto en el juego: agua del crisol de Thaumcraft, un marcador y los datos de `prueba_suelta`; 4 de maná dieron 8 de cansancio; el terco se apagó solo.
+- Revisión aparte: siete detalles corregidos (mod apagado, tope en números grandes, respuesta perdida, desplazamiento…).
+- Unidad 86/86, núcleo limpio, mods reales 17 OK y 0 FALLO, adaptadores exactos, Android OK, examen de publicación bien.
+- `entrega/puente-0.16.0.smod`. Falta que la pruebe él. Sin subir aún al repositorio público.
