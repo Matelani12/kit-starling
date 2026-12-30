@@ -20,13 +20,13 @@ MARCA = re.compile(
     r"|DyeColor\.(?P<color>[A-Z_]+):"
     r"|float (?P<f>-?[\d.]+)f|fconst_(?P<c>\d)", re.M)
 
-def metodos(jar):
-    """Los métodos de las clases que dan de alta bloques, con las lambdas de la misma clase desplegadas."""
+def metodos(jar, filtro=b"BlockBehaviour\$Properties", propio="BlockBehaviour$Properties", con_clase=False):
+    """Los métodos de las clases que dan de alta bloques (o las que digan `filtro`), con las lambdas de la misma clase desplegadas."""
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(jar) as z:
         fs = []
         for i, n in enumerate(x for x in z.namelist() if x.endswith(".class")):
             d = z.read(n)
-            if b"BlockBehaviour$Properties" in d: f = pathlib.Path(tmp)/f"{i}.class"; f.write_bytes(d); fs.append(str(f))
+            if re.search(filtro, d): f = pathlib.Path(tmp)/f"{i}.class"; f.write_bytes(d); fs.append(str(f))
         env = {k: v for k, v in os.environ.items() if k not in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS")}
         texto = subprocess.run(["javap", "-p", "-v", *fs], capture_output=True, text=True, env=env, cwd=tmp).stdout if fs else ""
     for clase in re.split(r"(?m)^Classfile .*\n", texto):
@@ -39,7 +39,7 @@ def metodos(jar):
         for m in re.split(r"\n\s*\n", cuerpo.partition("\n{\n")[2]):
             if (n := re.search(r"([\w$]+)\(.*\).*;\s*$|static \{\};", m.splitlines()[0] if m.strip() else "")):
                 partes.setdefault(n[1] or "static", m)
-                if (d := re.search(r"^\s+descriptor: (\S+)", m, re.M)) and n[1] and ("BlockBehaviour$Properties" in m or d[1].startswith("(Ljava/lang/String;")): ayudas[f"{n[1]}:{d[1]}"] = m
+                if (d := re.search(r"^\s+descriptor: (\S+)", m, re.M)) and n[1] and (propio in m or d[1].startswith("(Ljava/lang/String;")): ayudas[f"{n[1]}:{d[1]}"] = m
         def abrir(m, hondo=0):
             def una(l):
                 que = lam.get(l[1], "")
@@ -52,7 +52,8 @@ def metodos(jar):
             def ayuda(l):   # `registerBlinds("oak_blinds", ...)`: una función de la misma clase que da de alta
                 return abrir(ayudas[l[1]], hondo + 1) if l[1] in ayudas and ayudas[l[1]] is not m and hondo < 4 else l[0]
             return re.sub(r"// Method ([\w$]+:\S+)$", ayuda, re.sub(r"// InvokeDynamic #(\d+):.*", una, m), flags=re.M)
-        yield from (abrir(m) for n, m in partes.items() if not n.startswith("lambda") or re.search(r"// String ", m))
+        quien = (re.search(r"(?m)^  this_class: .*// (\S+)", clase) or [0, ""])[1]
+        yield from ((quien, abrir(m)) if con_clase else abrir(m) for n, m in partes.items() if not n.startswith("lambda") or re.search(r"// String ", m))
 
 def registros(jar, nombres, defecto):
     """nombre -> {clase, tipo, madre, hardness, explosion_resistance, requires_tool, sounds, nueva}, con lo que se sepa."""

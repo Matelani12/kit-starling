@@ -78,6 +78,30 @@ if arden:
 if porque: print("por familia:", {k: len(v) for k, v in porque.items()})
 print(f"{hechas} de {len(bloques)} con material; como piedra por el pico: {piedra}; sin cambio: {igual}; por revisar: {sorted(dudas)}")
 
+# Un encantamiento cuyo efecto está escrito en el código del mod también cierra el juego: se queda sin ese efecto.
+efectos = {x for k, v in leer(rec/"registries.json").items() if re.search("enchantment_(entity_effect|level_based|location_based|value_effect)", k) for x in v["entries"]}
+def ajeno(x):
+    if isinstance(x, list): return any(map(ajeno, x))
+    if not isinstance(x, dict): return False
+    return isinstance(x.get("type"), str) and not x["type"].startswith("minecraft:") and ":" in x["type"] and x["type"] not in efectos or any(map(ajeno, x.values()))
+recortados = {}
+for p in raiz.glob("data/*/enchantment/**/*.json"):
+    d = leer(p); viejo = d.get("effects", {}); nuevo = {}
+    for k, v in viejo.items():
+        v = [e for e in v if not ajeno(e)] if isinstance(v, list) else None if ajeno(v) else v
+        if v: nuevo[k] = v
+    if nuevo != viejo: d["effects"] = nuevo; p.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"); recortados[p.stem] = len(nuevo)
+if recortados: print("encantamientos con efecto por código, que se queda fuera:", sorted(recortados))
+(raiz.parent/"encantamientos.json").write_text(json.dumps(recortados))
+
+# Recetas de máquinas del mod, de un tipo que solo existe en su código: también cierran el juego.
+recetas = set(leer(rec/"registries.json")["minecraft:recipe_serializer"]["entries"]); ajenas = {}
+for p in raiz.glob("data/*/recipe/**/*.json"):
+    k = leer(p).get("type", "")
+    if ":" in k and k not in recetas and not k.startswith("sunrise:"): ajenas.setdefault(k, []).append(p.stem); p.unlink()
+if ajenas: print("recetas de un tipo propio del mod, que se quedan fuera:", {k: len(v) for k, v in ajenas.items()})
+(raiz.parent/"recetas_fuera.json").write_text(json.dumps(ajenas))
+
 # Un tipo de botín que 26.3 no conoce cierra el juego al arrancar, y el examen del paquete no lo mira.
 reg = leer(rec/"registries.json")
 sabe = {x for k in ("loot_condition_type", "loot_function_type", "loot_pool_entry_type") for x in reg["minecraft:" + k]["entries"]}

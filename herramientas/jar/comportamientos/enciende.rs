@@ -10,8 +10,9 @@ pub struct Enciende {
     pub propiedad: &'static str,
     pub mano: bool,
     pub mechero: Option<ItemKey>,
-    /// Sigue a la redstone; necesita la propiedad `powered`.
+    /// Sigue a la redstone. `testigo` guarda si había corriente (`powered`, o la misma propiedad que se enciende).
     pub redstone: bool,
+    pub testigo: &'static str,
     /// Sonido y tono al encender y al apagar (sin sonido, texto vacío).
     pub si: (&'static str, f32),
     pub no: (&'static str, f32),
@@ -77,12 +78,12 @@ impl BlockPart for Enciende {
         let hay = level.has_neighbor_signal(pos) == Some(true);
         let nuevo = {
             let m = level.block_states();
-            let antes = m.property(event.state, "powered").ok().flatten().is_some_and(|v| v == "true");
+            let antes = m.property(event.state, self.testigo).ok().flatten().is_some_and(|v| v == "true");
             if antes == hay {
                 return;
             }
             let v = if hay { "true" } else { "false" };
-            event.state.with(&m, "powered", v).and_then(|s| s.with(&m, self.propiedad, v))
+            event.state.with(&m, self.testigo, v).and_then(|s| s.with(&m, self.propiedad, v))
         };
         if let Ok(nuevo) = nuevo {
             let _ = level.set_block(pos, nuevo, BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS);

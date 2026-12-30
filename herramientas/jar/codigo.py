@@ -19,6 +19,9 @@ yo = re.search(r'^id\s*=\s*"([^"]+)"', t, re.M)[1]; version = re.search(r'^versi
 usos = {k: [] for k in ("PuertaDoble", "VallaApilable", "PuertaEnrollable", "PuertaConSonido", "CambiaConHerramienta",
     "Persiana", "Dana", "Enciende", "CambiaDibujo", "MeteObjeto", "Rellena")}
 R = lambda x: json.dumps(x, ensure_ascii=False)   # texto o número tal como se escribe en Rust
+hechos_mc = json.loads((st/".local/sunrise-client/26.3/facts.json").read_text())
+def suyas(plantilla):   # propiedades que el bloque de Minecraft de base ya trae: declararlas otra vez cierra el juego
+    n = hechos_mc["defaults"].get(plantilla); return hechos_mc["states"][n][4].get("properties", {}) if n is not None else {}
 altas = raiz.parent/"altas.json"; altas = json.loads(altas.read_text()) if altas.is_file() else {}   # de propios.py
 for ns in sorted((raiz/"data").iterdir()):
     base = ns/"sunrise/block"
@@ -34,15 +37,17 @@ for ns in sorted((raiz/"data").iterdir()):
         # Lo que reconocer.py ha visto en su clase, y la luz de cada estado.
         a = altas.get(i.split(":")[1], {}); q = a.get("piezas") or {}; s = d.setdefault("state_properties", {}); antes = json.dumps(d)
         def hace_falta(n, tope=None):   # propiedades que solo usa el código: no salen en los dibujos
-            if n in s: return
+            if n in s or n in suyas(d["template"]): return
             s[n] = {"type": "boolean"} if tope is None else {"type": "enum", "values": [str(x) for x in range(tope + 1)]}
             d.setdefault("default_state", {})[n] = "false" if tope is None else "0"
         if "Dana" in q: usos["Dana"].append((i, f"tipo: {R(q['Dana']['tipo'])}, cantidad: {float(q['Dana']['cantidad'])}"))
         if x := q.get("Enciende"):
             hace_falta(x["propiedad"])
-            if x["redstone"]: hace_falta("powered")
+            # La lámpara de redstone de Minecraft ya sigue a la corriente ella sola.
+            x["redstone"] = x["redstone"] and d["template"] != "minecraft:redstone_lamp"
+            if x["redstone"]: hace_falta(x.get("testigo", "powered"))
             mechero = 'Some(r.item_key("minecraft:flint_and_steel"))' if x["mechero"] else "None"
-            usos["Enciende"].append((i, f"propiedad: {R(x['propiedad'])}, mano: {R(x['mano'])}, mechero: {mechero}, redstone: {R(x['redstone'])}, "
+            usos["Enciende"].append((i, f"propiedad: {R(x['propiedad'])}, mano: {R(x['mano'])}, mechero: {mechero}, redstone: {R(x['redstone'])}, testigo: {R(x.get('testigo', 'powered'))}, "
                 f"si: ({R(x['son_si'])}, {x['tono_si']}), no: ({R(x['son_no'])}, {x['tono_no']}), volumen: {x['volumen']}"))
         if (x := q.get("CambiaDibujo")) and x["tope"]:
             hace_falta(x["propiedad"], x["tope"])
@@ -64,6 +69,8 @@ for ns in sorted((raiz/"data").iterdir()):
         for k, x in (a.get("defecto") or {}).items():
             if k in s and k in d.get("default_state", {}) and (s[k]["type"] == "boolean" or x in s[k].get("values", ())): d["default_state"][k] = x
         if not s: d.pop("state_properties")
+        repetidas = set(d.get("state_properties", {})) & set(suyas(d["template"]))   # por si acaso, y lo que cambie de plantilla
+        for k in repetidas: d["state_properties"].pop(k)
         if json.dumps(d) != antes: p.write_text(json.dumps(d, indent=1) + "\n")
         v = {k: set(x.get("values", ())) for k, x in d.get("state_properties", {}).items()}
         rollo = [k for k, x in v.items() if x == {"middle", "top"}]

@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""mundo.py SALIDA MOD.jar: los minerales, plantas y criaturas que un mod pone en los biomas por código. En Fabric el
+archivo dice cómo es la veta y el código en qué biomas sale (`BiomeModifications.addFeature`, `addSpawn`); Starling lee
+eso mismo de archivos `neoforge/biome_modifier`, y aquí se escriben. Se lee con `javap`."""
+import collections, json, os, pathlib, re, subprocess, sys, tempfile, zipfile
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from reconocer import entero
+
+out, jar = pathlib.Path(sys.argv[1]), sys.argv[2]; carry = out/"carry"; z = zipfile.ZipFile(jar)
+env = {k: v for k, v in os.environ.items() if "JAVA" not in k}
+FUERA = re.compile(r"(^|/)(compat|integration|datagen|jei|emi|rei)/")
+def leer_clases(ns):
+    ns = [n for n in ns if n in z.namelist()]
+    if not ns: return ""
+    with tempfile.TemporaryDirectory() as tmp:
+        for i, n in enumerate(ns): (pathlib.Path(tmp)/f"{i}.class").write_bytes(z.read(n))
+        return subprocess.run(["javap", "-p", "-c", *(f"{i}.class" for i in range(len(ns)))], capture_output=True, text=True, env=env, cwd=tmp).stdout
+usan = [n for n in z.namelist() if n.endswith(".class") and not FUERA.search(n) and b"BiomeModifications" in z.read(n)]
+if not usan: print("mundo: nada por código"); sys.exit()
+textos = [leer_clases([n]) for n in usan]
+
+# Qué id tiene cada campo de claves del mod: `ORE_RUBY = clave("ore_ruby")`.
+mio = json.loads((out/"check.json").read_text()).get("id") if (out/"check.json").is_file() else None
+hay = {f"{p.relative_to(carry/'data').parts[0]}:{'/'.join(p.relative_to(carry/'data').parts[3:])[:-5]}" for p in (carry/"data").glob("*/worldgen/placed_feature/**/*.json")}
+claves, vistas = {}, set()
+def clave(clase, campo):
+    if clase not in vistas:
+        vistas.add(clase); ultimo = None
+        for l in leer_clases([clase + ".class"]).split("\n"):
+            if m := re.search(r"// String (\S+)$", l): ultimo = m[1]
+            elif (m := re.search(r"putstatic\s+#\d+\s+// Field (?:\S+\.)?(\w+):", l)) and ultimo: claves[(clase, m[1])] = ultimo; ultimo = None
+    s = claves.get((clase, campo), campo.lower())
+    return s if s in hay else next((h for h in sorted(hay) if h.split(":")[1] == s.split(":")[-1]), None)
+
+SITIO = {"foundInOverworld": "#minecraft:is_overworld", "foundInTheNether": "#minecraft:is_nether", "foundInTheEnd": "#minecraft:is_end", "all": {"type": "neoforge:any"}}
+junta, criaturas, sin = collections.OrderedDict(), [], 0
+for t, dueno in zip(textos, usan):
+    for m in re.split(r"\n\s*\n", t):
+        pila, campos, etapa, num = [], [], None, []
+        for l in m.split("\n"):
+            if x := re.search(r"// Field (?:(\S+)\.)?(\w+):L(\S+);$", l):
+                if "GenerationStep$Decoration" in x[3]: etapa = x[2].lower()
+                else: campos.append((x[1] or dueno[:-6], x[2], x[3]))
+            elif (n := entero(l)) is not None: num.append(n)
+            elif x := re.search(r"BiomeSelectors\.(\w+):", l):
+                bio = [("#" if "TagKey" in d else "") + "minecraft:" + c.lower() for o, c, d in campos if o.startswith("net/minecraft/") and "EntityType" not in o]
+                if x[1] in SITIO: pila.append(SITIO[x[1]])
+                elif x[1] in ("includeByKey", "tag") and bio: pila.append(bio[0] if len(bio) == 1 else bio)
+                elif x[1] == "excludeByKey" and bio: pila.append({"type": "neoforge:not", "value": bio})
+                else: pila.append(None)
+                campos = []
+            elif x := re.search(r"Predicate\.(and|or|negate):", l):
+                if x[1] == "negate": pila[-1:] = [{"type": "neoforge:not", "value": pila[-1]} if pila and pila[-1] else None]
+                else: b, a = pila.pop() if pila else None, pila.pop() if pila else None; pila.append({"type": f"neoforge:{x[1]}", "values": [a, b]} if a and b else None)
+            elif "BiomeModifications.addFeature:" in l:
+                k = clave(*campos[-1][:2]) if campos else None; donde = pila[-1] if pila else None
+                if k and donde and etapa: junta.setdefault((json.dumps(donde), etapa), []).append(k)
+                else: sin += 1
+                pila, campos, num = [], [], []
+            elif "BiomeModifications.addSpawn:" in l:
+                e = next((c for o, c, d in campos if d.endswith("/EntityType") and o.startswith("net/minecraft/")), None); donde = pila[-1] if pila else None
+                if e and donde and len(num) >= 3: criaturas.append((donde, {"type": "minecraft:" + e.lower(), "weight": num[-3], "minCount": num[-2], "maxCount": num[-1]}))
+                else: sin += 1
+                pila, campos, num = [], [], []
+            elif re.search(r"BiomeModifications\.(create|addCarver)", l): sin += 1; pila, campos, num = [], [], []
+ns = next(iter(hay), f"{mio}:").split(":")[0]; d = carry/f"data/{ns}/neoforge/biome_modifier"
+def escribir(n, x): d.mkdir(parents=True, exist_ok=True); (d/f"{n}.json").write_text(json.dumps(x, indent=1) + "\n")
+for i, ((donde, etapa), f) in enumerate(junta.items()): escribir(f"del_codigo_{i}_{etapa}", {"type": "neoforge:add_features", "biomes": json.loads(donde), "features": list(dict.fromkeys(f)), "step": etapa})
+for i, (donde, s) in enumerate(criaturas): escribir(f"del_codigo_criatura_{i}", {"type": "neoforge:add_spawns", "biomes": donde, "spawners": s})
+(out/"mundo.json").write_text(json.dumps({"puestas": sum(map(len, junta.values())), "criaturas": len(criaturas), "sin": sin}))
+print("mundo:", {f"{k[0][:60]} {k[1]}": len(v) for k, v in junta.items()}, f"criaturas {len(criaturas)}, sin traducir {sin}")

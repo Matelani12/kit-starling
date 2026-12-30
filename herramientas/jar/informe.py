@@ -81,9 +81,19 @@ ALTA = [(r"StructureTemplatePool", "edificios añadidos a las aldeas del juego")
         (r"world/effect/MobEffect\b(?!s)", "efectos de poción propios"), (r"CriterionTrigger\b", "logros con condiciones propias")]
 hecho_ya = json.loads((out/"aldeas.json").read_text()) if (out/"aldeas.json").is_file() else {}   # de aldeas.py
 if any(o["sonido"] for o in hecho_ya.get("oficios", [])): lineas.append("el sonido del aldeano al trabajar (con él, el mundo no abre a quien no tenga descargados los sonidos de Minecraft)")
+recortados = json.loads((out/"encantamientos.json").read_text()) if (out/"encantamientos.json").is_file() else {}   # de materiales.py
+if recortados: lineas.append(f"el efecto especial de {len(recortados)} encantamientos ({', '.join(sorted(recortados)[:4])})")
+ajenas = json.loads((out/"recetas_fuera.json").read_text()) if (out/"recetas_fuera.json").is_file() else {}   # de materiales.py
+for k, v in ajenas.items(): lineas.append(f"{len(v)} recetas de su máquina `{k}`")
+objetos = json.loads((out/"objetos.json").read_text()) if (out/"objetos.json").is_file() else {}   # de objetos.py
+if objetos.get("sin"): lineas.append(f"{len(objetos['sin'])} herramientas o armaduras sin sus números ({', '.join(objetos['sin'][:4])}…)")
+biomas = json.loads((out/"mundo.json").read_text()) if (out/"mundo.json").is_file() else {}   # de mundo.py
+if biomas.get("sin"): lineas.append(f"{biomas['sin']} cambios en los biomas que no se han sabido leer")
+if biomas: ALTA = [x for x in ALTA if "biomas" not in x[1]]
 ALTA = [x for x in ALTA if not (hecho_ya.get("casas") and "aldeas" in x[1] or hecho_ya.get("oficios") and "oficio" in x[1])]
 for r, que in ALTA:
     q = [n for n, d in datos.items() if re.search((r + r"[;\x00-\x08]").encode() if r[-1] != "b" else r.encode(), d)]
+    if "hecha con código" in que: q = [n for n in q if (clases.get(n[:-6].replace("/", "."), ("",))[0] or "").endswith("levelgen.feature.Feature")]
     if q: lineas.append(f"{que} ({', '.join(sorted({x.rsplit('/', 1)[-1][:-6].split('$')[0] for x in q})[:3])})")
 # Lo que trae para el mundo como archivos sí pasa; se dice para poder probarlo.
 nom = lambda n: n.split("/")

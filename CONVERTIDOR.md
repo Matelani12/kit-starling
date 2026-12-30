@@ -11,6 +11,8 @@ No traduce código: máquinas, menús, criaturas y mixins se quedan fuera. Dise�
 
 `convertir.sh` llama en orden a `sunrise-port-pack check`, `propios.py` (declara los bloques con propiedades propias),
 `limpiar.py` (referencias sueltas, nombres) y `materiales.py` (dureza, sonido, herramienta), y pasa el examen.
+`aldeas.py` (casas y oficios), `objetos.py` (números de herramientas y armaduras), `mundo.py` (vetas y criaturas por
+bioma) y `ambiente.py` (partículas) leen lo que el mod añade por código. `informe.py` deja `QUE_FALTA.md`: míralo siempre.
 `codigo.py` añade código Rust si reconoce un comportamiento de `comportamientos/`; ese mod necesita además el SDK:
 
     # unos 75 minutos, una vez; sin RUSTC_WRAPPER=herramientas/rustc-wrap.sh falla (aviso tratado como error)
@@ -134,3 +136,20 @@ Si el mod entero está cerrado, sigue parado. Los arreglos sobre archivos del or
 - Sin él, el mundo no se abre: «This world plays with stoneworks, which did not load» (no dice que falta el `.jar`).
 - Con él en `<carpeta del juego>/jars/<sha512>.jar` funciona. En Android, según el código, es la carpeta de la instancia;
   sin probar en el teléfono.
+
+## Lo que el mod añade por código (30-12-2026)
+- **Beautify completo, salvo lo de abajo:** lámparas, candelabros, tarro, cuadros, libros, macetas, celosías, persianas en
+  grupo, madera que arde, partículas, casas de aldea y el oficio de botánico. El daño del alambre de Macaw's también.
+  Faltan: encender el candelabro con un proyectil, la pila de libros que cae, la maceta colgante al cambiar el
+  vecino, `multi_flower_pot`, textos de ayuda y el sonido de trabajo del aldeano. Sin probar: guardar y volver.
+- **MoreOres+ 7.0.3 (MIT):** 66 de 66 bloques, 78 de 78 objetos y 191 de 191 recetas aceptadas. En terreno nuevo salen
+  12 de 25 minerales (los de piedra, casi ninguno: el original los pone muy abajo). Puestas a mano, 12 de 13 vetas
+  salen; de `kyawthuite` no se ha visto ninguna. Con diamante de control: armadura de rubí 28 (20), espada 15 (7), pico
+  5,7 s en obsidiana (9,5). Faltan las máquinas de gemas con sus 12 recetas, el arco radiante y los efectos de armadura.
+  Sin probar: joyero, lámpara de rubí y lanza.
+- **Skniro's Nether & End Ores (MIT):** 16 vetas; en el juego salen 8 de 8 en el Nether y 7 de 8 en el End (la esmeralda
+  del End, veta de tamaño 2, no se ha visto en cuatro zonas).
+- **SimpleOres (CC0):** no compila. Usa otras librerías para sus números y para su cubo: 40 herramientas sin números.
+- **Cierran el juego al arrancar y el examen no lo ve**, así que se quitan y se avisa: encantamientos con efectos del
+  mod, recetas de tipo propio, propiedades repetidas y sonidos de aldeano que Minecraft no trae.
+- **Objetos falsos:** los dibujos sueltos (adornos de armadura) se tomaban por objetos; MoreOres+ traía 401.

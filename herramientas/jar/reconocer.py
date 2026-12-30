@@ -109,12 +109,12 @@ class Lector:
         redp = [p for p in s.props(c, red, "Boolean") if p != "waterlogged"] if "hasNeighborSignal:" in red else []
         if CAMBIA and len(solo) == 1 and not nums and solo[0] != "open" and "getBlockEntity:" not in mano and "Player.openMenu" not in mano:
             tonos = [float(x) for x in re.findall(r"// float ([\d.]+)f", mano)]
-            fuera["Enciende"] = {"propiedad": solo[0], "mano": True, "mechero": False, "redstone": solo[0] in redp,
+            fuera["Enciende"] = {"propiedad": solo[0], "mano": True, "mechero": False, "redstone": solo[0] in redp, "testigo": "powered" if "powered" in redp else solo[0],
                 "son_si": son[0][0] if son else "", "son_no": son[0][0] if son else "", "volumen": son[0][1] if son else 0.0,
                 "tono_si": tonos[1] if len(tonos) == 3 else son[0][2] if son else 1.0, "tono_no": tonos[0] if len(tonos) == 3 else son[0][2] if son else 1.0}
         elif "Items.FLINT_AND_STEEL:" in obj and len(b := [p for p in s.props(c, obj, "Boolean") if p not in ("waterlogged", "hanging")]) == 1:
             x = s.sonidos(obj); a = next((k for k in x if "flint" in k[0]), None); f = next((k for k in x if "exting" in k[0]), None)
-            fuera["Enciende"] = {"propiedad": b[0], "mano": False, "mechero": True, "redstone": b[0] in redp, "son_si": a[0] if a else "", "son_no": f[0] if f else "",
+            fuera["Enciende"] = {"propiedad": b[0], "mano": False, "mechero": True, "redstone": b[0] in redp, "testigo": "powered" if "powered" in redp else b[0], "son_si": a[0] if a else "", "son_no": f[0] if f else "",
                 "volumen": 1.0, "tono_si": 1.0, "tono_no": 1.0}
         if len(nums) == 1 and not solo and "iadd" in mano and "getBlockEntity:" not in mano:
             fuera["CambiaDibujo"] = {"propiedad": nums[0], "agachado": "isShiftKeyDown:" in mano, "sonido": son[0][0] if son else "", "tope": s.limite(c, nums[0])}
