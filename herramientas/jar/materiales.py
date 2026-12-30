@@ -2,11 +2,14 @@
 """materiales.py CARPETA MOD.jar RECURSOS: da a cada bloque convertido el material del original.
 
 `sunrise-port-pack` elige la plantilla por la forma, así que un muro de piedra queda como valla de roble.
-Aquí se lee en las clases del mod (con `javap`, sin ejecutarlas) de qué bloque de Minecraft copia sus
-propiedades: `Properties.ofFullCopy(Blocks.ANDESITE)` u `ofLegacyCopy`. Los números salen de RECURSOS, lo
+Aquí se usa lo que altas.py lee en las clases del mod: de qué bloque de Minecraft copia sus propiedades
+(`Properties.ofFullCopy(Blocks.ANDESITE)`) y cuáles pone a mano (dureza, sonido). Los números salen de RECURSOS, lo
 que deja `sunrise-prepare` (.local/sunrise-client/26.3). Un bloque sin copia, pero marcado para pico,
 recibe los de la piedra. Pasarlo después de limpiar.py."""
-import json, os, pathlib, re, subprocess, sys, tempfile, zipfile
+import json, pathlib, re, sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from altas import registros
 
 raiz, jar, rec = map(pathlib.Path, sys.argv[1:4])
 COLORES = [  # MapColor de Minecraft, por número
@@ -25,34 +28,10 @@ for ns in (raiz/"data").iterdir():
     for p in base.rglob("*.json"):
         bloques[p.relative_to(base).with_suffix("").as_posix()] = (f"{ns.name}:{p.stem}", p)
 
-# Qué bloque copia cada uno. En cada método se sigue el orden: Blocks.X, copia, y el primer nombre que venga después.
-copia, dudas = {}, set()
-with tempfile.TemporaryDirectory() as tmp:
-    with zipfile.ZipFile(jar) as z:
-        clases = []
-        for i, n in enumerate(x for x in z.namelist() if x.endswith(".class")):
-            d = z.read(n)
-            if b"ofFullCopy" in d or b"ofLegacyCopy" in d:
-                f = pathlib.Path(tmp)/f"{i}.class"; f.write_bytes(d); clases.append(str(f))
-    entorno = {k: v for k, v in os.environ.items() if k != "JAVA_TOOL_OPTIONS"}
-    texto = subprocess.run(["javap", "-p", "-c", *clases], capture_output=True, text=True, env=entorno, cwd=tmp).stdout if clases else ""
-marca = re.compile(r"Field net/minecraft/world/level/block/Blocks\.([A-Z0-9_]+):|(Properties\.of(?:Full|Legacy)Copy):"
-                   r"|Properties\.(strength|sound|of|destroyTime|explosionResistance|requiresCorrectToolForDrops):|// String (\S+)")
-for metodo in re.split(r"\n\s*\n", texto):
-    ultimo = madre = None; cambia = False
-    for m in marca.finditer(metodo):
-        if m[1]: ultimo = m[1].lower()
-        elif m[2]: madre, cambia = ultimo, False
-        elif m[3]: cambia = madre is not None
-        elif m[4] in bloques and madre:
-            if copia.setdefault(m[4], madre) != madre or cambia: dudas.add(m[4])
-            # Dado de alta dos veces (un nombre repetido por error en el mod): vale el que se parece al nombre.
-            if m[4].startswith(madre.rsplit("_", 1)[0]): copia[m[4]] = madre
-            madre = None
-
 hechos = leer(rec/"gameplay-facts.json")["states"]
 por_id = {e["id"]: e for e in hechos}
 defecto = leer(rec/"facts.json")["defaults"]
+sabido, dudas = registros(jar, bloques, defecto)
 instrumento = leer(rec/"block-behaviours.json")["states"]
 def propiedades(madre):
     n = defecto["minecraft:" + madre]; e = por_id[n]
@@ -67,11 +46,14 @@ for p in raiz.glob("data/minecraft/tags/block/mineable/pickaxe.json"):
     pico = {v if isinstance(v, str) else v["id"] for v in leer(p)["values"]}
 hechas, piedra, igual = 0, [], []
 for nombre, (clave, p) in sorted(bloques.items()):
-    madre = copia.get(nombre)
-    if madre is None or "minecraft:" + madre not in defecto:
+    r = sabido.get(nombre, {}); madre = r.get("madre")
+    suyo = {k: r[k] for k in ("hardness", "explosion_resistance", "requires_tool", "sounds") if k in r}
+    if not madre and suyo:   # `Properties.of()`: parte de cero, no de la plantilla
+        suyo = {"hardness": 0.0, "explosion_resistance": 0.0, "requires_tool": False, "sounds": "minecraft:stone"} | suyo
+    elif not madre:
         if clave not in pico: igual.append(nombre); continue
         madre = "stone"; piedra.append(nombre)
-    d = leer(p); d["properties"] = propiedades(madre) | d.get("properties", {})
+    d = leer(p); d["properties"] = (propiedades(madre) if madre else {}) | suyo | d.get("properties", {})
     p.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8"); hechas += 1
 print(f"{hechas} de {len(bloques)} con material; como piedra por el pico: {piedra}; sin cambio: {igual}; por revisar: {sorted(dudas)}")
 

@@ -68,8 +68,9 @@ for p in quien():
         if existe(m): continue
         ns, r = m.split(":", 1); carpeta = raiz/f"assets/{ns}/models/{r}.json"
         otros = sorted(x.stem for x in carpeta.parent.glob("*.json")) if carpeta.parent.is_dir() else []
-        mejor = max(otros, key=lambda o: comun(o, carpeta.stem), default=None)
-        if mejor and comun(mejor, carpeta.stem) >= 6:
+        juntas = lambda o: len(set(o.split("_")) & set(carpeta.stem.split("_")))   # palabras en común
+        mejor = max(otros, key=lambda o: (juntas(o), comun(o, carpeta.stem)), default=None)
+        if mejor and (comun(mejor, carpeta.stem) >= 6 or juntas(mejor) * 2 > len(carpeta.stem.split("_"))):
             nuevo = nuevo.replace(f'"{m}"', f'"{m.rsplit("/", 1)[0]}/{mejor}"'); cuenta["modelos"] += 1
             print(f"modelo que falta en el mod: {m} -> {mejor}")
     if nuevo != s: p.write_text(nuevo, encoding="utf-8")

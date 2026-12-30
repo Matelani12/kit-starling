@@ -10,6 +10,9 @@ Lo que el mod hace con código (apilarse, crecer, guardar cosas) no se convierte
 base es una puerta de valla, así que se abre al tocarla."""
 import collections, functools, itertools, json, math, os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from altas import SONIDO, registros
+
 salida, jar, rec = map(pathlib.Path, sys.argv[1:4])
 raiz = salida/"carry"
 def leer(p): return json.loads(pathlib.Path(p).read_text(encoding="utf-8"))
@@ -75,8 +78,6 @@ for c in clases:
     if ancestro(c) == "LanternBlock": props |= {"hanging", "waterlogged"}; d = {"hanging": "false", "waterlogged": "false"} | d
     info[c] = {"props": props, "defecto": d, "opuesto": "getOpposite" in metodo(c, " getStateForPlacement(")
                or "getClickedFace" in metodo(c, " getStateForPlacement("), "material": {}, "luz": None}
-SONIDO = {"WOOD": "oak_planks", "METAL": "iron_block", "GLASS": "glass", "STONE": "stone", "WOOL": "white_wool", "GRASS": "grass_block",
-          "BAMBOO": "bamboo", "BAMBOO_WOOD": "bamboo_planks", "LANTERN": "lantern", "CHAIN": "iron_chain", "CROP": "wheat", "SAND": "sand"}
 for c, k in clases.items():
     for m in k["metodos"]:
         l = re.search(r" int lambda\$.*BlockState\)", m) and re.search(CAMPO + r"(?:.*\n)+?.*\bifeq\b.*\n(.*)\n.*ireturn", m)
@@ -153,6 +154,10 @@ for k in clases.values():
         if len(set(ns_)) == 1 and len(q) == 1:
             alta[ns_[0]] = {"clase": q[0], "tipo": tipo and tipo[1].lower(), "sonido": sonido_de(q[0]), "herramienta": herramienta(q[0])}
             if re.search(r"Properties\.of(?:Full|Legacy)Copy:", m): copian.add(ns_[0])
+for n, r in registros(jar, nombres, defecto)[0].items():   # y los que lo escriben de otra manera
+    copian.add(n)
+    if n not in alta and r.get("clase"):
+        alta[n] = {"clase": r["clase"], "tipo": r.get("tipo"), "sonido": sonido_de(r["clase"]), "herramienta": herramienta(r["clase"])}
 escribir(salida/"altas.json", alta)
 
 def clase_de(props):
@@ -259,6 +264,8 @@ for ns in sorted((raiz/"assets").iterdir()):
                     d["shapes"] = compacta(*tabla); d["properties"] = d.get("properties", {}) | {"occludes": False}; escribir(destino, d); huecos += 1
             # Puertas y parecidos: el tipo da el sonido y si se abren a mano; la forma, si la clase tiene la suya.
             a = alta.get(n, {}); cola = re.search(r"_(door|trapdoor|button|pressure_plate)$", d["template"]); antes = json.dumps(d)
+            # Barrotes y paneles tienen los mismos estados que una valla, pero ni su forma ni su altura.
+            if d["template"] == "minecraft:oak_fence" and ancestro(a.get("clase") or "") == "IronBarsBlock": d["template"] = "minecraft:iron_bars"
             if cola and a.get("tipo") and f"minecraft:{a['tipo']}{cola[0]}" in defecto: d["template"] = f"minecraft:{a['tipo']}{cola[0]}"
             if cola and cola[1].endswith("door") and a.get("clase") in clases and "shapes" not in d and metodo(a["clase"], " getShape("):
                 ks, tabla = formas(bs, v, hoja); d["shapes"] = compacta(ks, tabla); formas_puerta += 1

@@ -5,6 +5,7 @@ set -e
 JAR=$(realpath "$1"); OUT=$(realpath -m "$2"); ST=$(realpath "$3"); H=$(dirname "$(realpath "$0")"); R=$ST/.local/sunrise-client/26.3
 unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
 [ -e "$OUT" ] && { echo "ya existe: $OUT"; exit 2; }
+[ -n "$LICENCIA_OK" ] || python3 -I "$H/licencia.py" "$JAR"
 "$ST/target/release/sunrise-port-pack" check "$JAR" "$OUT" | head -1 | cut -c1-250
 python3 -I "$H/propios.py" "$OUT" "$JAR" "$R"
 python3 -I "$H/limpiar.py" "$OUT/carry" | tail -9

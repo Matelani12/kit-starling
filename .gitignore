@@ -2,3 +2,4 @@ target/
 .sunrise/
 graphify-out/
 *.log
+__pycache__/
