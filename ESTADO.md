@@ -401,4 +401,13 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - Servidor, sin cambiar los mods: crisol de Thaumcraft (`Heat`, `Water`) ↔ quemador de Create (`BurnerState.Remaining`), cuentas exactas en los
   dos sentidos; destino casi lleno, sin dato, sin bloque, Nether y bloque terco (`pruebas/adaptadores/`). Mods reales 17 OK, 0 FALLO.
 - Un nombre de dato equivocado no se nota: el bloque lo guarda y lo ignora. Falta una orden que enseñe los datos del bloque que miras.
-- Falta: esa orden, adaptadores para mecánicas del jugador, guía, teléfono y Android.
+- Órdenes para operadores: `/puente mira`, `adapta <dato> <nombre> <máximo>`, `desadapta` (en inglés `look`, `adapt`, `unadapt`).
+- Falta: adaptadores para mecánicas del jugador, y que el usuario lo pruebe en el teléfono.
+
+## Puente 0.10.0 (30-12-2026): adaptadores y menú
+
+- Menú en Opciones → Mods → Puente → Config (`puente/src/menu/`): mods con objetos o que hablan con el puente, con quién se une
+  cada uno e interruptor. Al cerrarlo recarga el mundo. En el servidor de otro solo se mira.
+- Probado en Linux a tamaño de teléfono, español e inglés: tocar, deslizar, apagar, encender, archivo mal escrito, servidor ajeno.
+- Unidad 57/57, exactitud 213/214/998, crisol ↔ quemador de Create, mods reales 17 OK y 0 FALLO, Android OK, examen oficial de publicación.
+- `entrega/puente-0.10.0.smod`. El repositorio público sigue en la 0.9.0 hasta que él la pruebe.

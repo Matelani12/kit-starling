@@ -5,9 +5,10 @@ mod formas;
 mod idioma;
 mod jei;
 mod material;
+mod menu;
 mod nucleo;
 
-use mod_api::{AddServerReloadListenersEvent, Command, CommandArgumentValue, CommandInvocation, CommandSource, DataPackFilesEvent, Hooks, HostRegistries, HostSide, ItemCraftedEvent, LivingDeathPostEvent, LivingEntityUseItemFinishEvent, PlayerDestroyedBlockEvent, PlayerRef, Registrar, RegisterCommandsEvent, RegistrationContext, RegistryKey, RegistryOptions, ReloadContext, ServerHost, ServerStartedEvent, ServerStoppedEvent, ServerTickEvent, ServerTickPhase, TagsUpdateCause, TagsUpdatedEvent, Text};
+use mod_api::{AddServerReloadListenersEvent, ClientHost, Command, CommandArgumentValue, CommandInvocation, CommandSource, DataPackFilesEvent, Hooks, HostRegistries, HostSide, ItemCraftedEvent, LivingDeathPostEvent, LivingEntityUseItemFinishEvent, PlayerDestroyedBlockEvent, PlayerRef, Registrar, RegisterCommandsEvent, RegistrationContext, RegistryKey, RegistryOptions, ReloadContext, ScreenClosingEvent, ScreenInitPostEvent, ScreenRenderPostEvent, ServerHost, ServerStartedEvent, ServerStoppedEvent, ServerTickEvent, ServerTickPhase, TagsUpdateCause, TagsUpdatedEvent, Text};
 use nucleo::Puerta;
 use std::sync::Arc;
 
@@ -74,6 +75,7 @@ impl Hooks for Puente {
         jei::publicar(r);
         jei::conexiones::registrar(r);
         formas::conversor::registrar(r);
+        menu::registrar(r);
     }
 
     fn server_started(&self, host: &mut dyn ServerHost, _: &mut ServerStartedEvent) {
@@ -107,7 +109,20 @@ impl Hooks for Puente {
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
         if matches!(event.phase, ServerTickPhase::ServerTickStart { world_running: true }) {
             formas::pulso(host);
+            menu::pulso(host);
         }
+    }
+
+    fn screen_init_post(&self, host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
+        menu::montar(host, event);
+    }
+
+    fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
+        menu::pintar(host, event);
+    }
+
+    fn screen_closing(&self, host: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
+        menu::cerrar(host, event.screen.mod_screen == Some("puente"));
     }
 
     fn living_death_post(&self, host: &mut dyn ServerHost, event: &mut LivingDeathPostEvent<'_>) {

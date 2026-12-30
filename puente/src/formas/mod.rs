@@ -9,6 +9,7 @@ pub mod puro;
 
 use crate::auto;
 use crate::idioma::decir;
+use crate::menu::puro::{Parejas, mod_de, unir};
 use crate::nucleo::{self, puro::Peticion};
 use mod_api::{ActiveEffect, Direction, LevelRef, PlayerRef, ServerHost};
 use puro::{Cantidad, Condicion, Conversion, Cuando, Donde, Reaccion, Regla};
@@ -88,14 +89,14 @@ fn texto_del_usuario(host: &dyn ServerHost) -> Result<Option<String>, String> {
     leer_texto(&archivo_del_usuario(host))
 }
 
-fn escribir_texto(archivo: &Path, texto: &str) -> Result<(), String> {
+pub fn escribir_texto(archivo: &Path, texto: &str) -> Result<(), String> {
     if let Some(carpeta) = archivo.parent() {
         std::fs::create_dir_all(carpeta).map_err(|e| e.to_string())?;
     }
     std::fs::write(archivo, texto).map_err(|e| e.to_string())
 }
 
-fn leer_texto(archivo: &Path) -> Result<Option<String>, String> {
+pub fn leer_texto(archivo: &Path) -> Result<Option<String>, String> {
     match std::fs::read_to_string(archivo) {
         Ok(t) => Ok(Some(t)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -185,6 +186,9 @@ impl Todo {
                     continue;
                 }
             };
+            if c.adaptador.iter().flat_map(|a| &a.bloques).any(|b| nucleo::mod_apagado(mod_de(b))) {
+                continue;
+            }
             // Con dos nombres, el mismo dato burlaría la cuenta de las vueltas.
             let otro = self.cantidades.iter().find(|(_, x)| x.adaptador.as_ref().zip(c.adaptador.as_ref()).is_some_and(|(x, a)| x.choca(a)));
             if let Some((otro, _)) = otro {
@@ -560,6 +564,21 @@ pub fn servicio(host: &mut dyn ServerHost, nombre: &str, args: &Value) -> Result
 // ---- Lo que se ve en el chat ----
 
 /// Las líneas cortas para `/puente`.
+/// Qué mods unen las reglas en marcha.
+pub fn parejas(p: &mut Parejas) {
+    let t = guardado().clone();
+    let Some(t) = t else { return };
+    for r in t.reglas.iter().filter_map(Puesta::en_marcha) {
+        let (cantidades, suceso, valores) = r.necesita();
+        let dueno = |q: &str| match t.cantidades.get(q).and_then(|c| c.adaptador.as_ref()) {
+            Some(a) => a.bloques.iter().map(|b| mod_de(b).to_owned()).collect(),
+            None => vec![mod_de(q).to_owned()],
+        };
+        let mods: Vec<String> = cantidades.into_iter().chain(suceso).chain(valores).flat_map(dueno).collect();
+        unir(p, mods.iter().map(String::as_str));
+    }
+}
+
 pub fn resumen(host: &mut dyn ServerHost) -> Vec<String> {
     let Ok(t) = todo(host) else { return Vec::new() };
     let (mal, bien): (Vec<_>, Vec<_>) = t.reglas.iter().partition(|p| p.regla.is_err());

@@ -45,6 +45,7 @@ pub fn decir(en: bool, texto: &str) -> String {
 /// Se prueban en orden: lo concreto antes que lo general. Cada `{}` vale por cualquier texto, el más
 /// corto posible, y también se traduce.
 const FRASES: &[(&str, &str)] = &[
+    ("no se pudo recargar tras cambiar el menú: sal del mundo y vuelve a entrar", "could not reload after the menu change: leave the world and enter again"),
     // Adaptadores
     ("adaptador {} apagado: su mod no hace caso a los cambios", "adapter {} turned off: its mod ignores the changes"),
     ("adaptador {}: {}", "adapter {}: {}"),

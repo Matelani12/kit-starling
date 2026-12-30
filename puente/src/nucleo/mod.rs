@@ -185,6 +185,20 @@ pub fn generacion(tipos: &[&str]) -> Option<u64> {
     e.listo.then(|| tipos.iter().map(|t| e.generacion(t)).max().unwrap_or(e.base))
 }
 
+/// Si hay un mundo de aquí abierto y todos los mods ya respondieron.
+pub fn listo() -> bool {
+    estado().listo
+}
+
+/// Los mods que hablan con el puente por su puerta.
+pub fn aceptados() -> std::collections::BTreeSet<String> {
+    mods()["aceptados"].as_array().into_iter().flatten().filter_map(|a| a["mod"].as_str().map(str::to_owned)).collect()
+}
+
+pub fn mod_apagado(id: &str) -> bool {
+    estado().exc.apaga_mod(id)
+}
+
 /// Si el usuario apagó ese tipo.
 pub fn apagado(tipo: &str) -> bool {
     estado().exc.apaga_tipo(tipo)
