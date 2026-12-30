@@ -41,6 +41,11 @@ impl<T: Clone> Tactil<T> {
         self.toques.push((r, que));
     }
 
+    /// Un sitio que se puede tocar aunque no parezca un botón.
+    pub fn toque(&mut self, r: [f32; 4], que: T) {
+        self.toques.push((r, que));
+    }
+
     /// Apunta la lista número `i` y dice cuánto está bajada.
     pub fn lista(&mut self, i: usize, zona: [f32; 4], filas: usize, alto: f32) -> f32 {
         let tope = (filas as f32 * alto - zona[3]).max(0.0);

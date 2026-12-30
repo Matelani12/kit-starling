@@ -55,5 +55,20 @@
   "puente.jugador.mas": "%s o más",
   "puente.jugador.siguiente": "Siguiente",
   "puente.jugador.elige": "Elige qué te quita o qué te da",
-  "puente.jugador.sin_puente": "El puente de este servidor no tiene esta pantalla"
+  "puente.jugador.sin_puente": "El puente de este servidor no tiene esta pantalla",
+  "puente.teclas.titulo": "Botones táctiles",
+  "puente.teclas.ayuda": "Elige qué teclas de los mods quieres como botón en la pantalla",
+  "puente.teclas.sin": "No tiene tecla: ponle una en Controles",
+  "puente.teclas.dos": "Pide dos teclas a la vez: ponle una sola en Controles",
+  "puente.teclas.explica": "Tus controles y los botones de los mods",
+  "puente.teclas.abre_antes": "abre una vez el menú táctil del juego y vuelve",
+  "puente.teclas.ninguna": "Ninguno de tus mods usa teclas",
+  "puente.teclas.cuantas": "%s con botón. Toca «Guardar» al terminar",
+  "puente.teclas.quitar": "Quitar todos",
+  "puente.teclas.todas": "Poner todos",
+  "puente.teclas.guardar": "Guardar",
+  "puente.teclas.listo": "Guardado. Ahora elige la distribución «Puente» en el menú de controles táctiles",
+  "puente.teclas.quitados": "Quitados. Elige otra vez tu distribución en el menú de controles táctiles",
+  "puente.teclas.sobran": "Guardado, pero %s no caben. Elige la distribución «Puente» en el menú de controles táctiles",
+  "puente.teclas.mal": "No se guardó: %s"
 }

@@ -55,5 +55,20 @@
   "puente.jugador.mas": "%s or more",
   "puente.jugador.siguiente": "Next",
   "puente.jugador.elige": "Choose what it takes or gives",
-  "puente.jugador.sin_puente": "This server's bridge does not have this screen"
+  "puente.jugador.sin_puente": "This server's bridge does not have this screen",
+  "puente.teclas.titulo": "Touch buttons",
+  "puente.teclas.ayuda": "Choose which mod keys you want as buttons on the screen",
+  "puente.teclas.sin": "It has no key: set one in Controls",
+  "puente.teclas.dos": "It needs two keys at once: set a single one in Controls",
+  "puente.teclas.explica": "Your controls plus the mods' buttons",
+  "puente.teclas.abre_antes": "open the game's touch menu once and come back",
+  "puente.teclas.ninguna": "None of your mods uses keys",
+  "puente.teclas.cuantas": "%s with a button. Tap \"Save\" when you finish",
+  "puente.teclas.quitar": "Remove all",
+  "puente.teclas.todas": "Add all",
+  "puente.teclas.guardar": "Save",
+  "puente.teclas.listo": "Saved. Now choose the \"Puente\" layout in the touch controls menu",
+  "puente.teclas.quitados": "Removed. Choose your own layout again in the touch controls menu",
+  "puente.teclas.sobran": "Saved, but %s do not fit. Choose the \"Puente\" layout in the touch controls menu",
+  "puente.teclas.mal": "Not saved: %s"
 }

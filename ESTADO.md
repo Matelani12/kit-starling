@@ -450,3 +450,11 @@ Ahora, si todos dan el mismo extra y solo cambia cuánto, se copia el menor (`ex
 - Unidad 78/78, adaptadores exactos, mods reales 17 OK y 0 FALLO, Android OK, examen bien. En el juego: `pruebas/jugador/` (carpeta `JU` del
   laboratorio, mods `puente prueba_magia prueba_clima`). Lo revisó un agente Sonnet: 5 fallos, corregidos.
 - `entrega/puente-0.14.0.smod`. Falta que él la pruebe; el repositorio público sigue en la 0.13.0.
+
+## Puente 0.15.0 (30-12-2026): botones táctiles para las teclas de los mods
+
+- `menu/teclas.rs` (pantalla) y `menu/tactil_puro.rs` (cálculo). Escribe `controls/<mcpe|goycontrol>/puente.json`, copia de la distribución activa
+  (`sunrise-touch.json`, que nunca se escribe) con un botón por tecla; el jugador la elige en el menú táctil del juego. Lo elegido: `config/puente-tactil.json`.
+- El juego no da la lista de teclas de los mods: se sacan los nombres de sus `lang/en_us.json` y de `sunrise-mods.txt`, y se prueba cada uno con `mod_key_mapping`.
+- `pruebas/tactil/`: `comprobador/` compila el `layout.rs` y `custom.rs` reales de Starling para leer lo que escribe el puente (los botones táctiles solo se dibujan en Android).
+- El disco del laboratorio se llena con `*/home/.sunrise-cache` de las partidas de prueba: se pueden borrar.

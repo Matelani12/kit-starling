@@ -92,7 +92,20 @@ Config → **Mecánicas del jugador**. Arriba sale cuánto tienes de cada cosa.
 
 Tu mod no tiene que hacer nada: basta con que ofrezca su cantidad (`"donde": "jugador"`) o avise de su suceso.
 
-## 7. Compruébalo en el juego
+## 7. Botones táctiles para las teclas de los mods
+
+En un teléfono no hay teclado. En Opciones → Mods → Puente → Config → **Botones táctiles** sale cada tecla de tus mods:
+
+1. Deja en **Sí** las que quieras como botón y toca **Guardar**.
+2. En el menú de controles táctiles del juego elige la distribución **Puente**. Es una copia de la tuya con esos botones, y ahí mismo puedes moverlos.
+
+Para quitarlos, elige otra vez tu distribución: el puente nunca la cambia. Tras cambiar algo y guardar, vuelve a elegir **Puente**.
+Una tecla que comparten dos mods es un solo botón. Las que no tienen tecla, o piden dos a la vez, se arreglan antes en Controles.
+Un mod con más de 8 teclas empieza sin botones.
+
+Si haces un mod: registra tus teclas y ponles nombre en el archivo de idioma (`key.mi_mod.mi_tecla`, con el mismo nombre de la tecla al final). El puente las encuentra solo.
+
+## 8. Compruébalo en el juego
 
 | Orden | Qué dice |
 |---|---|
