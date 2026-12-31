@@ -128,6 +128,9 @@ No está en el repositorio ni debe subirse; en el laboratorio, `lab/ejemplos/twi
 - `bin/convert.py`, `mobs.py`, `worldgen.py`, `anim.py`: cómo se pasó cada cosa de Java; `oracle26`: mide el mod original para comparar.
 - Para el conversor sirve sobre todo para **criaturas propias**, que hoy no sabe hacer (después de Farmer's Delight).
 
+Peces (Fish of Thieves), 31-12-2026: el usuario los ha visto funcionar en su teléfono (varias especies, colores y huevos). Es el primer mod con
+criaturas del conversor (`criaturas.py` + `criatura.rs`, `modelos.py` + `modelo.rs`). Faltaban las pestañas de creativo en todos los mods (`pestanas.py`).
+
 Segundo ejemplo, dado por el usuario: su port de More Crustacean 1.2.1 (White_Heket) con el `.jar` original de Fabric 1.20. Tampoco se sube
 (el mod es CC-BY-NC-SA: solo consultar); en el laboratorio, `lab/ejemplos/crustaceos` (si falta, pedírselo). Enseña:
 - `port/mod-port/tools/gen_content.py`: pasa modelos `.geo.json` de GeckoLib a Rust; `src/crabs.rs`, `behaviour.rs`: tabla de criaturas, objetivos,
