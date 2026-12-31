@@ -98,6 +98,10 @@ Falta:
 1. Que el usuario los pruebe en el teléfono.
 2. **Mod siguiente, elegido el 31-12-2026: Farmer's Delight Refabricated** (Modrinth `farmers-delight-refabricated`, 26.3-3.6.33, MIT).
    Se convierte y compila, pero sin comportamientos. En `lab/tmp/mods/granja`. De él dependen Rustic, Storage, More, Crate y Ube's Delight.
+   **Hecho (31-12-2026):** (a) y casi todo (b): abre, botín con tijeras, plantas silvestres en sus biomas, y crecen, se abonan, se cosechan
+   y caen sin apoyo col, cebolla, tomate (trepa la soga), arroz y colonias de setas (`condiciones.py`, `plantas.py`, `mundo.py`).
+   De (b) falta: abono en tomateras ya brotadas, que la soga vuelva al caer el tomate, tijeras o cuchillo en las colonias, plantar arroz a mano
+   desde fuera del agua (`RiceItem.useOn`), tierra fértil (`rich_soil`). También lo que añade a los cofres (`placas.py` no lee su configuración).
    Orden propuesto: (a) que abra: botín con tipos propios (`can_item_perform_ability`, `copy_skillet`), que cierra el juego;
    (b) cultivos que crecen (col, tomate, cebolla, arroz) y plantas silvestres en el mundo; (c) comidas y sus dos efectos;
    (d) tartas y platos por raciones; (e) tabla de cortar y cuchillos; (f) olla, sartén y fogón; (g) armarios, cestas y tatamis;

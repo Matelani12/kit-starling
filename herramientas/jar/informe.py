@@ -80,6 +80,9 @@ for i, a in altas.items():
 leido = json.loads((out/"leido.json").read_text()) if (out/"leido.json").is_file() else {}   # de placas.py
 for i, c in leido.get("clases", {}).items():   # la clase de los bloques que se dan de alta en un bucle
     if (carry/f"data/{i.split(':')[0]}/sunrise/block/{i.split(':')[1]}.json").is_file() and not (altas.get(i.split(":")[1]) or {}).get("clase"): altas[i.split(":")[1]] = {**(altas.get(i.split(":")[1]) or {}), "clase": c}
+for k, c in trad.get("clases", {}).items():   # las plantas que traduce.py ha creado con su fábrica: su clase de verdad
+    n = k.split(":")[1]
+    if k.startswith("block:") and any(carry.glob(f"data/*/sunrise/block/{n}.json")): altas[n] = {**(altas.get(n) or {}), "clase": c}
 for p in (out/"piezas").glob("*.json"):   # de cubos.py, tijeras.py, placas.py: los que nombran en su alta
     x = json.loads(p.read_text())
     for que, i in re.findall(r'\b(block|item)_key\("((?!minecraft:)[^":]+:[^"]+)"\)', x["partes"]):

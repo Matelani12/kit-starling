@@ -258,6 +258,12 @@ fuego y material de adornos. En SimpleOres pasa de 0 a 40 herramientas y armadur
 - **Minerales:** `mundo.py` sigue también las funciones propias del mod que dan de alta vetas (`overworld(clave)`). Antes estaño, mitril y
   adamantio no salían. Si un mineral no queda en ningún bioma, el informe lo nombra. Vistos en el mundo los 8 bloques de mineral.
 - **Límites:** el cubo lleno no sale en creativo ni cuenta para logros; el arco no hace zoom.
+- **Botín con condiciones propias (`condiciones.py`):** ejecuta en papel la condición del mod con cada herramienta y la cambia por
+  `minecraft:match_tool`. Lo que no entiende se quita (si no, el juego se cierra al arrancar) y sale en el informe.
+- **Plantas (`plantas.py`, lo usa `traduce.py`):** crecer, abono, dónde aguantan, cosecha a mano y qué semilla pone qué bloque. La plantilla
+  `wheat` queda solo para cultivos de edad 0 a 7; las demás usan la de seta con su propia regla de suelo. Prueba: `cultivos.py`.
+- **Plantas en el mundo (`mundo.py`):** los tipos de rasgo y filtro que programa el mod se ejecutan en papel y pasan a `overlay`,
+  `sequence` o `simple_block`; si hacen otra cosa, se dejan fuera. Prueba: `silvestres.py`.
 - **Encantamientos con efecto por código (`encantos.py` + `encanto.rs`):** ejecuta en papel `apply` con cada nivel del 1 al 10 y apunta
   qué aparece (`EntityType.spawn`), dónde (desde los pies o desde el bloque pisado) y con qué mecha. Si el efecto hace otra cosa, mira
   el sitio o lee números del archivo, se queda fuera entero, `materiales.py` lo quita y el informe lo dice. Probado con

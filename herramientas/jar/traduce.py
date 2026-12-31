@@ -8,6 +8,7 @@ depende del juego vuelve a empezar por cada lado, y con todos los caminos arma e
 se lo inventa: la función entera se queda fuera y sale en QUE_FALTA.md."""
 import json, pathlib, re, sys, zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import plantas
 from cubre import CUBRE
 from papel import Alto, Cosa, Obj, Papel, arranques, desmontar, tipos
 
@@ -39,9 +40,33 @@ def const(x, t):
     return f"{int(x)}_{t}" if x >= 0 else f"({int(x)}_{t})"
 
 class Traduce(Papel):
+    No = No
     def __init__(s, clases, boots, ids, sonido):
-        super().__init__(clases, s_fuera); s.boots, s.ids, s.sonido = boots, ids, sonido; s.altas, s.de = {}, {}; s.blando = 0; s.vivos = {}; s.uno = None; s.empieza([])
-    def empieza(s, plan): s.plan, s.hechos, s.sabe, s.tramo, s.claves, s.n_let, s.omite, s.tiempo, s.pasos, s.rayos = list(plan), 0, {}, [], [], 0, set(), {}, 0, []
+        super().__init__(clases, s_fuera); s.boots, s.ids, s.sonido = boots, ids, sonido; s.ctx = {}; s.altas, s.de = {}, {}; s.blando = 0; s.vivos = {}; s.uno = None; s.empieza([])
+    def empieza(s, plan): s.es_de = {}; s.plan, s.hechos, s.sabe, s.tramo, s.claves, s.n_let, s.omite, s.tiempo, s.pasos, s.rayos = list(plan), 0, {}, [], [], 0, set(), {}, 0, []
+    def opcion(s, x): return x.e if x.x.get("talvez") else f"Some({x.e})"
+    def obj_de(s, x):
+        """El bloque del mod al que se refiere un valor (`ModBlocks.X.get()`), ya creado."""
+        if isinstance(x, Obj) and id(x) in s.de: return x
+        if isinstance(x, Cosa) and (m := re.search(r"([\w$/]+)\.([A-Z][A-Z0-9_]+)$", x.que)) and (m[1], m[2]) in s.campos_de:
+            return s.cosas.get(("block", s.campos_de[(m[1], m[2])]))
+    def bloque_de(s, o):
+        n = next((n for (q, n), x in s.cosas.items() if q == "block" and x is o), None)
+        if not n:   # el mismo bloque creado otra vez al leer el registro: vale si solo hay uno de su clase
+            hay = [n for (q, n), x in s.cosas.items() if q == "block" and x.clase == o.clase]
+            n = hay[0] if len(hay) == 1 else None
+        if not n: raise No("bloque sin nombre")
+        return s.clave("block", s.nombre_de(None, None, n))
+    def nombre_de_bloque(s, o): return s.nombre_de(None, None, next(n for (q, n), x in s.cosas.items() if q == "block" and x is o))
+    def llama(s, c, nombre, desc, yo, args, hondo=0):
+        if s.blando and nombre in ("define", "defineInRange") and len(args) > 1 and isinstance(args[0], str): return Cosa("defecto", (args[1],))   # ajustes: su valor de fábrica
+        if s.ctx.get("planta") and not s.blando:
+            if isinstance(yo, V) and yo.t == "bloque" and (o := yo.x.get("de") or s.es_de.get(yo.e)) is not None: yo, c = o, o.clase
+            elif isinstance(yo, Cosa) and (o := s.obj_de(yo)) is not None: yo, c = o, o.clase
+            if desc and desc.endswith("Lnet/minecraft/core/Direction;)I") and (q := s.busca(c, nombre, desc)) and (r := cuenta_seguidos(s, q, args)) is not None: return r
+            if nombre == "getGrowthSpeed" and (q := s.busca(c, nombre, desc)) and desc.endswith(")F") and (q[1], q[2]) in s.clases[q[0]]["fijos"]: return ritmo(s, q, args)
+            if nombre == "defaultBlockState" and isinstance(yo, Obj) and yo.clase in s.clases and not s.busca(c, nombre): return plantas.de_serie(s, V, yo)
+        return super().llama(c, nombre, desc, yo, args, hondo)
     # --- lo que depende del juego ---
     def decide(s, e, limpio=True):
         if e in ("true", "false"): return e == "true"
@@ -138,9 +163,18 @@ class Traduce(Papel):
         q = b.que.rsplit(".", 1)[-1] if isinstance(b, Cosa) else None
         if a.t == "hueco" and q in HUECOS and a.e == "event.slot": return "event.selected" if q == "MAINHAND" else f"event.slot == {NUMERO[q]}"
         if a.t == "ranura" and q in HUECOS: return f'rasgo(host, {a.e}, "slot").as_deref() == Some({R(q.lower())})'
+        if a.t == "direccion" and q in plantas.DIRECCION: return f"{a.e} == Direction::{q.capitalize()}"
+        if a.t == "bloque":
+            if (o := s.obj_de(b)) is not None: s.es_de[a.e] = o
+            return f"es_bloque({a.e}, {bloque(s, b)})"
         if a.t == "mano" and q in ("MAIN_HAND", "OFF_HAND"): return f"event.hand == Hand::{'Main' if q == 'MAIN_HAND' else 'Off'}"
         raise No(f"comparar {a} con {b}")
     def es_un(s, x, k):
+        if x.t == "bloque" and s.ctx.get("planta"):
+            hay = [o for (q, n), o in s.cosas.items() if q == "block" and s.es(o.clase, k)]
+            if not hay: raise No(f"instanceof {k}: ningún bloque")
+            x.x["de"] = s.es_de[x.e] = s.yo if s.es(s.yo.clase, k) else hay[0]
+            return V("bool", " || ".join(f"es_bloque({x.e}, {s.bloque_de(o)})" for o in hay))
         if x.t == "jugador" and k in ("Player", "LivingEntity", "Entity", "ServerPlayer"): return 1
         if x.t == "mundo" and k in ("ServerLevel", "Level"): return 1
         if x.t == "pisa" and k == "LivingEntity": return V("bool", "nivel.entity_type_is_living(event.kind) == Some(true)")
@@ -182,7 +216,8 @@ def efecto(s, i):   # MobEffectInstance: (efecto, dura, nivel, ambiente, se ve, 
 def s_fuera(s, c, nombre, desc, yo, args):
     r = puro(s, re.split(r"[/$]", c)[-1], nombre, desc, yo, args)
     if r is not NotImplemented or s.blando: return r
-    r = juego(s, c.rsplit("/", 1)[-1], nombre, desc, yo, args)
+    r = planta(s, c, nombre, desc, yo, args) if s.ctx.get("planta") else NotImplemented
+    if r is NotImplemented: r = juego(s, c.rsplit("/", 1)[-1], nombre, desc, yo, args)
     if r is NotImplemented: raise No(f"{c.rsplit('/', 1)[-1]}.{nombre}")
     return r
 
@@ -198,6 +233,10 @@ def puro(s, k, nombre, desc, yo, a):
         if n and o is not None:
             if not isinstance(o, Obj): return Cosa("alta", (n,))
             q = next((x for y in a if (x := ultimo(y)) in ("ITEM", "BLOCK")), "ITEM" if "Item" in o.clase else "BLOCK").lower(); s.altas[(q, n.split(":")[1])] = o; s.de[id(o)] = (n.split(":")[1], o); return o
+    if k == "Supplier" and nombre == "get" and isinstance(yo, Cosa) and yo.que == "defecto": return yo.args[0]
+    if k == "Supplier" and nombre == "get" and isinstance(yo, Cosa) and yo.que != "lambda": return yo
+    if k == "TagKey" and nombre == "create": return Cosa("etiqueta", (ident(a[1]),))
+    if nombre in ("define", "defineInRange") and len(a) > 1 and isinstance(a[0], str) and s.blando: return Cosa("defecto", (a[1],))
     if k in ("Function", "Supplier", "BiFunction", "UnaryOperator") and nombre in ("apply", "get"): return s.lam(yo, *a)
     if k == "Properties" and s.blando:
         yo = yo if isinstance(yo, Obj) else Obj("Properties")
@@ -278,7 +317,7 @@ def puro(s, k, nombre, desc, yo, a):
     return NotImplemented
 
 def nombre_prop(x):
-    if isinstance(x, Cosa): return next((q for q in x.args if isinstance(q, str)), ultimo(x).lower())
+    if isinstance(x, Cosa): return next((q for q in x.args if isinstance(q, str)), re.sub(r"_\d+$", "", ultimo(x).lower()) if "BlockStateProperties." in x.que else ultimo(x).lower())
 def pos3(x):
     if isinstance(x, V) and x.t == "pos": return x.e
     raise No("sitio")
@@ -382,6 +421,7 @@ def juego(s, k, nombre, desc, yo, a):
     if y == "mano" and nombre == "equals": return V("bool", s.mismo(yo, a[0]))
     if y == "pos":
         if nombre in ("getX", "getY", "getZ"): return V("i32", f"{yo.e}[{'XYZ'.index(nombre[3])}]")
+        if nombre in ("above", "below") and a and isinstance(a[0], V): return V("pos", f"[{yo.e}[0], {yo.e}[1] {'+' if nombre == 'above' else '-'} {a[0].e}, {yo.e}[2]]")
         if nombre in ("above", "below"): d = (a[0] if a else 1) * (1 if nombre == "above" else -1); return V("pos", f"[{yo.e}[0], {yo.e}[1] + ({d}), {yo.e}[2]]")
         if nombre == "immutable": return yo
     if y == "estado":
@@ -415,19 +455,89 @@ def juego(s, k, nombre, desc, yo, a):
     if k == "Minecraft" and nombre == "getInstance": return V("minecraft", "host")
     return NotImplemented
 
+def ritmo(s, q, a):
+    """El `getGrowthSpeed` que el mod copia de Minecraft: nueve casillas en bucle. Se lee qué pide y cuánto da."""
+    t = s.clases[q[0]]["metodos"][(q[1], q[2])]
+    if not all(x in t for x in ("MOISTURE", "fdiv", "BlockPos.north", "fconst_1")) or re.findall(r"// float ([\d.]+)f", t) != ["3.0", "4.0"]: raise No("velocidad de crecer que no es la de Minecraft")
+    tierra = re.search(r"BlockTags\.(\w+)", t)
+    if re.search(r"Blocks\.\w+", t): raise No("velocidad de crecer sobre un bloque concreto")
+    pos = a[2]
+    return s.deja(f"ritmo(nivel, {pos3(pos)}, {R('minecraft:' + tierra[1].lower()) if tierra else 'None'}, 1.0, 3.0, {s.bloque_de(s.yo)})".replace('"minecraft', 'Some("minecraft', 1).replace('", 1.0', '"), 1.0') if tierra else f"ritmo(nivel, {pos3(pos)}, None, 1.0, 3.0, {s.bloque_de(s.yo)})", "f32")
+
+def paso(x):
+    if isinstance(x, Cosa) and "Direction." in x.que and (d := plantas.PASO.get(ultimo(x))): return d
+    raise No("dirección")
+def movido(e, d, n=1): return "[" + ", ".join(f"{e}[{i}]" + (f" + ({d[i] * n})" if d[i] else "") for i in range(3)) + "]"
+def cuenta_seguidos(s, q, a):
+    """El bucle «cuántos como yo hay seguidos hacia allí»: instanceof, sumar uno y avanzar."""
+    t = s.clases[q[0]]["metodos"][(q[1], q[2])]; k = re.findall(r"instanceof\s.*// class (\S+)", t)
+    llama = set(re.findall(r"invoke\w+ .*// (?:Interface)?Method (\S+?):", t))
+    if len(k) != 1 or "iinc" not in t or "iconst_0" not in t or not {x.rsplit(".", 1)[-1] for x in llama} <= {"relative", "mutable", "getBlockState", "getBlock", "move"}: return None
+    hay = [o for (que, n), o in s.cosas.items() if que == "block" and s.es(o.clase, k[0])]
+    if not hay: raise No("contar bloques que no hay")
+    return s.deja(f"seguidos(nivel, {pos3(a[-2])}, {list(paso(a[-1]))}, &[{', '.join(s.bloque_de(o) for o in hay)}])", "i32")
+
+def planta(s, c, nombre, desc, yo, a):
+    """Lo que una planta pregunta o hace, además de lo de `juego`."""
+    k = c.rsplit("/", 1)[-1]
+    if k == "FlowingFluid" and nombre == "getTickDelay": return 5
+    if nombre == "scheduleTick" and len(a) == 3:
+        if isinstance(a[1], Cosa) and "Fluids.WATER" in a[1].que: s.haz(f"let _ = nivel.schedule_fluid_tick({pos3(a[0])}, \"minecraft:water\", {s.como(a[2], 'i32')});"); return None
+    if isinstance(yo, Obj) and yo.clase in s.clases:
+        if (r := plantas.heredado(s, V, yo, nombre, a, c)) is not NotImplemented: return r
+    y = yo.t if isinstance(yo, V) else None
+    if k == "Mth" and nombre == "nextInt" and isinstance(a[0], V): return s.deja(f"azar(host, nivel, {s.como(a[1], 'i32')}, {s.como(a[2], 'i32')})", "i32")
+    if y == "azar" and nombre == "nextFloat": return s.deja("azar_f(host, nivel)", "f32")
+    if nombre == "popResource" and yo is None:
+        s.haz(f"let suelta = {pila(s, a[2])}; let _ = nivel.spawn_item(host, f64::from({pos3(a[1])}[0]) + 0.5, f64::from({pos3(a[1])}[1]) + 0.25, f64::from({pos3(a[1])}[2]) + 0.5, suelta, 10);"); return None
+    if y == "mundo":
+        if nombre == "getRawBrightness": return s.deja(f"nivel.raw_brightness({pos3(a[0])}, {s.como(a[1], 'i32')})" if s.ctx["planta"] == "nivel" and "luego" not in s.ctx else _no("la luz"), "i32")
+        if nombre == "canSeeSky": return V("bool", f"nivel.can_see_sky({pos3(a[0])}).unwrap_or(false)")
+        if nombre == "hasChunksAt": return 1
+        if nombre == "isEmptyBlock": return V("bool", f"es_bloque(nivel.block_state(host, {pos3(a[0])}), {s.clave('block', 'minecraft:air')})")
+        if nombre == "getFluidState": return V("fluido", pos3(a[0]))
+        if nombre in ("setBlock", "setBlockAndUpdate"):
+            marca = a[2] if len(a) > 2 else 3
+            if marca not in (2, 3): raise No(f"setBlock {marca}")
+            queda = a[1].e if not a[1].x.get("talvez") else f"{a[1].e}.unwrap_or(event.state)"
+            s.haz(f"let queda = {queda}; let _ = nivel.set_block(host, {pos3(a[0])}, queda, BlockUpdateFlags::{'NEIGHBORS | BlockUpdateFlags::CLIENTS' if marca == 3 else 'CLIENTS'});"); return 1
+    if y == "pos" and nombre == "relative": return V("pos", movido(yo.e, paso(a[0]), a[1] if len(a) > 1 else 1))
+    if y == "pos" and nombre == "mutable": return V("pos", yo.e)
+    if y == "pos" and nombre == "move": yo.e = movido(yo.e, paso(a[0])); return yo
+    if y == "pos" and nombre == "offset" and len(a) == 3: return V("pos", "[" + ", ".join(f"{yo.e}[{i}] + ({s.como(x, 'i32')})" for i, x in enumerate(a)) + "]")
+    if y == "estado":
+        if nombre == "setValue" and yo.x.get("talvez"): yo.e = f"{yo.e}.unwrap_or(event.state)"; yo.x["talvez"] = False
+        if nombre == "getBlock": return V("bloque", s.opcion(yo))
+        if nombre == "is" and isinstance(a[0], Cosa):
+            x = a[0]
+            if x.que == "etiqueta" or "Tags." in x.que:
+                q = x.args[0] if x.que == "etiqueta" else "minecraft:" + ultimo(x).lower() if x.que.startswith("net/minecraft/tags/BlockTags.") else None
+                if not q: raise No(f"etiqueta {x}")
+                return V("bool", f"en_etiqueta(nivel, {s.opcion(yo)}, {R(q)})")
+        if nombre == "isAir": return V("bool", f"es_bloque({s.opcion(yo)}, {s.clave('block', 'minecraft:air')})")
+        if nombre == "isSolidRender": return V("bool", f"{s.opcion(yo)}.is_some_and(|s| nivel.block_states().is_solid_render(s) == Some(true))")
+        if nombre == "canSurvive":
+            o = yo.x.get("de") or s.es_de.get(yo.e) or s.yo
+            r = s.llama(o.clase, "canSurvive", None, o, (yo, *a)); return r
+    if y == "fluido":
+        if nombre == "is" and ultimo(a[0]) == "WATER": return V("bool", f"en_fluido(nivel, {yo.e}, \"minecraft:water\")")
+        if nombre == "getAmount": return s.deja(f"nivel.fluid_state({yo.e}).map_or(0, |f| i32::from(f.amount))", "i32")
+    return NotImplemented
+def _no(x): raise No(x)
+
 def es_sino(s, x): return "Boolean" in repr(x) or any(q.que.startswith("net/minecraft") and ultimo(q) in ("WATERLOGGED", "LIT", "OPEN", "POWERED", "HANGING") for q in [x] if isinstance(q, Cosa))
 def objeto(s, x):
     if isinstance(x, V) and x.t == "lista":
         l = [objeto(s, y) for y in x.x["l"]]; return f"[{', '.join(l)}][({x.e}).clamp(0, {len(l) - 1}) as usize]"
     if isinstance(x, Obj) and id(x) in s.de: return s.clave("item", s.nombre_de(None, None, s.de[id(x)][0]))
-    if isinstance(x, Cosa) and (m := re.search(r"([\w$/]+)\.([A-Z][A-Z0-9_]+)$", x.que)): return s.clave("item", s.nombre_de(m[1], m[2]))
+    if isinstance(x, Cosa) and (m := re.search(r"([\w$/]+)\.([A-Z][A-Z0-9_]+)$", x.que)): return s.clave("item", s.nombre_de(m[1], m[2], que="item"))
     raise No(f"objeto {x}")
 def bloque(s, x):
     if isinstance(x, Obj) and id(x) in s.de: return s.clave("block", s.nombre_de(None, None, s.de[id(x)][0]))
     if isinstance(x, Cosa) and (m := re.search(r"([\w$/]+)\.([A-Z][A-Z0-9_]+)$", x.que)): return s.clave("block", s.nombre_de(m[1], m[2]))
     raise No(f"bloque {x}")
 def pila(s, o):
-    if isinstance(o, Obj) and o.clase.endswith("/ItemStack"): return f"pila({objeto(s, o.args[0])}, {int(o.args[1]) if len(o.args) > 1 else 1})"
+    if isinstance(o, Obj) and o.clase.endswith("/ItemStack"): return f"pila({objeto(s, o.args[0])}, {s.como(o.args[1], 'i32') + '.max(0) as u32' if len(o.args) > 1 and isinstance(o.args[1], V) else int(o.args[1]) if len(o.args) > 1 else 1})"
     raise No("pila")
 
 # --- por dónde entra el juego a cada función, y qué es cada cosa allí ---
@@ -452,6 +562,7 @@ ENTRA = {   # método: (parte, firma, antes, qué es cada argumento por su tipo,
     "onProjectileHit": ("block", "choca(&self, host: &mut dyn ServerHost, event: &ProjectileImpactEvent<'_>, nivel: LevelRef, estado: BlockState)", "let Some(bala) = host.entity(event.projectile) else { return };\n", {"Projectile": lambda: V("proyectil", "bala"), "BlockHitResult": lambda: V("golpe", "event")}, {"suelta": True}),
 }
 ENTRA["hurtEnemy"] = ENTRA["postHurtEnemy"]
+DE_PLANTA = plantas.entradas(V, lambda: yo_v())
 ENTRA["getBarColor"] = ("item", "item_bar(&self, _: &dyn ClientHost, event: &mut ItemBarEvent<'_>)", "", {}, {"cliente": True, "color": True})
 ENTRA["onHitEntity"] = ("flecha", "da(&self, host: &mut dyn ServerHost, g: &Golpe)", "let nivel = g.nivel;\n", {"EntityHitResult": lambda: V("acierto", "g")}, {})
 def explora(T, corre, plan=()):
@@ -596,14 +707,20 @@ ItemKey ItemPart ItemPlace ItemStack LevelHost LevelRandomHost LevelRandomSide L
 
 def traducir(T, obj, metodo, d):
     """Una función del mod en Rust: (firma, cuerpo, lo que se omite). `obj`: el objeto o bloque, ya creado en papel."""
-    parte, firma, antes, args, mas = ENTRA[metodo]; T.ctx = mas; T.yo = obj; T.omitido = set()
+    es = plantas.es_planta(T, obj.clase); parte, firma, antes, args, mas = DE_PLANTA[metodo] if es and metodo in DE_PLANTA else ENTRA[metodo]
+    T.ctx = mas | {"planta": "host"} if es and metodo == "tick" else mas; T.yo = obj; T.omitido = set()
     T.mundo = V("mundo", "nivel"); T.quien = yo_v(); T.enmano = V("pila", "event.stack", hueco="mano_a_hueco(event.hand)", vivo="vivo")
     def corre(cliente):
         vistos = {}; quedan = {k: list(x) if isinstance(x, list) else x for k, x in args.items()}; ar = []
         for t in tipos(d):
             k = t.rstrip(";").rsplit("/", 1)[-1]
             if k in quedan: ar.append(quedan[k].pop(0)() if isinstance(quedan[k], list) else quedan[k]())
-            elif k in ("Level", "ServerLevel", "LevelAccessor"): ar.append(T.mundo)
+            elif k in ("Level", "ServerLevel", "LevelAccessor", "LevelReader", "BlockGetter"): ar.append(T.mundo)
+            elif k == "RandomSource": ar.append(V("azar", "nivel"))
+            elif k == "Direction": ar.append(V("direccion", "event.direction"))
+            elif mas.get("planta") and k == "BlockPos": ar.append(V("pos", "event.neighbour_pos" if sum(x.x.get("es") == "pos" for x in ar if isinstance(x, V)) else "p", es="pos"))
+            elif mas.get("planta") and k == "BlockState": ar.append(V("estado", "event.neighbour" if sum(x.x.get("es") == "estado" for x in ar if isinstance(x, V)) else "event.state", es="estado", de=obj if not sum(x.x.get("es") == "estado" for x in ar if isinstance(x, V)) else None))
+            elif mas.get("planta") and k == "ItemStack": ar.append(V("pila", "event.click.stack.cloned()", talvez=True, hueco="mano_a_hueco(event.click.hand)", vivo="vivo"))
             elif k == "BlockPos": ar.append(V("pos", "[event.pos.x, event.pos.y, event.pos.z]" if metodo == "stepOn" else "p" if mas.get("luego") else "event.pos"))
             elif k == "BlockState": ar.append(V("estado", "estado" if mas.get("luego") or mas.get("suelta") else "event.state"))
             elif k == "ItemStack": ar.append(V("pila", "event.stack", hueco="EquipmentSlot::MainHand" if "urt" in metodo else None, vivo="vivo", propia="event.stack.project()" if "urt" in metodo else None) if metodo != "inventoryTick" else V("pila", "event.place"))
@@ -614,6 +731,18 @@ def traducir(T, obj, metodo, d):
         if mas.get("color"):
             if not isinstance(r, int): raise No("color que cambia")
             T.tramo.append(f"if let Some((_, color)) = event.bar {{ *color = 0x{r & 0xFFFFFFFF:08X}; }}")
+        if dv := mas.get("devuelve"):
+            if dv == "uso":
+                q = ultimo(r)
+                if q not in RESULTADO: raise No(f"resultado {r}")
+                T.tramo.append("None" if q == "TRY_WITH_EMPTY_HAND" or q == "PASS" and metodo == "useWithoutItem" else f"Some(InteractionResult::{RESULTADO[q]})")
+            elif dv == "estado":
+                if not (isinstance(r, V) and r.t == "estado"): raise No(f"estado {r}")
+                T.tramo.append(r.e if r.x.get("talvez") else f"Some({r.e})")
+            else:
+                e = r.e if isinstance(r, V) and r.t == "bool" else "true" if r == 1 else "false" if r == 0 else None
+                if e is None: raise No(f"respuesta {r}")
+                T.tramo.append(f"event.success = {e};" if dv == "exito" else f"Some({e})")
         if mas.get("da"):
             q = ultimo(r)
             if q not in RESULTADO: raise No(f"resultado {r}")
@@ -624,6 +753,10 @@ def traducir(T, obj, metodo, d):
         except No as x: en = "Some(InteractionResult::Success)"; T.omitido.add(f"lo que hace en el cliente ({x})")
         antes = antes.replace("CLIENTE", en)
     if not cuerpo or all(x == "None" for x in cuerpo): return ()   # no hace nada que se note
+    if es:
+        x = plantas.acaba("".join("        " + l + "\n" for l in antes.split("\n") if l) + escribe(cuerpo + ([mas["nada"]] if mas.get("nada") and not mas.get("luego") else [])), T.ctx)
+        if x is None: raise No("pide algo que este gancho no tiene")
+        if not mas.get("luego"): return firma, x, sorted(T.omitido)
     if mas.get("vacia"): raise No("cambia de forma")
     if mas.get("luego"):
         x = escribe(cuerpo, 3); ks = sorted(set(re.findall(r"self\.(k\d+)", x)), key=lambda k: int(k[1:]))
@@ -635,14 +768,42 @@ def traducir(T, obj, metodo, d):
     if mas.get("nada"): cuerpo.append(mas["nada"])
     return firma, "".join("        " + l + "\n" for l in antes.split("\n") if l) + escribe(cuerpo), sorted(T.omitido)
 
+SOBREVIVE = "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Z"
+def altas_de(salida): return json.loads((salida/"altas.json").read_text()) if (salida/"altas.json").is_file() else {}
+def completa(T, o, ns, n, raiz, hechas, no):
+    """Cambia la plantilla de la planta si hace falta y pone lo que entonces hacía `wheat` sola."""
+    if not (raiz/f"data/{ns}/sunrise/block/{n}.json").is_file(): return
+    q = T.busca(o.clase, "getFluidState"); agua = bool(q) and "Fluids.WATER" in T.clases[q[0]]["metodos"][(q[1], q[2])] and "WATERLOGGED" not in T.clases[q[0]]["metodos"][(q[1], q[2])]
+    if not plantas.forma(raiz, ns, n, agua, True): return
+    hay = {m for m, _ in hechas}
+    if "performBonemeal" not in hay and not (plantas.cultivo(T, o.clase) and not T.busca(o.clase, "performBonemeal")):   # sin saber qué hace el abono, no se deja gastar
+        hechas[:] = [x for x in hechas if x[0] != "isValidBonemealTarget"]; hay.discard("isValidBonemealTarget")
+    if "canSurvive" not in hay:
+        try: hechas.append(("canSurvive", traducir(T, o, "canSurvive", SOBREVIVE)))
+        except (No, Alto) as x: no.setdefault("block:canSurvive", {})[n] = str(x)
+    for m in ("randomTick", "isValidBonemealTarget", "performBonemeal", "isBonemealSuccess"):
+        if m in hay: continue
+        x = None
+        if plantas.cultivo(T, o.clase) and not T.busca(o.clase, m):
+            try: T.empieza([]); T.ctx = {"planta": "nivel"}; T.yo = o; x = plantas.vanilla(T, V, m, o)
+            except (No, Alto, Fork) as e: no.setdefault(f"block:{m}", {})[n] = str(e)
+        # Sin saberlo: ni crece ni admite abono, en vez de portarse como la seta que hace de base.
+        relleno = x is None
+        if relleno: x = {"randomTick": "        Flow::Cancel\n", "isValidBonemealTarget": "        Some(false)\n"}.get(m)
+        if x: hechas.append((m, (DE_PLANTA[m][1], x, [], relleno) if relleno else (DE_PLANTA[m][1], x, [])))
+
+def es_clase_bloque(T, c):
+    while c in T.clases: c = T.clases[c]["madre"]
+    return c.endswith("Block")
 def dados(T):
     """Cada `registrar("nombre", x -> new Algo(...))` del mod: {nombre: el objeto creado en papel}."""
-    fuera, campos = {}, {}; P = T.clases; T.blando += 1
+    fuera, campos = {}, {}; P = T.clases; T.blando += 1; par = plantas.pares(P); ref = None
     for c in P:
         for (m, d), t in P[c]["metodos"].items():
             ult = None
             for l in t.split("\n"):
-                if x := re.search(r"// String ([a-z0-9_]+)$", l): ult, lej = x[1], 0
+                if x := re.search(r"// String ([a-z0-9_]+)$", l): ult, lej, ref = x[1], 0, None
+                elif (x := re.search(r"getstatic\s.*// Field (?:(\S+)\.)?(\w+):", l)) and (x[1] or c, x[2]) in par: ref = par[(x[1] or c, x[2])]; ult = ref[0]
                 elif x := re.search(r"putstatic\s.*// Field (?:(\S+)\.)?(\w+):", l):
                     if ult: campos[(x[1] or c, x[2])] = ult
                     ult = None
@@ -651,7 +812,7 @@ def dados(T):
                     if not b: continue
                     try: T.pasos = 0; o = T.lam(Cosa("lambda", ((b[1], b[2], b[3], b[4]), ())), *[Cosa("propiedades")] * (len(tipos(b[4])) - 0))
                     except (Alto, No, Fork, RecursionError, IndexError, KeyError, TypeError, AttributeError): continue
-                    if isinstance(o, Obj) and o.clase in P: fuera[ult] = o
+                    if isinstance(o, Obj) and o.clase in P: fuera[ref[1] if ref and not es_clase_bloque(T, o.clase) else ult] = o
     for c in P:   # y ejecutando en papel las clases que dan de alta cosas
         if any(re.search(r"Registry\.register:|DeferredRegister\S*\.register:", t) for t in P[c]["metodos"].values()):
             try: T.pasos = 0; k = next(iter(P[c]["campos"]), None); k and T.fijo(c, k, "?")
@@ -667,14 +828,21 @@ def main():
     T = Traduce(P, boots, ids, sonido); cosas, campos = dados(T)
     nss = [p.name for p in (raiz/"data").iterdir() if (p/"sunrise").is_dir()] if (raiz/"data").is_dir() else []
     def ns_de(n, que): return next((x for x in nss if (raiz/f"data/{x}/sunrise/{que}/{n}.json").is_file()), None)
-    def nombre_de(c, campo, n=None):
+    par = plantas.pares(P)
+    def nombre_de(c, campo, n=None, que="block"):
         if c not in P and not n: return "minecraft:" + campo.lower()
-        n = n or campos.get((c, campo)); ns = n and (ns_de(n, "block") or ns_de(n, "item"))
+        n = n or (par[(c, campo)][que == "item"] if (c, campo) in par else campos.get((c, campo)))
+        if que == "block" and n and not ns_de(n, "block"): n = next((b for b, i in par.values() if i == n), n)
+        ns = n and (ns_de(n, "block") or ns_de(n, "item"))
         if not ns: raise No(f"nombre de {campo}")
         return f"{ns}:{n}"
     T.nombre_de = nombre_de; piezas, usos, no = {}, [], {}
     altas = json.loads((salida/"altas.json").read_text()) if (salida/"altas.json").is_file() else {}
-    cosas = {("item", n): o for n, o in cosas.items() if not T.es(o.clase, "Block")} | {k: o for k, o in T.altas.items() if o.clase in P}
+    bloques = {("block", n): o for n, o in cosas.items() if es_clase_bloque(T, o.clase)}
+    cosas = {("item", n): o for n, o in cosas.items() if not es_clase_bloque(T, o.clase)} | {k: o for k, o in T.altas.items() if o.clase in P}
+    for (q, n), o in bloques.items():
+        if plantas.es_planta(T, o.clase) and n in altas: altas[n]["clase"] = o.clase   # su fábrica ejecutada dice su clase de verdad
+        elif plantas.es_planta(T, o.clase) and (nss and any((raiz/f"data/{x}/sunrise/block/{n}.json").is_file() for x in nss)): cosas[(q, n)] = o
     for n, a in altas.items():   # los bloques: los de altas.json, con su objeto si se ha podido crear
         o = cosas.get(("block", n)); c = a.get("clase")
         if c in P and (o is None or o.clase != c):
@@ -682,11 +850,13 @@ def main():
             except (Alto, No, Fork, KeyError, IndexError, TypeError, AttributeError): cosas[("block", n)] = Obj(c)
             finally: T.blando -= 1
     vacias, plantillas = [], []
+    T.cosas, T.campos_de, T.mio = cosas, {**campos, **{k: x[0] for k, x in par.items()}}, None
+    sembradas = plantas.semillas(raiz, ns_de, par)
     tiro = arcos(T, cosas, campos, nss, raiz)
     for f in tiro["flechas"]: cosas[("flecha", f["id"].split(":")[1])] = o = Obj(f["clase"]); o.campos |= {"tickCount": V("i32", "g.edad"), "onHitEntity": 1}
     for (que, n), o in sorted(cosas.items(), key=lambda x: x[0]):
         if ns := que == "flecha" and next(f["id"].split(":")[0] for f in tiro["flechas"] if f["id"].endswith(":" + n)) or ns_de(n, que) or ns_de(n, "block"):   # cada bloque trae su objeto
-            hechas, T.uno = [], {}; c = o.clase; escritos = {}
+            hechas, T.uno = [], {}; c = o.clase; escritos = {}; T.mio = n; planta = que == "block" and plantas.es_planta(T, o.clase); entra = {**ENTRA, **DE_PLANTA} if planta else ENTRA
             while c in P:   # los campos sueltos que cambia al jugar
                 for (m, _), t in P[c]["metodos"].items():
                     if m not in ("<init>", "<clinit>"):
@@ -699,18 +869,20 @@ def main():
                 except (No, Alto, Fork): brilla = 0
                 if brilla == 1 and not isinstance(brilla, V):
                     j = json.loads(f.read_text()); j.setdefault("components", {})["minecraft:enchantment_glint_override"] = True; f.write_text(json.dumps(j, indent=1) + "\n"); vacias.append([que, f"{ns}:{n}", "isFoil"])
-            for m, (parte, *_) in ENTRA.items():
+            for m, (parte, *_) in entra.items():
                 q = T.busca(o.clase, m)
+                if planta and m == "canSurvive" and not q and T.busca(o.clase, "mayPlaceOn"): q = (None, m, SOBREVIVE)
                 if parte != que or not q or que == "block" and any(m in CUBRE.get(x, ()) for x in (altas.get(n) or {}).get("piezas") or {}): continue
                 try: r = traducir(T, o, m, q[2])
                 except (No, Alto) as x: no.setdefault(f"{que}:{m}", {})[n] = str(x); continue
                 if r == (): vacias.append([que, f"{ns}:{n}", m])
                 if r and m == "appendHoverText" and n.endswith("_smithing_template"): plantillas.append(f"{ns}:{n}")
                 if r: hechas.append((m, r))
+            if planta: completa(T, o, ns, n, raiz, hechas, no)
             if not hechas: continue
             codigo = "\n".join(f"    // {o.clase.rsplit('/', 1)[-1]}.{m}" + ("".join(f"; sin {y}" for y in r[2])) + f"\n    fn {r[0]} {{\n{r[1]}    }}" for m, r in hechas)
             usa = {k: v for k, v in escritos.items() if f"self.{v[0]}." in codigo}
-            k = (que, codigo, json.dumps(usa), tuple(t for (t, _) in T.uno)); p = piezas.setdefault(k, {"clase": o.clase, "de": []}); p["de"].append(f"{ns}:{n}"); usos.append((que, f"{ns}:{n}", k, dict(T.uno), usa, [m for m, _ in hechas]))
+            k = (que, codigo, json.dumps(usa), tuple(t for (t, _) in T.uno)); p = piezas.setdefault(k, {"clase": o.clase, "de": []}); p["de"].append(f"{ns}:{n}"); usos.append((que, f"{ns}:{n}", k, dict(T.uno), usa, [m for m, r in hechas if len(r) == 3]))   # el relleno no cuenta como hecho
     o_de = {i: i.split(":")[1] for _, i, *_ in usos}
     TIPO = {"effect": "EffectKey", "item": "ItemKey", "block": "BlockKey"}; texto = ""; poner = []; nombres = {}; chocan, sin_pieza = [], set()
     for i, (k, p) in enumerate(piezas.items()):
@@ -737,10 +909,11 @@ def main():
         if nombres[k] in chocan and nombres[k] not in sin_pieza: poner.append(poner[-1].split("\n")[0].replace("let suelta", "let pieza"))
         if nombres[k] not in sin_pieza: poner[-1] += f"\n        let cual = r.{que}_key({R(i)});\n        r.{que}_part(cual, pieza);"
     if "mano_a_hueco(" in texto: AYUDAS["mano_a_hueco"] = "fn mano_a_hueco(m: Hand) -> EquipmentSlot {\n    if m == Hand::Main { EquipmentSlot::MainHand } else { EquipmentSlot::OffHand }\n}"
+    AYUDAS.update(plantas.AYUDAS); LLAMAN.update(plantas.LLAMAN)
     van = [x for x in AYUDAS if re.search(rf"(?<![\w.]){x}\(", texto)]; van = [x for x in AYUDAS if x in van or any(x in LLAMAN.get(y, ()) for y in van)]
     ay = "\n".join(AYUDAS[x] for x in van); todo = texto + ay
     if texto:
-        trae = [x for x in TRAE if re.search(rf"\b{x}\b", todo) or x == "BlockMetadata" and "block_states()" in todo or x == "HostBlockStates" and "block_states()" in todo or x == "LevelHost" and ("entity_type_is_living" in todo or "level.dimension()" in todo)]
+        trae = [x for x in TRAE + plantas.TRAE if re.search(rf"\b{x}\b", todo) or x == "BlockMetadata" and "block_states()" in todo or x == "HostBlockStates" and "block_states()" in todo or x == "LevelHost" and ("entity_type_is_living" in todo or "level.dimension()" in todo)]
         texto = "//! Funciones de objetos y bloques traducidas por traduce.py de las clases del mod.\n#![allow(unused, clippy::all)]\nuse mod_api::{" + ", ".join(trae) + "};\n" + ("use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};\n" if "Atomic" in texto else "") + texto + "\n" + ay + "\n"
     if tiro["flechas"] and texto: texto = texto.replace("\nuse mod_api::{", "\nuse crate::flecha::{AlDar, Golpe, golpe};\nuse mod_api::{", 1)
     (salida/"arcos.json").write_text(json.dumps(tiro, indent=1) + "\n")
