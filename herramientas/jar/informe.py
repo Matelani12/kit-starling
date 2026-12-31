@@ -208,11 +208,13 @@ for r, que in ALTA:
 # Sus criaturas (criaturas.py): cuántas van y qué les falta.
 if (out/"criaturas.json").is_file() and (cr := json.loads((out/"criaturas.json").read_text()))["criaturas"]:
     if not cr["dejadas"]: lineas = [l for l in lineas if not l.startswith("criaturas o vehículos propios")]
-    lineas.append(f"criaturas: {len(cr['criaturas'])} nacen con su talla, vida, huevo, variantes y aparición; se mueven como peces o como la plantilla de Minecraft, sin su comportamiento propio (bancos, ataques, cebo, cría), con su botín de trofeo y desapareciendo al alejarse" + "".join(f"; {k}: {v}" for k, v in sorted(cr["dejadas"].items())))
+    lineas.append(f"criaturas: {len(cr['criaturas'])} nacen con su talla, vida, huevo, variantes y aparición; los peces nadan, sin bancos, ataques, cebo ni cría; las demás llevan las metas de Minecraft que usa el mod o, si no se entienden, las de la plantilla; con su botín de trofeo y desapareciendo al alejarse" + "".join(f"; {k}: {v}" for k, v in sorted(cr["dejadas"].items())))
     nv = [a.removeprefix("variante ") for a in cr["avisos"] if a.startswith("variante ")]; resto = [a for a in cr["avisos"] if not a.startswith("variante ")]
     if nv: lineas.append(f"{len(nv)} variantes de criatura no salen solas (o solo en parte) y en el original sí: {'; '.join(nv)}")
     if cr.get("nunca"): lineas.append(f"{len(cr['nunca'])} variantes tampoco salen solas en el original")
     if resto: lineas.append(f"avisos de criaturas: {'; '.join(resto[:6])}")
+    for c in cr["criaturas"]:
+        if c.get("metas_fuera"): lineas.append(f"{c['id'].split(':')[1]}: comportamientos que no hace: {', '.join(dict.fromkeys(c['metas_fuera']))}")
 # Las hechas con GeckoLib (gecko.py).
 if (out/"gecko.json").is_file():
     g = json.loads((out/"gecko.json").read_text())
@@ -229,7 +231,7 @@ if (out/"pestanas.json").is_file() and ((pt := json.loads((out/"pestanas.json").
 if "antiguo.json" in z.namelist():
     an = json.loads(z.read("antiguo.json")); lineas += [f"mod de Minecraft {an['version']}: {x}" for x in an["notas"]]
     if (out/"criaturas.json").is_file() and (w := [c["id"].split(":")[1] for c in json.loads((out/"criaturas.json").read_text())["criaturas"] if c["base"] == "WaterAnimal"]):
-        lineas.append(f"criaturas de agua sobre la plantilla del lobo ({len(w)}): se comportan como un lobo (no como en su código) y sus reglas propias de aparición no se leen")
+        lineas.append(f"criaturas de agua sobre la plantilla del lobo ({len(w)}): lo que no son metas (lo que hace al tocarla con algo en la mano) sigue siendo de lobo, y sus reglas propias de aparición no se leen")
 # Lo que trae para el mundo como archivos sí pasa; se dice para poder probarlo.
 nom = lambda n: n.split("/")
 mundo = collections.Counter("/".join(nom(n)[2:4]) if nom(n)[2] == "worldgen" else nom(n)[2] for n in z.namelist()

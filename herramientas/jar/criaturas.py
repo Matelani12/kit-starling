@@ -3,9 +3,10 @@
 (medidas, categoría), sus atributos, sonidos, variantes (`data/<ns>/<criatura>_variant`), talla de trofeo y apariciones.
 La clase de Minecraft de la que desciende cada una decide con qué se imita (tabla CLASES). Escribe `entity_type`, cubos,
 apariciones y `piezas/criatura.json` (para codigo.py, con `comportamientos/criatura.rs`). Después de mundo.py."""
-import json, pathlib, re, sys, zipfile
+import json, math, pathlib, re, sys, zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from papel import Cosa, Obj, tipos
+import metas
+from papel import Alto, Cosa, Obj, tipos
 from registro import ES, FALLOS, Registro, con_librerias
 
 salida, jar = map(pathlib.Path, sys.argv[1:3]); carry = salida/"carry"; z = zipfile.ZipFile(jar)
@@ -33,9 +34,10 @@ DE_TODOS = {"max_health", "follow_range", "movement_speed", "armor", "armor_toug
 AI = ("AbstractSchoolingFish", "Cod", "Salmon", "TropicalFish")
 
 class Lector(Registro):
-    bandera = 0; apariciones = []; variantes = {}
+    bandera = 0; apariciones = []; variantes = {}; metas = None
     def contesta(s, p, k, n, d, yo, a):
         u = k.rsplit("/", 1)[-1]
+        if s.metas is not None and (x := s.de_metas(n, d, yo, a)) is not NotImplemented: return x
         if u == "EntityType$Builder":
             if n == "of": o = Obj("Tipo"); o.campos.update(fabrica=a[0], categoria=getattr(a[1], "que", "").rsplit(".", 1)[-1]); return o
             if isinstance(yo, Obj):
@@ -63,7 +65,19 @@ class Lector(Registro):
             return Cosa("?")
         if u == "BiomeModifications" and n == "addSpawn" and len(a) == 6: s.apariciones.append(a); return None
         if u == "BootstrapContext" and n == "register" and len(a) == 2: s.variantes[s.nombre(a[0]) or ""] = a[1]; return None
-        return super().contesta(p, k, n, d, yo, a)
+        x = super().contesta(p, k, n, d, yo, a)
+        # Mientras se leen las metas, un número que solo se sabe jugando no puede pasar por un cero.
+        return math.nan if x is NotImplemented and s.metas is not None and d.rpartition(")")[2] in ("F", "D") else x
+    def de_metas(s, n, d, yo, a):
+        lista = getattr(yo, "que", "")
+        if d.endswith("/GoalSelector;") and n in ("goalSelector", "targetSelector"): return Cosa(n)
+        if lista in ("goalSelector", "targetSelector"):
+            if n != "addGoal": raise Alto("toca las metas de otra manera")
+            s.metas.append((lista[0] == "t", a[0], a[1])); return None
+        if n == "registerGoals": s.hereda = True; return None
+        if n in ("getAttributeValue", "getAttributeBaseValue") and getattr(a[0], "que", "").startswith("Attributes."): return s.valores.get("minecraft:" + a[0].que.split(".")[1].lower(), math.nan)
+        if n == "setAlertOthers" and isinstance(yo, Obj): yo.campos["avisa"] = a[0]; return yo
+        return NotImplemented
     def raro(s, op, com, num, p, v, c):
         if op == "getstatic" and (m := re.search(r"Field (net/minecraft/\S+?/(?:Attributes|SoundEvents|Biomes))\.(\w+):", com)):
             p.append(Cosa(f"{m[1].rsplit('/', 1)[-1]}.{m[2]}")); return None
@@ -113,6 +127,27 @@ def de_config(texto, antes):
     return config.get((m[1], m[2])) if m else None
 
 def leer(p): return json.loads(p.read_text(encoding="utf-8-sig"))
+
+CONOCIDAS = set(leer(pathlib.Path(sys.argv[3])/"entity-types.json"))
+RETOQUES = {"<init>", "<clinit>", "getAttackReachSqr"}   # el alcance del golpe (1.20) ya no se decide en la meta
+def metas_de(c, plantilla, atributos, misma):
+    """(sus metas en Rust, o None si se queda con las de la plantilla; las que no pasan) de una criatura, por su `registerGoals`."""
+    q = metodo(cadena(c)[0], "registerGoals"); R.metas, R.hereda, R.valores, R.pasos = [], False, atributos, 0
+    try:
+        if q: R.llama(*q, Obj(c), ())
+        leidas = R.metas
+    except FALLOS: return None, ["no se entiende cómo las pone: se queda con las de la plantilla"]
+    finally: R.metas = None
+    if misma and (not q or R.hereda): return None, ["las suyas se suman a las de la plantilla y no se ponen"] * bool(leidas)
+    van, fuera = [], []
+    for objetivo, orden, g in leidas:
+        mias, k = cadena(g.clase) if isinstance(g, Obj) else ([], "?")
+        try:
+            if k in ("?", "Goal"): raise metas.Fuera("es del mod")
+            if any(t and n not in RETOQUES and not n.startswith(("lambda$", "access$")) for m in mias for (n, _), t in P[m]["metodos"].items()): raise metas.Fuera(f"{k} cambiada por el mod")
+            van.append(f"({'true' if objetivo else 'false'}, {int(orden)}, {metas.meta(k, g.args[1:], g, plantilla, CONOCIDAS, R.nombre)})")
+        except (metas.Fuera, TypeError, ValueError) as e: fuera.append(f"{re.split(r'[/$]', mias[0] if mias else k)[-1]} ({e})")
+    return van, fuera
 def escribir(p, d): p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps(d, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
 # Condiciones de aparición de una variante: del `spawn_settings` de su archivo de datos, a `criatura::Condicion`.
@@ -207,7 +242,8 @@ for i, o in sorted(tipos_.items()):
     escribir(carry/f"data/{ns}/sunrise/entity_type/{nombre}.json", ficha)
     for k in (huevo, cubo):
         if k: escribir(carry/f"data/{ns}/sunrise/item/{k.split(':')[1]}.json", {"template": "minecraft:stick"} | ({"max_stack_size": 1} if k == cubo else {}))
-    criaturas.append({"id": i, "clase": c, "base": base, "nada": nada, "tam": normal, "tam_trofeo": grande, "trofeo": trofeo, "variantes": variantes,
+    pone, faltan = (None, []) if nada else metas_de(c, plantilla, atributos, base.lower() == plantilla.replace("_", ""))
+    criaturas.append({"id": i, "clase": c, "base": base, "metas": pone, "metas_fuera": faltan, "nada": nada, "tam": normal, "tam_trofeo": grande, "trofeo": trofeo, "variantes": variantes,
         "huevo": huevo, "cubo": cubo, "atributos": atributos, "sonidos": sonidos, "categoria": o.campos.get("categoria"), "rastro": o.campos.get("rastro")})
 
 # Apariciones por código (`BiomeModifications.addSpawn`).
@@ -283,7 +319,8 @@ def variante(v):
 if criaturas:
     filas = "".join(f"""            criatura::Criatura {{ id: {R_(c['id'])}, nada: {R_(c['nada'])}, tam: [{F(c['tam'][:2])}], tam_trofeo: [{F(c['tam_trofeo'][:2])}],
                 prob_trofeo: {float((c['trofeo'] or (0, 0))[0])}, vida_trofeo: {float((c['trofeo'] or (0, 0))[1])}, huevo: {R_(c['huevo'])}, cubo: {R_(c['cubo'])}, botin: &[{", ".join(f"({R_(o)}, {a}, {b})" for o, a, b in botin.get(c["id"], []))}], lejos: {64 if "WATER_AMBIENT" in str(c["categoria"]) else 128}.0, atributos: &[{", ".join(f"({R_(k)}, {float(v)})" for k, v in c['atributos'].items())}],
-                variantes: &[{", ".join(map(variante, c['variantes']))}] }},
+                variantes: &[{", ".join(map(variante, c['variantes']))}],
+                metas: {"None" if c['metas'] is None else f"Some(|| vec![{', '.join(c['metas'])}])"} }},
 """ for c in criaturas)
     escribir(salida/"piezas/criatura.json", {"modulo": "criatura", "nombre": "Criatura", "cuenta": len(criaturas),
         "partes": "        static CRIATURAS: &[criatura::Criatura] = &[\n" + filas + "        ];\n        criatura::registrar(r, CRIATURAS);",
