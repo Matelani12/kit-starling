@@ -110,7 +110,7 @@ for p in (out/"piezas").glob("*.json"):   # de cubos.py, tijeras.py, placas.py: 
         if c := trad.get("clases", {}).get(f"item:{n}"):   # la pista a medias no cuenta
             hecho_obj[c.replace("/", ".")] |= hace - ({"appendHoverText"} if i in leido.get("pistas_sin_texto", []) else set())
 bloques = {p.stem for p in carry.glob("data/*/sunrise/block/**/*.json")}
-falta = collections.defaultdict(set)
+falta = collections.defaultdict(set); sin_metodo = set()   # (clase del mod, clase del juego, función): para pistas.py
 for b in bloques:
     c = (altas.get(b) or {}).get("clase")
     if not c: continue
@@ -119,7 +119,7 @@ for b in bloques:
     p = next(carry.glob(f"data/*/sunrise/block/**/{b}.json"))
     if "animateTick" in f and json.loads(p.read_text()).get("template") in ("minecraft:furnace", "minecraft:blast_furnace", "minecraft:smoker") and horno_normal(c): f = f - {"animateTick"}
     for m in f & set(HACE) - hecho[b]:
-        falta[HACE[m]].add(b)
+        falta[HACE[m]].add(b); sin_metodo.add((c, cambia(c)[1], m))
 lineas = [f"{len(v)} bloque{'s' if len(v) > 1 else ''}: {k} ({', '.join(sorted(v)[:3])}{'…' if len(v) > 3 else ''})" for k, v in sorted(falta.items(), key=lambda x: (-len(x[1]), x[0]))]
 # Clases de bloque del mod que no se han podido unir a ningún bloque: también se dicen.
 unidas, propias = set(), {re.sub("[/$]", ".", (a or {}).get("clase") or "") for a in altas.values()}
@@ -136,7 +136,7 @@ if any('"minecraft:cooking_fuel": {' in q.read_text() for q in carry.glob("data/
 for c in clases:
     f, base = cambia(c)
     if re.search(r"\.item\.", base or "") or re.search(r"Item$", (base or "").rsplit(".", 1)[-1]):
-        for m in f & set(OBJETO) - hecho_obj[c]: obj[OBJETO[m]].add(c.rsplit(".", 1)[-1])
+        for m in f & set(OBJETO) - hecho_obj[c]: obj[OBJETO[m]].add(c.rsplit(".", 1)[-1]); sin_metodo.add((c, base, m))
 lineas += [f"objetos: {k} ({', '.join(sorted(v)[:4])})" for k, v in sorted(obj.items())]
 sin_t = collections.defaultdict(set)
 for i, y in trad.get("sin", []): sin_t[y].add(i)
@@ -237,9 +237,15 @@ mundo = collections.Counter("/".join(nom(n)[2:4]) if nom(n)[2] == "worldgen" els
 sin = sorted(n for n in z.namelist() if re.match(r"(assets|data)/[^/]+/.+[^/]$", n) and not (carry/n).exists() and not (carry/"sunrise-mod.toml").read_text().count("[[jar]]"))
 tipo = lambda n: "/".join(n.split("/")[:3])
 sin = collections.Counter(tipo(n) for n in sin)
+import pistas; con_que = pistas.escribe(out, datos, sin_metodo)   # con qué hook o tipo de Starling se haría
+# Un .smod sin contenido ni código no hace nada en el juego: se dice lo primero.
+nada = [] if (carry/"src/lib.rs").is_file() or any(p.is_file() for d in ("data", "assets/minecraft") for p in (carry/d).rglob("*")) else ["OJO: el .smod que sale NO HACE NADA en el juego (no lleva ningún contenido ni ningún hook)"]
+for l in nada: print(l)
 print("QUÉ FALTA de lo que hace el mod original:" if lineas else "QUÉ FALTA: nada que se haya encontrado en el código del mod")
 for l in lineas: print("  -", l)
+if con_que: print(con_que[0]); print("".join(f"  - {l}\n" for l in con_que[1:]), end="")
 if mundo: print("PARA EL MUNDO trae (los archivos pasan, hay que probarlo en el juego):", dict(mundo))
 if sin: print("Archivos del mod que no van tal cual (sobrantes, viejos o cambiados):", dict(sin))
-(out/"QUE_FALTA.md").write_text("# Qué falta\n" + "".join(f"- {l}\n" for l in lineas or ["Nada que se haya encontrado."]) +
+(out/"QUE_FALTA.md").write_text("".join(f"**{l}**\n\n" for l in nada) + "# Qué falta\n" + "".join(f"- {l}\n" for l in lineas or ["Nada que se haya encontrado."]) +
+    ("\n## " + con_que[0] + "\n" + "".join(f"- {l}\n" for l in con_que[1:]) if con_que else "") +
     (f"\nPara el mundo trae: {dict(mundo)}\n" if mundo else "") + (f"\nArchivos que no van tal cual: {dict(sin)}\n" if sin else ""), encoding="utf-8")

@@ -13,6 +13,8 @@ Cada archivo dice al principio de qué clases sale. Las licencias son las que de
 | Macaw's Doors, Fences and Walls, Paths and Pavings | Sketch Macaw | MIT | `cambia_con_herramienta`, `dana`, `puerta_con_sonido`, `puerta_doble`, `valla_apilable` |
 | SimpleOres | PauleM | CC0-1.0 | `horno`, `placa` |
 
+`herramientas/jar/tablas/hopper.json` sale de Hopper (https://github.com/hopper-rust/hopper): Copyright (c) 2026 selfmonoraque5 and the Hopper contributors, MIT.
+
 La rama `tconstruct` lleva sus propias licencias. Minecraft es de Mojang; este proyecto no es oficial ni está aprobado por Mojang.
 
 ## Licencia MIT
