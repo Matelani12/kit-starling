@@ -113,4 +113,4 @@ for c in propias:
                     q.write_text(json.dumps({"type": "neoforge:add_table", "table": k, "condition": {"type": "neoforge:loot_table_id", "loot_table_id": i}}, indent=1) + "\n")
 raros = sorted(set(raros))
 if cofres or raros: print("cofres con cosas del mod:", cofres, *(["sin saber:", raros] if raros else []))
-(out/"leido.json").write_text(json.dumps({"placas": len(placas), "hornos": len(hornos), "pistas": len(pistas), "pistas_sin_texto": mudas, "cofres": cofres, "cofres_raros": raros}) + "\n")
+(out/"leido.json").write_text(json.dumps({"placas": len(placas), "hornos": len(hornos), "pistas": len(pistas), "pistas_sin_texto": mudas, "cofres": cofres, "cofres_raros": raros, "clases": {i: o.clase for i, o in mios.items()}}) + "\n")

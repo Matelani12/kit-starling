@@ -78,6 +78,8 @@ fuego = carry/"data/neoforge/data_maps/block/flammable.json"   # de materiales.p
 for i, a in altas.items():
     if fuego.is_file() and a.get("arde"): hecho[i] |= {"isFlammable", "getFlammability"}
 leido = json.loads((out/"leido.json").read_text()) if (out/"leido.json").is_file() else {}   # de placas.py
+for i, c in leido.get("clases", {}).items():   # la clase de los bloques que se dan de alta en un bucle
+    if (carry/f"data/{i.split(':')[0]}/sunrise/block/{i.split(':')[1]}.json").is_file() and not (altas.get(i.split(":")[1]) or {}).get("clase"): altas[i.split(":")[1]] = {**(altas.get(i.split(":")[1]) or {}), "clase": c}
 for p in (out/"piezas").glob("*.json"):   # de cubos.py, tijeras.py, placas.py: los que nombran en su alta
     x = json.loads(p.read_text())
     for que, i in re.findall(r'\b(block|item)_key\("((?!minecraft:)[^":]+:[^"]+)"\)', x["partes"]):
@@ -137,6 +139,7 @@ elif not leido.get("cofres") and (v := sorted(n.rsplit("/", 1)[-1][:-6] for n, d
     lineas.append(f"cosas que añade por código a cofres u otras tablas de botín, que no se han sabido leer (mira {algunos(v)})")
 if v := leido.get("pistas_sin_texto"): lineas.append(f"líneas del texto de ayuda de {len(v)} objetos, que no se han sabido leer ({algunos(v)})")
 if biomas.get("sin"): lineas.append(f"{biomas['sin']} cambios en los biomas que no se han sabido leer")
+if v := biomas.get("sueltas"): lineas.append(f"{len(v)} minerales o plantas que no salen en ningún bioma ({algunos(v)}): puede que el mod tampoco los ponga")
 # Con tamaño 1 o 2 la fórmula de Minecraft no llega al centro de ningún bloque (0 de 20000): la veta no sale, tampoco en Java.
 def veta(p): d = json.loads(p.read_text(encoding="utf-8-sig")); d = d | d.get("config", {}); return d if d.get("type") == "minecraft:ore" else {}
 vetas = [v for p in (out/"carry/data").glob("*/worldgen/*feature/*.json") if (v := veta(p))]

@@ -19,6 +19,40 @@ usan = [n for n in z.namelist() if n.endswith(".class") and not FUERA.search(n) 
 if not usan: print("mundo: nada por código"); sys.exit()
 textos = [leer_clases([n]) for n in usan]
 
+# Un mod puede tener su propia función para darlos de alta (`overworld(clave)`): cada llamada se cuenta como si el cuerpo
+# de esa función estuviera escrito allí, con lo que se le pasa en su sitio.
+CARGA = re.compile(r"^\s*\d+: [ail]load(?:_|\s+)(\d+)\s*$")
+def metodos(t): return re.split(r"\n\s*\n", t)
+def nombre(m): x = re.search(r"^  [^\n(]*?([\w$]+)\(([^\n]*)\)[^\n]*;$", m, re.M); return x and x[1]
+def cabecera(m): return next((l for l in m.split("\n") if re.search(r"\(.*;$", l)), "")
+def con_huecos(m):   # da de alta algo que le pasan
+    return "BiomeModifications." in m and re.search(r"\(\S", cabecera(m)) and any(CARGA.match(l) for l in m.split("\n"))
+propias = {(n[:-6], nombre(m)): m for t, n in zip(textos, usan) for m in metodos(t) if nombre(m) and con_huecos(m)}
+def ranuras(d, fija):   # en qué hueco va cada parámetro
+    r, i = [], 0 if fija else 1
+    for x in re.findall(r"\[*(?:L[^;]+;|[A-Z])", d): r.append(i); i += 2 if x in "JD" else 1
+    return r
+def sin_llamadas(t, dueno):
+    salen = []
+    for m in metodos(t):
+        if (dueno, nombre(m)) in propias: continue
+        lin, sale, desde = m.split("\n"), [], 0
+        for l in lin:
+            x = re.search(r": invoke(static|virtual|special).*// (?:Interface)?Method (?:(\S+)\.)?([\w$]+):\(([^)]*)\)(\S+)", l)
+            cuerpo = propias.get((x[2] or dueno, x[3])) if x else None
+            if cuerpo:
+                hue = ranuras(x[4], x[1] == "static"); args = sale[len(sale) - len(hue):] if hue else []
+                da = {h: a for h, a in zip(hue, args) if len(sale) - desde >= len(hue) and re.search(r": (getstatic|ldc|[bs]ipush|iconst|invokestatic .*:\(\))", a)}
+                sale = sale[:len(sale) - len(da)] + [da.get(int(c[1]), c[0]) if (c := CARGA.match(b)) else b for b in cuerpo.split("\n")[1:]]
+            else: sale.append(l)
+            if cuerpo or x and x[5] == "V": desde = len(sale)
+        salen.append("\n".join(sale))
+    return "\n\n".join(salen)
+if propias:
+    llaman = [n for n in z.namelist() if n.endswith(".class") and n not in usan and not FUERA.search(n) and any(c.encode() in (d := z.read(n)) and f.encode() in d for c, f in propias)]
+    textos += [leer_clases([n]) for n in llaman]; usan += llaman
+    textos = [sin_llamadas(t, n[:-6]) for t, n in zip(textos, usan)]
+
 # Qué id tiene cada campo de claves del mod: `ORE_RUBY = clave("ore_ruby")`.
 mio = json.loads((out/"check.json").read_text()).get("id") if (out/"check.json").is_file() else None
 hay = {f"{p.relative_to(carry/'data').parts[0]}:{'/'.join(p.relative_to(carry/'data').parts[3:])[:-5]}" for p in (carry/"data").glob("*/worldgen/placed_feature/**/*.json")}
@@ -67,5 +101,8 @@ ns = next(iter(hay), f"{mio}:").split(":")[0]; d = carry/f"data/{ns}/neoforge/bi
 def escribir(n, x): d.mkdir(parents=True, exist_ok=True); (d/f"{n}.json").write_text(json.dumps(x, indent=1) + "\n")
 for i, ((donde, etapa), f) in enumerate(junta.items()): escribir(f"del_codigo_{i}_{etapa}", {"type": "neoforge:add_features", "biomes": json.loads(donde), "features": list(dict.fromkeys(f)), "step": etapa})
 for i, (donde, s) in enumerate(criaturas): escribir(f"del_codigo_criatura_{i}", {"type": "neoforge:add_spawns", "biomes": donde, "spawners": s})
-(out/"mundo.json").write_text(json.dumps({"puestas": sum(map(len, junta.values())), "criaturas": len(criaturas), "sin": sin}))
-print("mundo:", {f"{k[0][:60]} {k[1]}": len(v) for k, v in junta.items()}, f"criaturas {len(criaturas)}, sin traducir {sin}")
+# Lo que trae archivo y no sale en ningún bioma (ni lo usa otra pieza del mundo): lo dirá informe.py.
+usos = "\n".join(p.read_text(encoding="utf-8-sig") for p in (carry/"data").rglob("*.json") if "biome_modifier" in p.parts or "worldgen" in p.parts)
+sueltas = [h for h in sorted(hay) if f'"{h}"' not in usos]
+(out/"mundo.json").write_text(json.dumps({"sueltas": sueltas, "puestas": sum(map(len, junta.values())), "criaturas": len(criaturas), "sin": sin}))
+print("mundo:", {f"{k[0][:60]} {k[1]}": len(v) for k, v in junta.items()}, f"criaturas {len(criaturas)}, sin traducir {sin}" + (f", no salen en ningún bioma: {sueltas}" if sueltas else ""))

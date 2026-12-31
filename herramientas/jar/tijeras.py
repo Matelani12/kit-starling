@@ -90,7 +90,7 @@ def main():
         return ids
     tijeras = etiqueta("c:tools/shear") & fichas.keys(); arcos = []
     for i, o in objetos.items():
-        if i not in fichas: continue
+        if i not in fichas or not hasattr(o, "clase"): continue   # sin clase conocida: no se sabe qué es
         clases, base = cadena(P, o.clase)
         if base == TIJERA: tijeras.add(i)
         if base != ARCO: continue
