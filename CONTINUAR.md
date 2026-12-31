@@ -96,6 +96,11 @@ Botín de MoreOres+ hecho (`botin.py`). `thunder_striker` también (`encantos.py
 
 Falta:
 1. Que el usuario los pruebe en el teléfono.
-2. El mod siguiente que él elija.
+2. **Mod siguiente, elegido el 31-12-2026: Farmer's Delight Refabricated** (Modrinth `farmers-delight-refabricated`, 26.3-3.6.33, MIT).
+   Se convierte y compila, pero sin comportamientos. En `lab/tmp/mods/granja`. De él dependen Rustic, Storage, More, Crate y Ube's Delight.
+   Orden propuesto: (a) que abra: botín con tipos propios (`can_item_perform_ability`, `copy_skillet`), que cierra el juego;
+   (b) cultivos que crecen (col, tomate, cebolla, arroz) y plantas silvestres en el mundo; (c) comidas y sus dos efectos;
+   (d) tartas y platos por raciones; (e) tabla de cortar y cuchillos; (f) olla, sartén y fogón; (g) armarios, cestas y tatamis;
+   (h) mods que dependen de otro mod (Rustic Delight se para: busca objetos y modelos de Farmer's Delight).
 
 Límites conocidos: el cubo lleno no sale en creativo ni cuenta para logros; el arco no hace zoom.
