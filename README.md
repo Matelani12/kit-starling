@@ -33,3 +33,9 @@ Necesita Python 3, Java, Rust y el código de Starling. Los detalles están en [
 
 Los mods originales no están aquí: son de sus autores. Respeta la licencia de cada mod que conviertas.
 Proyecto no oficial, sin relación con Mojang ni Microsoft.
+
+## Licencia
+
+El código de este repositorio es [MIT](LICENSE): puedes usarlo, cambiarlo y compartirlo citando el origen. No cubre lo que es de otros:
+las piezas listadas en [AVISOS.md](AVISOS.md), las capturas del juego, los mods de `entrega/` basados en otros mods, las skills de `.claude/skills/`
+ni la rama `tconstruct`, que siguen con su propia licencia. Los mods que conviertas mantienen la licencia de sus autores.
