@@ -267,6 +267,9 @@ fuego y material de adornos. En SimpleOres pasa de 0 a 40 herramientas y armadur
 - **Comidas (`objetos.py` + `registro.py`):** se ejecuta el alta en papel y se leen los pasos de `FoodProperties` y `Consumable`. Ojo: con
   `new FoodProperties(n, s, …)` la saturación ya viene calculada; con el constructor por pasos hay que multiplicarla. Prueba: `comidas.py`.
 - **Efectos propios (`efectos.py` + `efecto.rs`):** `MobEffect` del mod. **Raciones y mordiscos:** los traduce `traduce.py`. Prueba: `tartas.py`.
+- **Tabla de cortar (`tablas.py` + `tabla.rs`):** un bloque que guarda un montón, lo enseña encima y lo corta con la herramienta de la receta.
+  Se reconoce por su código; las recetas salen de los datos del mod. Prueba: `tabla.py`. **Herramientas propias:** `ToolMaterial` del mod en
+  `objetos.py`; prueba: `cuchillos.py`.
 - **Encantamientos con efecto por código (`encantos.py` + `encanto.rs`):** ejecuta en papel `apply` con cada nivel del 1 al 10 y apunta
   qué aparece (`EntityType.spawn`), dónde (desde los pies o desde el bloque pisado) y con qué mecha. Si el efecto hace otra cosa, mira
   el sitio o lee números del archivo, se queda fuera entero, `materiales.py` lo quita y el informe lo dice. Probado con

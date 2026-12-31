@@ -13,6 +13,7 @@ python3 -I "$H/texturas.py" "$OUT" "$R"
 python3 -I "$H/aldeas.py" "$OUT" "$JAR" "$R"
 python3 -I "$H/maquinas.py" "$OUT" "$JAR"
 python3 -I "$H/macetas.py" "$OUT" "$JAR"
+python3 -I "$H/tablas.py" "$OUT" "$JAR" "$R"
 python3 -I "$H/traduce.py" "$OUT" "$JAR" "$R" | cut -c1-1200
 python3 -I "$H/objetos.py" "$OUT" "$JAR" "$R"
 python3 -I "$H/mundo.py" "$OUT" "$JAR" "$R"

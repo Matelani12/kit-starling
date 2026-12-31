@@ -9,6 +9,7 @@ Android: bajar el NDK r28c a `lab/ndk`, `preparar_android.sh` una vez y luego `c
 - `botin.py CARPETA [TIRADAS]`: cuenta lo que sale en los cofres a los que el mod añade cosas y lo compara con lo que toca.
 - `encanto.py ID ESPADA [NIVELES]`: pega a una vaca con ese encantamiento y cuenta rayos, dinamita y bloques rotos.
 - `mesa.py`: qué ofrece la mesa de encantamientos para una espada y un pico (con `ANCHO=960 ALTO=540`).
+- `tabla.py` (tarda unos minutos) y `cuchillos.py NS:CUCHILLO…`: tabla de cortar y cuchillos.
 - `comidas.py` y `tartas.py`: Farmer's Delight (comer, efectos, mordiscos, raciones, comparador). El juego hereda el candado `flock`: ciérralo con `c.py quit` en la misma orden.
 - `cultivos.py` y `silvestres.py botin|poner|mundo|mira MUNDO`: Farmer's Delight (siembra, crecer, abono, cosecha, plantas en el mundo).
 - `abren.py CARPETA door|trapdoor`: abre y cierra las puertas o trampillas de un mod (las de garaje no: se enrollan).

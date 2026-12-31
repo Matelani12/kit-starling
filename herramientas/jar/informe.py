@@ -63,6 +63,8 @@ maq = json.loads((out/"maquinas.json").read_text()) if (out/"maquinas.json").is_
 for m in maq: hecho[m["bloque"].split(":")[1]] |= {"useWithoutItem", "newBlockEntity", "getAnalogOutputSignal", "tick", "neighborChanged"}   # de maquinas.py
 mac = json.loads((out/"macetas.json").read_text()) if (out/"macetas.json").is_file() else []
 for m in mac: hecho[m["bloque"].split(":")[1]] |= {"useItemOn", "useWithoutItem", "newBlockEntity", "playerWillDestroy"}   # de macetas.py
+tab = json.loads((out/"tablas.json").read_text()) if (out/"tablas.json").is_file() else {"tablas": [], "fuera": {}}   # de tablas.py
+for m in tab["tablas"]: hecho[m["bloque"].split(":")[1]] |= {"useItemOn", "newBlockEntity", "getAnalogOutputSignal", "updateShape", "canSurvive", "affectNeighborsAfterRemoval"}
 trad = json.loads((out/"traducido.json").read_text()) if (out/"traducido.json").is_file() else {}; hecho_obj = collections.defaultdict(set)   # de traduce.py
 quedan = {(k.split(":")[1], trad["clases"].get(f"{k.split(':')[0]}:{n}")) for k, v in trad.get("no", {}).items() for n in v}
 for que, i, ms in trad.get("hecho", []) + [[q, i, [m]] for q, i, m in trad.get("vacias", [])]:
@@ -130,6 +132,7 @@ recortados = json.loads((out/"encantamientos.json").read_text()) if (out/"encant
 if recortados: lineas.append(f"el efecto especial de {len(recortados)} encantamientos ({', '.join(sorted(recortados)[:4])})")
 botin_fuera = json.loads((out/"botin_fuera.json").read_text()) if (out/"botin_fuera.json").is_file() else {}   # de condiciones.py
 if botin_fuera: lineas.append(f"en el botín, lo que hace el código del mod con {', '.join(sorted(botin_fuera))}")
+if tab["fuera"]: lineas.append(f"{len(tab['fuera'])} recetas de la tabla de cortar que aquí no pueden hacerse")
 ajenas = json.loads((out/"recetas_fuera.json").read_text()) if (out/"recetas_fuera.json").is_file() else {}   # de materiales.py
 for m in maq: ajenas.pop(m["tipo_receta"], None)
 for k, v in ajenas.items(): lineas.append(f"{len(v)} recetas de su máquina `{k}`")
@@ -137,6 +140,7 @@ objetos = json.loads((out/"objetos.json").read_text()) if (out/"objetos.json").i
 if v := objetos.get("sin_comer"): lineas.append(f"{len(v)} comidas o bebidas sin algo de lo que hacen al tomarlas ({'; '.join(f'{i}: {chr(44).join(x)}' for i, x in list(v.items())[:6])})")
 if (out/"efectos.json").is_file():
     for i, x in json.loads((out/"efectos.json").read_text())["fuera"].items(): lineas.append(f"efecto {i}: {x}")
+if v := objetos.get("sin_puesto"): lineas.append(f"{len(v)} objetos sin algo que el mod les pone por código ({'; '.join(f'{i}: {chr(44).join(x)}' for i, x in list(v.items())[:6])})")
 if objetos.get("sin"): lineas.append(f"{len(objetos['sin'])} herramientas o armaduras sin sus números ({', '.join(objetos['sin'][:4])}…)")
 inventadas = json.loads((out/"texturas.json").read_text()) if (out/"texturas.json").is_file() else []   # de texturas.py
 if inventadas: lineas.append(f"{len(inventadas)} texturas que el mod no trae, inventadas por parecido ({', '.join(x[0] for x in inventadas[:4])}): míralas")

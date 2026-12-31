@@ -105,7 +105,10 @@ Falta:
    También (c) y (d): comidas con hambre, saturación, recipiente y efectos propios (`objetos.py`, `efectos.py`), tartas a mordiscos o con
    cuchillo y platos por raciones con comparador (`traduce.py`). Falta de ahí: efecto especial de cacao, leche, zumo y polo de melón
    (`*ConsumeEffect` propios), textos de ayuda con los efectos, combustible de `FuelBlockItem`, barra de hambre dorada.
-   Siguiente: (e) tabla de cortar y cuchillos.
+   También (e): cuchillos con su daño y resistencia, paja, jamón y botín de cofres (`objetos.py`, `placas.py`), y la tabla de cortar con 117 de sus
+   118 recetas (`tablas.py` + `tabla.rs`). Falta: cuchillo sobre calabaza (`UseOnContext.getClickedFace` en `traduce.py`) y sobre las tartas de
+   Minecraft, cuero y porciones (`modifyDrops`), daño extra de `backstabbing` (el informe no lo dice), recetas de tabla que aporten otros mods.
+   Siguiente: (f) olla, sartén y fogón.
    Orden propuesto: (a) que abra: botín con tipos propios (`can_item_perform_ability`, `copy_skillet`), que cierra el juego;
    (b) cultivos que crecen (col, tomate, cebolla, arroz) y plantas silvestres en el mundo; (c) comidas y sus dos efectos;
    (d) tartas y platos por raciones; (e) tabla de cortar y cuchillos; (f) olla, sartén y fogón; (g) armarios, cestas y tatamis;
