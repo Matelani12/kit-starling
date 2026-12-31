@@ -125,6 +125,8 @@ hecho_ya = json.loads((out/"aldeas.json").read_text()) if (out/"aldeas.json").is
 if any(o["sonido"] for o in hecho_ya.get("oficios", [])): lineas.append("el sonido del aldeano al trabajar (con él, el mundo no abre a quien no tenga descargados los sonidos de Minecraft)")
 recortados = json.loads((out/"encantamientos.json").read_text()) if (out/"encantamientos.json").is_file() else {}   # de materiales.py
 if recortados: lineas.append(f"el efecto especial de {len(recortados)} encantamientos ({', '.join(sorted(recortados)[:4])})")
+botin_fuera = json.loads((out/"botin_fuera.json").read_text()) if (out/"botin_fuera.json").is_file() else {}   # de condiciones.py
+if botin_fuera: lineas.append(f"en el botín, lo que hace el código del mod con {', '.join(sorted(botin_fuera))}")
 ajenas = json.loads((out/"recetas_fuera.json").read_text()) if (out/"recetas_fuera.json").is_file() else {}   # de materiales.py
 for m in maq: ajenas.pop(m["tipo_receta"], None)
 for k, v in ajenas.items(): lineas.append(f"{len(v)} recetas de su máquina `{k}`")
