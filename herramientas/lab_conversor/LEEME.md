@@ -10,6 +10,8 @@ Android: bajar el NDK r28c a `lab/ndk`, `preparar_android.sh` una vez y luego `c
 - `encanto.py ID ESPADA [NIVELES]`: pega a una vaca con ese encantamiento y cuenta rayos, dinamita y bloques rotos.
 - `mesa.py`: qué ofrece la mesa de encantamientos para una espada y un pico (con `ANCHO=960 ALTO=540`).
 - `tabla.py` (tarda unos minutos) y `cuchillos.py NS:CUCHILLO…`: tabla de cortar y cuchillos.
+- `armarios.py [todo|mira]`, `bloques_fd.py [suelo|fuego]` y `tierras.py`: armarios, cestas, tatamis, cuerdas, combustibles y tierras de
+  Farmer's Delight. Cada una en un mundo nuevo y sin compilar nada a la vez: con el ordenador cargado cuentan antes de tiempo.
 - `olla.py recetas|basico|guarda|vuelve|fotos [PROYECTO]` y `fogon.py fogon|sarten|mano|guarda|vuelve [PROYECTO]`: olla, fogón y sartén.
   `fogon.py` necesita un mundo nuevo (los restos de otra prueba lo hacen fallar); `guarda` y, tras reabrir el mismo mundo, `vuelve`.
 - `comidas.py` y `tartas.py`: Farmer's Delight (comer, efectos, mordiscos, raciones, comparador). El juego hereda el candado `flock`: ciérralo con `c.py quit` en la misma orden.

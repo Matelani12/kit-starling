@@ -24,6 +24,8 @@ FORMAS = {
     "useWithoutItem": "<init> add asItem attemptToRing destroyBlock get getAbilities getBlock getBlockState getClockWise getInventory getMinY getValue getY is isClientSide isSecondaryUseActive move mutable"},
 "alarga": {"updatePlacementContext": "at canBeReplaced getBlock getBlockState getClickedFace getClickedPos getFluidState getLevel getMinY getY is isEmpty isSecondaryUseActive move mutable"},
 }
+# La valla que solo se une a sí misma, a su propia puerta y a las caras firmes.
+REJA = {"isSameFence": "get is", "connectsTo": "connectsToDirection get is isExceptionForConnection propio"}
 CAIDA = {"causeFallDamage damageSources fall": None, "causeFallDamage damageSources fall fallOn isSuppressingBounce": None}
 
 def llamadas(P, c, t):
@@ -74,6 +76,7 @@ def main():
     salida, jar, rec = map(pathlib.Path, sys.argv[1:4]); raiz = salida/"carry"; P = desmontar(jar)
     altas = json.loads((salida/"altas.json").read_text()) if (salida/"altas.json").is_file() else {}
     juego = [x.split(":")[1] for x in json.loads((rec/"registries.json").read_text())["minecraft:block"]["entries"]]
+    par = plantas.pares(P)
     rebota = rebotes(P); partes, hechos = [], {}
     R = lambda x: json.dumps(x, ensure_ascii=False)
     fichero = lambda ns, n: raiz/f"data/{ns}/sunrise/block/{n}.json"
@@ -98,6 +101,13 @@ def main():
             lista = lambda x: "vec![" + ", ".join(map(k, x)) + "]"
             pon(i, f'suelo::Cuerda {{ bloque: {k(i)}, objeto: r.item_key({R(i)}), campana: {k("minecraft:bell")}, rejas: {lista(rejas + [i])}, nunca: {lista(nunca)} }}')
             if alarga: pon(i, f"suelo::AlargaCuerda {{ bloque: {k(i)} }}", "item")
+        if d["template"] == "minecraft:oak_fence" and madre(P, c) == "CrossCollisionBlock" and all(llamadas(P, c, metodo(P, c, m)) == set(q.split()) for m, q in REJA.items()):
+            campo = lambda m: [(x[0] or c, x[1]) for x in re.findall(r"getstatic\s.*// Field (?:(\S+)\.)?(\w+):Ljava/util/function/Supplier;", metodo(P, c, m))]
+            de = lambda m: [f"{bloques[b][0]}:{b}" for x in campo(m) if (b := par.get(x, (None,))[0]) in bloques]
+            if de("isSameFence") == [i] and len(de("connectsTo")) == 1:
+                pon(i, f'suelo::Reja {{ bloque: {k(i)}, puerta: {k(de("connectsTo")[0])}, nunca: {"vec![" + ", ".join(map(k, nunca)) + "]"} }}')
+        if d["template"] == "minecraft:oak_fence_gate" and madre(P, c) == "FenceGateBlock" and llamadas(P, c, metodo(P, c, "isWall")) == {"is"} and "BlockTags.WALLS:" in metodo(P, c, "isWall"):
+            hechos.setdefault(i, []).append("Porton")   # como el portón de Minecraft: la plantilla ya lo hace
         dano = None; q = llamadas(P, c, metodo(P, c, "fallOn"))
         if " ".join(sorted(q)) in CAIDA: dano = decimal(metodo(P, c, "fallOn"))
         if dano is not None or n in rebota:

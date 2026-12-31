@@ -10,7 +10,7 @@ z = zipfile.ZipFile(jar); datos = {n: z.read(n) for n in z.namelist() if n.endsw
 datos = {n: d for n, d in datos.items() if not re.search(r"(^|/)(compat|integration|datagen|jei|jade|emi|rei)/|/data/(client|loot|tags|recipes)/|DataGenerator", n)}
 OBJETO = {"use": "usarlo en la mano", "useOn": "usarlo sobre un bloque", "hurtEnemy": "efecto al golpear", "interactLivingEntity": "usarlo en una criatura",
           "inventoryTick": "efecto al llevarlo", "finishUsingItem": "efecto al terminar de usarlo", "appendHoverText": "textos de ayuda", "getTooltipImage": "dibujo en el texto de ayuda (con Control)", "postHurtEnemy": "efecto al golpear", "getBarColor": "color de la barra de desgaste", "isFoil": "brillo de encantado", "getBurnTime": "servir de combustible"}
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); from cubre import CUBRE, HACE, PIEZA
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); from cubre import CUBRE, HACE, PIEZA; from papel import desmontar
 
 with tempfile.TemporaryDirectory() as tmp:
     fs = []
@@ -72,9 +72,13 @@ tab = json.loads((out/"tablas.json").read_text()) if (out/"tablas.json").is_file
 for m in tab["tablas"]: hecho[m["bloque"].split(":")[1]] |= {"useItemOn", "newBlockEntity", "getAnalogOutputSignal", "updateShape", "canSurvive", "affectNeighborsAfterRemoval"}
 # de suelo.py: cada pieza hace solo lo suyo
 SUELO = {"Pareja": {"getStateForPlacement", "setPlacedBy", "updateShape"}, "DosPartes": {"getStateForPlacement", "setPlacedBy", "updateShape", "playerWillDestroy"}, "Cuerda": {"getStateForPlacement", "updateShape"},
-         "Caida": {"fallOn"}, "Arde": {"isFlammable", "getFlammability", "getFireSpreadSpeed"}}
+         "Caida": {"fallOn"}, "Reja": {"getStateForPlacement", "updateShape"}, "Porton": {"updateShape"}, "Arde": {"isFlammable", "getFlammability", "getFireSpreadSpeed"}}
 for i, x in (json.loads((out/"suelo.json").read_text()) if (out/"suelo.json").is_file() else {}).items():
     for k in x: hecho[i.split(":")[1]] |= SUELO.get(k, set())
+# de tierras.py
+TIERRA = {"Composta": {"randomTick"}, "Rica": {"randomTick"}, "Labor": {"randomTick", "tick", "canSurvive", "getStateForPlacement", "fallOn"}}
+for i, x in (json.loads((out/"tierras.json").read_text()) if (out/"tierras.json").is_file() else {}).items():
+    for k in x: hecho[i.split(":")[1]] |= TIERRA.get(k, set())
 trad = json.loads((out/"traducido.json").read_text()) if (out/"traducido.json").is_file() else {}; hecho_obj = collections.defaultdict(set)   # de traduce.py
 for x in fog.get("sarten", []):
     ns, n = x["bloque"].split(":")   # la sartén también es un objeto con lo suyo (salvo la barra de lo que falta y la animación)
@@ -125,6 +129,10 @@ for c in sorted(set(clases) - unidas):
     f, base = cambia(c)
     if re.search(r"world\.level\.block\.(?!entity|state)[\w.]+$", base or "") and f & set(HACE): lineas.append(f"clase {c.rsplit('.', 1)[-1]} (no se sabe de qué bloques): {', '.join(sorted({HACE[m] for m in f & set(HACE)}))}")
 obj = collections.defaultdict(set)
+# El combustible que solo devuelve un número suyo ya lo pone objetos.py en el objeto.
+if any('"minecraft:cooking_fuel": {' in q.read_text() for q in carry.glob("data/*/sunrise/item/*.json")):
+    for c, x in desmontar(sys.argv[2], lambda d: b"getBurnTime" in d).items():
+        if any(n == "getBurnTime" and t and "getfield" in t and "invoke" not in t for (n, _), t in x["metodos"].items()): hecho_obj[c.replace("/", ".")].add("getBurnTime")
 for c in clases:
     f, base = cambia(c)
     if re.search(r"\.item\.", base or "") or re.search(r"Item$", (base or "").rsplit(".", 1)[-1]):

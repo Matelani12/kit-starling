@@ -315,3 +315,50 @@ impl BlockPart for Arde {
         Some((self.prende, self.consume))
     }
 }
+
+/// Valla que solo se une a sí misma, a su puerta (de lado) y a caras firmes; no a las demás vallas.
+pub struct Reja {
+    pub bloque: BlockKey,
+    pub puerta: BlockKey,
+    pub nunca: Vec<BlockKey>,
+}
+
+impl Reja {
+    fn une(&self, l: &(impl LevelHost + ?Sized), p: [i32; 3], d: Direction, v: BlockState) -> bool {
+        if v.block() == self.bloque {
+            return true;
+        }
+        if v.block() == self.puerta {
+            let mira = direccion(&propiedad(l.block_states(), v, "facing"));
+            return matches!(mira, Direction::East | Direction::West) == matches!(d, Direction::North | Direction::South);
+        }
+        !self.nunca.contains(&v.block()) && l.block_face_sturdy(junto(p, d), nombrada(contraria(d)), SupportType::Full) == Some(true)
+    }
+}
+
+#[mod_api::sunrise_part]
+impl BlockPart for Reja {
+    fn state_for_placement(&self, level: LevelSide<'_>, event: &mut StateForPlacementEvent<'_>) -> Option<Option<BlockState>> {
+        let (LevelSide::Server(l) | LevelSide::Client(l)) = level;
+        let c = event.context;
+        let p = [c.pos.x, c.pos.y, c.pos.z];
+        let mut s = event.state;
+        for d in &ORDEN[2..] {
+            let une = l.block_state(junto(p, *d)).is_some_and(|v| self.une(l, p, *d, v));
+            s = con(l.block_states(), s, nombre(*d), si(une));
+        }
+        Some(Some(s))
+    }
+
+    fn update_shape(&self, level: &mut dyn LevelTicksHost, event: &mut UpdateShapeEvent) -> Option<BlockState> {
+        if !horizontal(event.direction) {
+            return None;
+        }
+        let p = [event.pos.x, event.pos.y, event.pos.z];
+        if propiedad(level.block_states(), event.state, "waterlogged") == "true" {
+            level.schedule_fluid_tick(p, "minecraft:water", 5);
+        }
+        let une = self.une(level, p, event.direction, event.neighbour);
+        Some(con(level.block_states(), event.state, nombre(event.direction), si(une)))
+    }
+}
