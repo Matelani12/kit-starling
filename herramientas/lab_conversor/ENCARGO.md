@@ -19,3 +19,4 @@
 - OJO candado: el juego hereda el candado `flock` mientras está abierto; termina SIEMPRE la orden con `python3 -I scripts/c.py quit`. Si una prueba pasa de 90 s, lánzala en segundo plano escribiendo en tmp/NOMBRE.txt y mira ese archivo (no la cortes con `timeout | head`).
 - Compara SIEMPRE todos los valores con el código original (una tabla de todos los objetos/recetas), no solo los que pruebas en el juego: en encargos anteriores se colaron una cebolla que no se comía y una saturación de 288.
 - Todo mod convertido sale con sus pestañas de creativo y sus objetos dentro (`pestanas.py`): si añades objetos, comprueba que están en ellas.
+- Dónde hace Starling lo mismo que un método de Minecraft: `cd /home/user/lab/starling; python3 tools/port_ledger.py where Clase.metodo | head -8 | cut -c1-200` (si dice "No ledger yet": `build --jar .local/minecraft/26.3/jars/client.jar`, unos minutos, de fondo).
