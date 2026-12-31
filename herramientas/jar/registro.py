@@ -48,6 +48,12 @@ class Registro(Papel):
         if u == "Item$Properties":
             if n == "<init>": yo.campos["pasos"] = []; return None
             if isinstance(yo, Obj): yo.campos.setdefault("pasos", []).append((n, a)); return yo
+        # Los constructores de comida y de «consumible» apuntan sus pasos igual, para saber qué se come y con qué efectos.
+        if u.endswith(("FoodProperties$Builder", "Consumable$Builder")):
+            if n == "<init>": yo.campos["pasos"] = []; return None
+            if n == "build": return yo
+            if isinstance(yo, Obj): yo.campos.setdefault("pasos", []).append((n, a)); return yo
+        if u == "Consumables" and n.startswith("default") and not a: o = Obj("net/minecraft/world/item/component/Consumable$Builder"); o.campos.update(pasos=[], de=n[7:].lower()); return o
         if n == "<init>" and u in ("Enum",): yo.args = a; return None
         if k in s.clases and isinstance(yo, Cosa) and (o := s.quien_hace(k)): return s.llama(o.clase, n, d, o, a)
         if isinstance(yo, Obj) and n in ("ordinal", "name", "toString") and len(yo.args) >= 2 and isinstance(yo.args[1], int): return yo.args[1] if n == "ordinal" else yo.args[0]
@@ -92,6 +98,10 @@ class Registro(Papel):
             if n in ("withDefaultNamespace",): return Cosa("id", (f"minecraft:{a[0]}",))
             if n in ("parse", "tryParse"): return Cosa("id", (a[0] if ":" in str(a[0]) else f"minecraft:{a[0]}",))
         if u == "ResourceKey" and n in ("create", "createRegistryKey"): return Cosa("clave", a[-1:])
+        if u == "BlockItemId":   # el nombre de un bloque y el de su objeto, juntos
+            if n == "<init>" and isinstance(yo, Obj) and len(a) == 2: yo.args = a; return None
+            if n == "create" and 1 <= len(a) <= 2: o = Obj(k); o.args = (a[0], a[-1]); return o
+            if n in ("block", "item") and isinstance(yo, Obj) and len(yo.args) == 2: return Cosa("clave", (yo.args[n == "item"],))
         if u == "ResourceKey" and n in ("identifier", "location") and isinstance(yo, Cosa) and yo.que == "clave": return yo.args[0]
         if n == "equals" and len(a) == 1 and s.nombre(yo) and s.nombre(a[0]): return int(yo.que == getattr(a[0], "que", "") and s.nombre(yo) == s.nombre(a[0]))   # dos claves o dos ids
         if u == "TagKey" and n == "create": return Cosa("etiqueta", a[-1:])
@@ -108,7 +118,7 @@ class Registro(Papel):
         except FALLOS as y: s.fallos = getattr(s, "fallos", []) + [(x[0], repr(y)[:120])]
     def todo(s, propias):
         for c in propias:
-            if ("<clinit>", "()V") in s.clases[c]["metodos"] and any(re.search(r"/(Item|Block);$", t) or s.es(t[1:-1], "Item") for t in s.clases[c]["campos"].values()):
+            if ("<clinit>", "()V") in s.clases[c]["metodos"] and ("Item$Properties" in (s.clases[c]["metodos"][("<clinit>", "()V")] or "") or any(re.search(r"/(Item|Block);$", t) or s.es(t[1:-1], "Item") for t in s.clases[c]["campos"].values())):   # los campos pueden ser «Supplier<Item>»
                 s.prueba(s.fijo, c, next(iter(s.clases[c]["campos"])), "?")
         for c in propias:   # los que recorren una lista para dar de alta: `for (… : FURNACES.entrySet()) registerFurnace(…)`
             for (n, d), t in s.clases[c]["metodos"].items():

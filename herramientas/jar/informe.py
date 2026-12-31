@@ -134,6 +134,9 @@ ajenas = json.loads((out/"recetas_fuera.json").read_text()) if (out/"recetas_fue
 for m in maq: ajenas.pop(m["tipo_receta"], None)
 for k, v in ajenas.items(): lineas.append(f"{len(v)} recetas de su máquina `{k}`")
 objetos = json.loads((out/"objetos.json").read_text()) if (out/"objetos.json").is_file() else {}   # de objetos.py
+if v := objetos.get("sin_comer"): lineas.append(f"{len(v)} comidas o bebidas sin algo de lo que hacen al tomarlas ({'; '.join(f'{i}: {chr(44).join(x)}' for i, x in list(v.items())[:6])})")
+if (out/"efectos.json").is_file():
+    for i, x in json.loads((out/"efectos.json").read_text())["fuera"].items(): lineas.append(f"efecto {i}: {x}")
 if objetos.get("sin"): lineas.append(f"{len(objetos['sin'])} herramientas o armaduras sin sus números ({', '.join(objetos['sin'][:4])}…)")
 inventadas = json.loads((out/"texturas.json").read_text()) if (out/"texturas.json").is_file() else []   # de texturas.py
 if inventadas: lineas.append(f"{len(inventadas)} texturas que el mod no trae, inventadas por parecido ({', '.join(x[0] for x in inventadas[:4])}): míralas")
@@ -157,6 +160,8 @@ for c, f in vuelan.items():
 if vuelan and not [c for c in clases if c not in vuelan and re.search(r"minecraft\.world\.entity\.", cambia(c)[1] or "")]: ALTA = [x for x in ALTA if "criaturas" not in x[1]]
 if biomas: ALTA = [x for x in ALTA if "biomas" not in x[1]]
 ALTA = [x for x in ALTA if not (hecho_ya.get("casas") and "aldeas" in x[1] or hecho_ya.get("oficios") and "oficio" in x[1])]
+ef = json.loads((out/"efectos.json").read_text()) if (out/"efectos.json").is_file() else {}   # de efectos.py
+if ef.get("efectos") and not ef["fuera"]: ALTA = [x for x in ALTA if "poción" not in x[1]]
 for r, que in ALTA:
     q = [n for n, d in datos.items() if re.search((r + r"[;\x00-\x08]").encode() if r[-1] != "b" and "|" not in r or "Particle" in r else r.encode(), d)]
     # Nombrar un oficio o una partícula del juego no es traer uno propio: tiene que crearlo.

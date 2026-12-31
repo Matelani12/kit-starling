@@ -185,9 +185,70 @@ def fichas_de(o):
             for x in a: pon(x)
             f.append(("m", "net/minecraft/world/item/Item$Properties", n, ""))
     return f
-P, B, propias = con_librerias(jar); R = Registro(P, B)
-for i, o in R.todo(propias).items():
-    if i in objetos and (h := hacer(i, fichas_de(o))): v = hechos.get(i, (None, {})); hechos[i] = h[0] or v[0], v[1] | h[1]
+# Lo que el alta dice de comer y beber, leído de los pasos que apuntó el papel: vale se escriba como se escriba.
+def vanilla(x, que):
+    if isinstance(x, Cosa) and (m := re.fullmatch(r"net/minecraft/world/(?:%s)\.(\w+)" % que, x.que)): return "minecraft:" + m[1].lower()
+def cual(x, que): return vanilla(x, que) or next((i for i, o in todos.items() if o is x and x is not None), None)
+def efecto(e):
+    if not isinstance(e, Obj) or not e.clase.endswith("/MobEffectInstance") or not (i := cual(e.args[0], "effect/MobEffects")): return None
+    a = list(e.args[1:]); dura, nivel, ambiente, visible = (a + [0, 0, 0, 1][len(a):])[:4]; icono = a[4] if len(a) > 4 else visible
+    return {"id": i, "duration": dura, "show_icon": bool(icono)} | ({"amplifier": nivel} if nivel else {}) | ({"ambient": True} if ambiente else {}) | ({} if visible else {"show_particles": False})
+def al_acabar(e):
+    k = e.clase.rsplit("/", 1)[-1] if isinstance(e, Obj) else ""; a = e.args if isinstance(e, Obj) else ()
+    if isinstance(e, Obj) and e.clase.startswith("net/minecraft/"):
+        if k == "ApplyStatusEffectsConsumeEffect":
+            l = a[0].campos["lista"] if isinstance(a[0], Obj) and "lista" in a[0].campos else [a[0]]
+            l = [efecto(x) for y in l for x in (y.args if isinstance(y, Cosa) and y.que.endswith(".of") else [y])]
+            if l and None not in l: return {"type": "minecraft:apply_effects", "effects": l} | ({"probability": round(a[1], 4)} if len(a) > 1 and a[1] < 1 else {})
+        if k == "ClearAllStatusEffectsConsumeEffect": return {"type": "minecraft:clear_all_effects"}
+        if k == "RemoveStatusEffectsConsumeEffect" and (i := cual(a[0], "effect/MobEffects")): return {"type": "minecraft:remove_effects", "effects": i}
+        if k == "TeleportRandomlyConsumeEffect": return {"type": "minecraft:teleport_randomly"} | ({"diameter": a[0]} if a else {})
+BEBER = {"animation": "drink", "has_consume_particles": False, "sound": "minecraft:entity.generic.drink"}
+def consumible(x, i):
+    if isinstance(x, Cosa) and (m := re.search(r"/Consumables\.DEFAULT_(FOOD|DRINK)$", x.que)): return dict(BEBER) if m[1] == "DRINK" else {}
+    if not (isinstance(x, Obj) and x.clase.endswith("Consumable$Builder")): sin_comer.setdefault(i, set()).add("cómo se consume"); return None
+    c = dict(BEBER) if x.campos.get("de") == "drink" else {}; efectos = []
+    for n, a in x.campos.get("pasos", []):
+        if n == "consumeSeconds": c["consume_seconds"] = round(a[0], 4)
+        elif n == "animation" and isinstance(a[0], Cosa): c["animation"] = a[0].que.rsplit(".", 1)[-1].lower()
+        elif n == "hasConsumeParticles": c["has_consume_particles"] = bool(a[0])
+        elif n == "onConsume" and (e := al_acabar(a[0])): efectos.append(e)
+        else: sin_comer.setdefault(i, set()).add(a[0].clase.rsplit("/", 1)[-1] if n == "onConsume" and isinstance(a[0], Obj) else n)
+    return c | ({"on_consume_effects": efectos} if efectos else {})
+def devuelve_al_comer(clase):
+    while clase in P:
+        if any(n == "finishUsingItem" and "getCraftingRemainder" in (t or "") for (n, _), t in P[clase]["metodos"].items()): return True
+        clase = P[clase]["madre"]
+def comer(i, o):
+    """(componentes, sobra al fabricar) de un objeto."""
+    pasos = [y for p in (o.args if isinstance(o, Obj) else ()) if isinstance(p, Obj) for y in p.campos.get("pasos", [])]
+    c, sobra = {}, None
+    for n, a in pasos:
+        if n == "food" and isinstance(a[0], Obj) and a[0].clase.endswith(("FoodProperties$Builder", "FoodProperties")):
+            f = a[0]; q = dict((k, v) for k, v in f.campos.get("pasos", []))
+            h, sat, siempre = (q.get("nutrition", [0])[0], q.get("saturationModifier", [0.0])[0], "alwaysEdible" in q) if f.clase.endswith("Builder") else (f.args + (0,))[:3]
+            sat = sat * h * 2 if f.clase.endswith("Builder") else sat   # el registro directo ya trae la saturación hecha
+            c["minecraft:food"] = {"nutrition": h, "saturation": red(sat)} | ({"can_always_eat": True} if siempre else {})
+            x = consumible(a[1], i) if len(a) > 1 else {}
+            if x is not None: c["minecraft:consumable"] = x
+        elif n == "component" and isinstance(a[0], Cosa) and a[0].que.endswith("DataComponents.CONSUMABLE") and (x := consumible(a[1], i)) is not None: c["minecraft:consumable"] = x
+        elif n == "craftRemainder": sobra = cual(a[0], "item/Items")
+        elif n == "usingConvertsTo" and (x := cual(a[0], "item/Items")): c["minecraft:use_remainder"] = {"id": x}
+    if sobra and "minecraft:consumable" in c and devuelve_al_comer(o.clase): c["minecraft:use_remainder"] = {"id": sobra}
+    # Combustible: un objeto del mod que guarda cuánto arde y lo contesta él.
+    if isinstance(o, Obj) and o.clase in P and any(n == "getBurnTime" for n, _ in P[o.clase]["metodos"]):
+        t = [v for k, v in o.campos.items() if isinstance(v, int) and re.search("burn|fuel", k, re.I)]
+        if len(t) == 1 and t[0] > 0: c["minecraft:cooking_fuel"] = {"burn_time": t[0], "speed_multiplier": 1.0}
+    return c, sobra
+P, B, propias = con_librerias(jar); R = Registro(P, B); sobras, sin_comer = {}, {}
+todos = R.todo(propias)
+for i, o in todos.items():
+    if i not in objetos: continue
+    v = hechos.get(i, (None, {}))
+    if h := hacer(i, fichas_de(o)): v = hechos[i] = h[0] or v[0], v[1] | h[1]
+    c, sobra = comer(i, o)
+    if sobra: sobras[i] = sobra
+    if c: hechos[i] = v[0], v[1] | c
 nombres = {k for p in carry.glob("assets/*/lang/*.json") for k in leer(p)}
 usados = set(re.findall(r'"([\w.-]+:[\w/.-]+)"', "".join(p.read_text(encoding="utf-8") for k in ("recipe", "loot_table", "tags", "villager_trade") for p in carry.glob(f"data/*/{k}/**/*.json"))))
 falsos = [i for i in objetos if f"item.{i.replace(':', '.')}" not in nombres and f"block.{i.replace(':', '.')}" not in nombres and i.split(":")[1] not in textos and i not in textos and i not in usados]
@@ -201,7 +262,8 @@ for i, p in objetos.items():
         if d["components"] if "components" in d else c: d["components"] = viejo | c
         if t: d.pop("max_stack_size", None)
         p.write_text(json.dumps(d, indent=1) + "\n", encoding="utf-8")
+    if i in sobras: p.write_text(json.dumps(d | {"crafting_remainder": sobras[i]}, indent=1) + "\n", encoding="utf-8")
     n = i.split(":")[1]
     if d["template"] == "minecraft:stick" and (any(n.endswith("_" + t) for t in TIPOS) or any(n.endswith("_" + t) for t in PIEZA)): sin.append(i)
-(out/"objetos.json").write_text(json.dumps({"hechos": len(hechos), "falsos": len(falsos), "sin": sorted(sin)}))
+(out/"objetos.json").write_text(json.dumps({"hechos": len(hechos), "falsos": len(falsos), "sin": sorted(sin), "comida": sum("minecraft:food" in (leer(p).get("components") or {}) for p in objetos.values()), "sin_comer": {i: sorted(v) for i, v in sorted(sin_comer.items())}}))
 print(f"objetos: {len(objetos)}; con sus números {sum(1 for t, _ in hechos.values() if t)}; con algún dato más {sum(1 for t, _ in hechos.values() if not t)}; falsos quitados {len(falsos)}; herramientas sin números {len(sin)}: {sin[:5]}")
