@@ -131,7 +131,9 @@ No está en el repositorio ni debe subirse; en el laboratorio, `lab/ejemplos/twi
 Peces (Fish of Thieves), 31-12-2026: el usuario los ha visto funcionar en su teléfono (varias especies, colores y huevos). Es el primer mod con
 criaturas del conversor (`criaturas.py` + `criatura.rs`, `modelos.py` + `modelo.rs`). Faltaban las pestañas de creativo en todos los mods: ya están (`pestanas.py`).
 Falta de los peces: bancos, ataques, cebo y cría; variantes `amber`, `shores` y parte de `sandy`; placas, frutas, árboles, efecto y cofres.
-Siguiente: comportamiento propio de las criaturas y modelos de GeckoLib (abajo).
+GeckoLib (`gecko.py`) y mods de 1.20 (`antiguo.py`, `datos_antiguos.py`, `anfibio.rs`): More Crustacean abre, 12/12 criaturas dibujadas, con vida, caja y botín.
+Falta ahí: la plantilla `wolf` deja cosas de lobo (caza ovejas: visto; mirar sonidos, hueso y vida al recargar), 2 bloques animados, pociones,
+efectos, trampa, tratos, botín por código. Siguiente: comportamiento propio de las criaturas, leído de sus `Goal`.
 
 Segundo ejemplo, dado por el usuario: su port de More Crustacean 1.2.1 (White_Heket) con el `.jar` original de Fabric 1.20. Tampoco se sube
 (el mod es CC-BY-NC-SA: solo consultar); en el laboratorio, `lab/ejemplos/crustaceos` (si falta, pedírselo). Enseña:

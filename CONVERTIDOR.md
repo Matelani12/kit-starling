@@ -276,6 +276,8 @@ fuego y material de adornos. En SimpleOres pasa de 0 a 40 herramientas y armadur
   pestaña con el nombre del mod. Antes de entregar un mod, comprobar en el juego que la pestaña está y tiene objetos.
 - **Criaturas (`criaturas.py` + `criatura.rs`, `modelos.py` + `modelo.rs`):** talla, vida, sonidos, huevo, cubo, variantes con su condición, trofeo,
   aparición; modelo, texturas y animación leídos del código. El comportamiento es el de la plantilla de Minecraft.
+- **GeckoLib (`gecko.py`):** `.geo.json` y `.animation.json` a las mismas tablas que `modelos.py`; los dibuja `modelo.rs`, sin la librería.
+- **Mods de 1.20 (`antiguo.py`, `datos_antiguos.py`):** pasa los nombres `class_1234` a los de Mojang (tablas descargadas al laboratorio) y los datos a 26.3.
 - **Cestas (`cesta.py` + `cesta.rs`):** guardan cosas y recogen lo que cae en su boca; se paran con redstone. Los armarios los lee `reconocer.py`.
 - **Suelo y cuerdas (`suelo.py` + `suelo.rs`):** bloques que se emparejan, esteras de dos partes, cuerdas, redes, vallas y lo que amortigua la caída.
 - **Tierras (`tierras.py` + `tierra.rs`):** compost que madura según lo de alrededor, tierra que abona lo de encima y su tierra de labor.
