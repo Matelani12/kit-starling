@@ -64,7 +64,7 @@ class Lector:
         fuera = []
         for t in re.finditer(r"// Field \S*?(SoundEvents|\w*Sounds?\w*)\.(\w+):(?!\S*SoundSource)(.*(?:\n(?!.*SoundEvents\.).*){0,14}?)playSound:", m):
             if t[1] == "SoundSource": continue
-            n = s.sonido_mc(t[2]) if t[1] == "SoundEvents" else next((k for k in s.sonidos_mod if re.sub(r"\W", "_", k.split(":")[1]) .endswith("_" + t[2].lower())), None)
+            n = s.sonido_mc(t[2]) if t[1] == "SoundEvents" else next((k for k in s.sonidos_mod if ("_" + re.sub(r"\W", "_", k.split(":")[1])).endswith("_" + t[2].lower())), None)
             nums = [float(a or b) for a, b in re.findall(r"fconst_(\d)|// float (-?[\d.]+)f", t[3])]
             if n: fuera.append((n, *(nums + [1.0, 1.0][len(nums):])[:2]))
         return fuera
@@ -137,11 +137,14 @@ class Lector:
         return fuera
     def guarda(s, c):
         """Bloque con inventario de cofre: `newBlockEntity` crea una clase con 9 a 54 huecos cuya ventana es un `ChestMenu`."""
-        nueva = s.metodo(c, " newBlockEntity(") if c in s.clases else ""; e = next((x for x in re.findall(r"\bnew\b.*// class (\S+)", nueva) if x in s.clases), None)
-        if not e or "openMenu:" not in s.cuerpo(c, "useWithoutItem"): return None
+        nueva = s.metodo(c, " newBlockEntity(") if c in s.clases else ""; usa = s.cuerpo(c, "useWithoutItem")
+        # La que crea; si la crea desde su registro (`TIPO.get().create(...)`), la que busca al tocarlo.
+        e = next((x for x in re.findall(r"\bnew\b.*// class (\S+)", nueva) + (re.findall(r"instanceof\s+#\d+\s+// class (\S+)", usa) if nueva else []) if x in s.clases), None)
+        if not e or "openMenu:" not in usa: return None
         cuantos = re.search(r"(.*)\n.*ireturn", s.metodo(e, " getContainerSize(")); n = entero(cuantos[1]) if cuantos else None
         if n not in (9, 18, 27, 36, 45, 54) or "ChestMenu" not in s.metodo(e, " createMenu("): return None
         # La tapa: el contador de quien mira es una clase de dentro, con lo que suena al abrir y al cerrar.
         dentro = [k for k in s.clases if k.startswith(e + "$")]; toca = lambda f: next((x[0][0] for k in dentro if (x := s.sonidos(s.metodo(k, f" {f}(")))), "")
         tapa = [p for m in s.clases[e]["metodos"] if "setBlock:" in m for p in s.props(e, m, "Boolean") if p != "waterlogged"]
-        return {"tipo": re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", re.sub("BlockEntity$|Entity$", "", e.rsplit("/", 1)[-1])).lower(), "huecos": n, "abierto": tapa[0] if tapa else "", "abre": toca("onOpen"), "cierra": toca("onClose")}
+        return {"tipo": re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", re.sub("BlockEntity$|Entity$", "", e.rsplit("/", 1)[-1])).lower(), "huecos": n, "abierto": tapa[0] if tapa else "", "abre": toca("onOpen"), "cierra": toca("onClose"),
+            "boca": any(re.search("Direction\\.(getUnitVec3i|getNormal):", m) for m in s.clases[e]["metodos"] if "playSound:" in m)}

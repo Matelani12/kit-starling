@@ -3,7 +3,7 @@
 //! Portado de `CabinetBlock` y `CabinetBlockEntity` de Storage Delight (Axperty, licencia MIT). Los huecos, las tolvas y
 //! soltar lo guardado al romperlo los hace Starling con el `ModContainer` declarado aquí.
 use mod_api::{
-    AnalogOutputEvent, BlockKey, BlockPart, BlockUpdateFlags, HasAnalogOutputEvent, HostSide, InteractionResult, LevelHost, LevelRandomHost,
+    AnalogOutputEvent, BlockKey, BlockMetadata, BlockPart, BlockUpdateFlags, HasAnalogOutputEvent, HostBlockStates, HostSide, InteractionResult, LevelHost, LevelRandomHost,
     ModContainer, ModContainerViewersEvent, Registrar, ServerHost, SoundSource, UseWithoutItemEvent,
 };
 use std::sync::OnceLock;
@@ -17,6 +17,8 @@ pub struct Guarda {
     pub abierto: &'static str,
     pub abre: &'static str,
     pub cierra: &'static str,
+    /// Suena en la cara a la que mira (`facing`), no en el centro.
+    pub boca: bool,
 }
 
 static TABLA: OnceLock<Vec<(BlockKey, &'static Guarda)>> = OnceLock::new();
@@ -84,7 +86,17 @@ pub fn miran(host: &mut dyn ServerHost, event: &mut ModContainerViewersEvent<'_>
     let sonido = if abre { g.abre } else { g.cierra };
     if !sonido.is_empty() {
         let tono = 0.9 + 0.1 * nivel.with_random(host, |r| r.next_float()).unwrap_or(0.5);
-        nivel.play_sound(host, sonido, event.pos.map(|v| f64::from(v) + 0.5), SoundSource::Blocks, 0.5, tono, None);
+        let mut en = event.pos.map(|v| f64::from(v) + 0.5);
+        if g.boca && let Some(estado) = nivel.block_state(host, event.pos) {
+            match host.block_states().property(estado, "facing").ok().flatten().as_deref() {
+                Some("north") => en[2] -= 0.5,
+                Some("south") => en[2] += 0.5,
+                Some("west") => en[0] -= 0.5,
+                Some("east") => en[0] += 0.5,
+                _ => {}
+            }
+        }
+        nivel.play_sound(host, sonido, en, SoundSource::Blocks, 0.5, tono, None);
     }
     if !g.abierto.is_empty() {
         let _ = nivel.set_block_property(host, event.pos, g.abierto, if abre { "true" } else { "false" }, BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS);

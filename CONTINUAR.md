@@ -111,7 +111,11 @@ Falta:
    También (f): olla con su ventana y 28 de 28 recetas (`ollas.py` + `olla.rs`), fogón y sartén (`fogones.py` + `fogon.rs`, `sarten.rs`).
    Falta de (f): recetas `dough` (masa con cubo de agua; con huevo sí) y `food_serving` (servir en la mesa), libro de recetas de la olla, su
    vapor, su barra y el dibujo del objeto lleno, y el giro y la barra de la sartén. Cocinando en la mano, lo hecho cae a los pies.
-   Siguiente: (g) armarios, cestas y tatamis; después, criaturas propias con el ejemplo de Twilight Forest (abajo).
+   También (g): armarios (`reconocer.py`, `guarda.rs`), cestas (`cesta.py`), tatamis, cuerdas, redes, pacas, alfombra y valla de cuerda
+   (`suelo.py`), combustibles (`objetos.py`), compost, tierra fértil y su tierra de labor (`tierras.py`).
+   Falta de (g): título «Cabinet» de la ventana (sale el nombre del bloque), tocar la campana con la cuerda, correa en la valla,
+   red agachado sin daño y partículas propias.
+   Siguiente: criaturas propias, con el ejemplo de Twilight Forest (abajo). Un primer mod bueno: Fish of Thieves.
    Orden propuesto: (a) que abra: botín con tipos propios (`can_item_perform_ability`, `copy_skillet`), que cierra el juego;
    (b) cultivos que crecen (col, tomate, cebolla, arroz) y plantas silvestres en el mundo; (c) comidas y sus dos efectos;
    (d) tartas y platos por raciones; (e) tabla de cortar y cuchillos; (f) olla, sartén y fogón; (g) armarios, cestas y tatamis;
@@ -123,5 +127,14 @@ No está en el repositorio ni debe subirse; en el laboratorio, `lab/ejemplos/twi
   mente, ataques y jefes); `client/mobs`, `models`: sus dibujos y animaciones; `worldgen`: dimensión, biomas y estructuras; `items`, `blocks`.
 - `bin/convert.py`, `mobs.py`, `worldgen.py`, `anim.py`: cómo se pasó cada cosa de Java; `oracle26`: mide el mod original para comparar.
 - Para el conversor sirve sobre todo para **criaturas propias**, que hoy no sabe hacer (después de Farmer's Delight).
+
+Segundo ejemplo, dado por el usuario: su port de More Crustacean 1.2.1 (White_Heket) con el `.jar` original de Fabric 1.20. Tampoco se sube
+(el mod es CC-BY-NC-SA: solo consultar); en el laboratorio, `lab/ejemplos/crustaceos` (si falta, pedírselo). Enseña:
+- `port/mod-port/tools/gen_content.py`: pasa modelos `.geo.json` de GeckoLib a Rust; `src/crabs.rs`, `behaviour.rs`: tabla de criaturas, objetivos,
+  excavar, mudar, bailar; `GUIA-NUEVO-MOD.md`: trampas que solo se ven en el juego.
+- Starling trae su GeckoLib (`starling/extras/libraries/geckolib`): mirar si un mod convertido puede usarla antes de escribir otra.
+- El original no se convierte tal cual: es de Minecraft 1.20, con nombres intermedios (`class_1234`) y formatos antiguos.
+Trampas ya vistas allí: una criatura copiada de otra puede perder su vida máxima al recargar (volver a ponerla en `entity_join_level`); no
+devolver vida a la que se cargó muriéndose; las claves de botín antiguas no dan error, simplemente no hacen nada.
 
 Límites conocidos: el cubo lleno no sale en creativo ni cuenta para logros; el arco no hace zoom.
