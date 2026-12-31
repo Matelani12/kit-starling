@@ -131,12 +131,24 @@ for i, p in datos("worldgen/feature").items():
     if not ajeno(x.get("type"), "feature_type"): continue
     try: p.write_text(json.dumps(rasgo(x), indent=2) + "\n")
     except Exception as e: quita(i, p, f"tipo {x['type']}: {e}")
+# Ni uno de Minecraft (un árbol) que lleve dentro piezas del mod: una copa o un adorno propios tampoco existen.
+def pieza_ajena(x):
+    if isinstance(x, list): return next(filter(None, map(pieza_ajena, x)), None)
+    if not isinstance(x, dict): return None
+    t = x.get("type")
+    if isinstance(t, str) and ":" in t and t.split(":")[0] not in ("minecraft", "neoforge"): return t
+    return pieza_ajena(list(x.values()))
+for i, p in datos("worldgen/feature").items():
+    if q := pieza_ajena(leer(p)): quita(i, p, f"pieza {q} dentro del rasgo")
 def arrastra():   # lo colocado que usa un rasgo que se ha quitado, se quita también
     while True:
         hubo = False
         for sub in ("worldgen/feature", "worldgen/placed_feature"):
             for i, p in datos(sub).items():
                 if any(f'"{q}"' in p.read_text(encoding="utf-8-sig") and q not in datos("worldgen/feature") | datos("worldgen/placed_feature") for q in fuera): quita(i, p, "usa algo que se ha quedado fuera"); hubo = True
+        for i, p in datos("worldgen/placed_feature").items():   # aunque el colocado se llame igual que su rasgo quitado
+            f = leer(p).get("feature")
+            if isinstance(f, str) and f in fuera and f not in datos("worldgen/feature"): quita(i, p, "usa algo que se ha quedado fuera"); hubo = True
         if not hubo: return
 
 usan = [n for n in z.namelist() if n.endswith(".class") and not FUERA.search(n) and b"BiomeModifications" in z.read(n)]
@@ -349,7 +361,17 @@ def filtros():
     arrastra()
     for k, f in list(junta.items()): junta[k] = [x for x in f if x not in fuera]
     for k in [k for k, f in junta.items() if not f]: del junta[k]
+# Un bioma puede pedir un tinte de hierba que el mod añade a Minecraft con código: con un valor que no existe el mundo no abre.
+for i, p in datos("worldgen/biome").items():
+    x = leer(p); e = x.get("effects", {})
+    if e.get("grass_color_modifier") not in (None, "none", "dark_forest", "swamp"):
+        print(f"mundo: {i}: sin su tinte de hierba propio ({e.pop('grass_color_modifier')})"); p.write_text(json.dumps(x, indent=2) + "\n")
 arrastra(); filtros()
+# Un bioma propio va solo con rasgos de Minecraft: los del mod se comprueban al abrir y uno que no cuadre cierra el juego.
+for i, p in datos("worldgen/biome").items():
+    x = leer(p); f = x.get("features", [])
+    n = [[k for k in paso if not isinstance(k, str) or k.startswith(("minecraft:", "#"))] if isinstance(paso, list) else paso for paso in f]
+    if n != f: print(f"mundo: {i}: sin sus rasgos propios"); x["features"] = n; p.write_text(json.dumps(x, indent=2) + "\n")
 if not usan: print("mundo: nada por código"); sys.exit()
 sin += len(fuera)
 for i, ((donde, etapa), f) in enumerate(junta.items()): escribir(f"del_codigo_{i}_{etapa}", {"type": "neoforge:add_features", "biomes": json.loads(donde), "features": list(dict.fromkeys(f)), "step": etapa})

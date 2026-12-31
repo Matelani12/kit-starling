@@ -137,6 +137,8 @@ if grupos:
     guardan = "\nstatic GUARDAN: &[Guarda] = &[\n" + "".join(f"    Guarda {{ tipo: {R(ns + ':' + t)}, bloques: &[{', '.join(map(R, b))}], huecos: {n}, abierto: {R(ab)}, abre: {R(si)}, cierra: {R(no)}, boca: {R(bo)} }},\n" for (ns, t, n, ab, si, no, bo), b in grupos.items()) + "];\n"
 if trad.get("poner"):
     (raiz/"src/traducido.rs").write_text(trad["codigo"], encoding="utf-8"); mods += "\nmod traducido;"; partes += "\n" + "\n".join(trad["poner"])
+for x in piezas:
+    for f, texto in x.get("archivos", {}).items(): (raiz/"src"/f).write_text(texto, encoding="utf-8")
 for x in piezas: shutil.copy(aqui/f"comportamientos/{x['modulo']}.rs", raiz/"src"); mods += f"\nmod {x['modulo']};"; partes += "\n" + x["partes"]
 if arcos["flechas"]:
     shutil.copy(aqui/"comportamientos/flecha.rs", raiz/"src"); mods += "\nmod flecha;"; trae += "\nuse flecha::{Arco, Flecha};"; ns = arcos["flechas"][0]["id"].split(":")[0]
@@ -218,11 +220,6 @@ if trad.get("choca"): gancho += """
         mod_api::Flow::Continue
     }
 """
-if arcos["flechas"]: gancho += f"""
-    fn register_entity_renderers(&self, _: &RegistrationContext, event: &mut mod_api::RegisterEntityRenderersEvent<'_>) {{
-        flecha::dibujar(event.renderers, &[{", ".join(f"({R(x['id'])}, {R(x['textura'])})" for x in arcos["flechas"])}]);
-    }}
-"""
 if trad.get("plantillas"): gancho += """
     fn item_tooltip(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::ItemTooltipEvent<'_>) {
         traducido::sin_repetir(event);
@@ -236,11 +233,20 @@ GANCHOS = {"server_tick": "host: &mut dyn mod_api::ServerHost, _: &mut mod_api::
     "register_enchantment_effects": "_: &RegistrationContext, event: &mut mod_api::RegisterEnchantmentEffectsEvent<'_>",
     "living_entity_use_item_finish": "host: mod_api::HostSide<'_>, event: &mut mod_api::LivingEntityUseItemFinishEvent<'_>",
     "modify_default_components": "_: &dyn mod_api::DataLoadContext, event: &mut mod_api::ModifyDefaultComponentsEvent<'_>",
+    "register_entity_renderers": "_: &RegistrationContext, event: &mut mod_api::RegisterEntityRenderersEvent<'_>",
+    "register_entity_layers": "_: &RegistrationContext, event: &mut mod_api::RegisterEntityLayersEvent<'_>",
+    "entity_tick_post": "host: mod_api::HostSide<'_>, event: &mut mod_api::EntityTickPostEvent<'_>",
+    "entity_join_level": "host: &mut dyn mod_api::ServerHost, event: &mut mod_api::EntityJoinLevelEvent<'_>) -> mod_api::Flow",
+    "entity_size": "host: &dyn mod_api::Host, event: &mut mod_api::EntitySizeEvent<'_>",
+    "living_breathe": "host: &mut dyn mod_api::ServerHost, event: &mut mod_api::LivingBreatheEvent",
+    "entity_interact": "host: mod_api::HostSide<'_>, event: &mut mod_api::EntityInteractEvent<'_>) -> Option<mod_api::InteractionResult",
+    "living_entity_use_item_start": "host: mod_api::HostSide<'_>, event: &mut mod_api::LivingEntityUseItemStartEvent) -> mod_api::Flow",
     "right_click_block": "host: mod_api::HostSide<'_>, event: &mut mod_api::RightClickBlockEvent<'_>) -> mod_api::Flow"}
-pide = [("server_tick", "traducido::acaba(host);")] * bool(trad.get("acaba")) + [y for x in piezas for y in x.get("ganchos", {}).items()]
+flechas_dibujo = [("register_entity_renderers", f'flecha::dibujar(event.renderers, &[{", ".join(f"({R(x['id'])}, {R(x['textura'])})" for x in arcos["flechas"])}]);')] * bool(arcos["flechas"])
+pide = flechas_dibujo + [("server_tick", "traducido::acaba(host);")] * bool(trad.get("acaba")) + [y for x in piezas for y in x.get("ganchos", {}).items()]
 for g, firma in GANCHOS.items():
     if hace := [y for k, y in pide if k == g]: gancho += f"""
-    fn {g}(&self, {firma}{">" if firma.endswith("Option<bool") else ""}{"" if "->" in firma else ")"} {{
+    fn {g}(&self, {firma}{">" if firma.endswith(("Option<bool", "Option<mod_api::InteractionResult")) else ""}{"" if "->" in firma else ")"} {{
         {(chr(10) + "        ").join(hace + ["None"] * firma.endswith("Option<bool"))}
     }}
 """

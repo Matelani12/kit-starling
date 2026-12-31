@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""criaturas.py SALIDA MOD.jar RECURSOS: las criaturas propias de un mod. Se ejecuta en papel el alta de sus tipos de entidad
+(medidas, categoría), sus atributos, sonidos, variantes (`data/<ns>/<criatura>_variant`), talla de trofeo y apariciones.
+La clase de Minecraft de la que desciende cada una decide con qué se imita (tabla CLASES). Escribe `entity_type`, cubos,
+apariciones y `piezas/criatura.json` (para codigo.py, con `comportamientos/criatura.rs`). Después de mundo.py."""
+import json, pathlib, re, sys, zipfile
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from papel import Cosa, Obj, tipos
+from registro import ES, FALLOS, Registro, con_librerias
+
+salida, jar = map(pathlib.Path, sys.argv[1:3]); carry = salida/"carry"; z = zipfile.ZipFile(jar)
+if sys.argv[-1] == "objetos":   # antes de objetos.py: el objeto que se llama como la criatura (el pez crudo) no lo declara nadie
+    nuevos = 0
+    for f in carry.glob("assets/*/lang/en_us.json"):
+        ns = f.parts[-3]; t = json.loads(f.read_text(encoding="utf-8-sig"))
+        for k in t:
+            x = k.split(".")[-1]; p = carry/f"data/{ns}/sunrise/item/{x}.json"
+            if k == f"entity.{ns}.{x}" and f"item.{ns}.{x}" in t and (carry/f"assets/{ns}/items/{x}.json").is_file() and not p.exists() and not (carry/f"data/{ns}/sunrise/block/{x}.json").exists():
+                p.parent.mkdir(parents=True, exist_ok=True); p.write_text('{"template": "minecraft:stick"}\n'); nuevos += 1
+    print("objetos con nombre de criatura:", nuevos); sys.exit()
+if not any(b"net/minecraft/world/entity/EntityType$Builder" in z.read(n) for n in z.namelist() if n.endswith(".class")): sys.exit()
+
+# Clase de Minecraft → (plantilla de Starling, nada, atributos de esa clase, sombra, sonidos). Starling no tiene plantilla de
+# pez: los peces van sobre el vendedor errante (todo su comportamiento son metas) y nadar lo pone criatura.rs.
+PEZ = {"minecraft:max_health": 3.0}
+CLASES = {"AbstractFish": ("wandering_trader", True, PEZ, 0.3), "AbstractSchoolingFish": ("wandering_trader", True, PEZ, 0.3),
+    "Cod": ("wandering_trader", True, PEZ, 0.3), "Salmon": ("wandering_trader", True, PEZ, 0.4), "TropicalFish": ("wandering_trader", True, PEZ, 0.3),
+    **{c: (c.lower(), False, {}, None) for c in ("Cat", "Wolf", "Parrot", "Zombie", "Skeleton", "Drowned", "Villager", "WanderingTrader")}}
+CLASES["WanderingTrader"] = ("wandering_trader", False, {}, None)
+DE_TODOS = {"max_health", "follow_range", "movement_speed", "armor", "armor_toughness", "knockback_resistance"}   # los que tiene cualquier criatura
+AI = ("AbstractSchoolingFish", "Cod", "Salmon", "TropicalFish")
+
+class Lector(Registro):
+    bandera = 0; apariciones = []; variantes = {}
+    def contesta(s, p, k, n, d, yo, a):
+        u = k.rsplit("/", 1)[-1]
+        if u == "EntityType$Builder":
+            if n == "of": o = Obj("Tipo"); o.campos.update(fabrica=a[0], categoria=getattr(a[1], "que", "").rsplit(".", 1)[-1]); return o
+            if isinstance(yo, Obj):
+                if n == "sized": yo.campos["tam"] = (a[0], a[1])
+                if n == "eyeHeight": yo.campos["ojos"] = a[0]
+                if n == "clientTrackingRange": yo.campos["rastro"] = a[0]
+                return yo
+        if u == "EntityDimensions":
+            if n in ("fixed", "scalable"): o = Obj("Dim"); o.campos.update(tam=(a[0], a[1]), ojos=a[1] * 0.85); return o
+            if isinstance(yo, Obj) and yo.clase == "Dim":
+                if n in ("width", "height"): return yo.campos["tam"][n == "height"]
+                if n == "withEyeHeight": o = Obj("Dim"); o.campos.update(yo.campos, ojos=a[0]); return o
+            elif n == "withEyeHeight": o = Obj("Dim"); o.campos.update(tam=None, ojos=a[0]); return o
+        if u == "SynchedEntityData" and n == "get": return s.bandera
+        if u == "AttributeSupplier$Builder" and n == "add": o = Cosa("atr", (*(yo.args if getattr(yo, "que", "") == "atr" else ()), tuple(a))); return o
+        if u == "BiomeSelectors":
+            if n == "tag": return Cosa("bioma", ("#" + s.nombre(a[0]),)) if s.nombre(a[0]) else Cosa("?")
+            return Cosa("?")
+        if u == "BiomeModifications" and n == "addSpawn" and len(a) == 6: s.apariciones.append(a); return None
+        if u == "BootstrapContext" and n == "register" and len(a) == 2: s.variantes[s.nombre(a[0]) or ""] = a[1]; return None
+        return super().contesta(p, k, n, d, yo, a)
+    def raro(s, op, com, num, p, v, c):
+        if op == "getstatic" and (m := re.search(r"Field (net/minecraft/\S+?/(?:Attributes|SoundEvents|Biomes))\.(\w+):", com)):
+            p.append(Cosa(f"{m[1].rsplit('/', 1)[-1]}.{m[2]}")); return None
+        return super().raro(op, com, num, p, v, c)
+
+P, B, propias = con_librerias(jar); R = Lector(P, B)
+def llama(c, n, d, yo=None, args=()):
+    R.pasos = 0
+    try: return R.llama(c, n, d, yo, args)
+    except FALLOS: return None
+for c in propias:
+    for f, t in P[c]["campos"].items():
+        if t == "Lnet/minecraft/world/entity/EntityType;": R.prueba(R.fijo, c, f, t); break
+tipos_ = {i: o for i, o in R.altas.items() if isinstance(o, Obj) and o.clase == "Tipo" and "tam" in o.campos}
+
+def cadena(c):
+    """Las clases del mod hasta la primera de Minecraft, y el nombre de esa."""
+    v = []
+    while c in P: v.append(c); c = P[c]["madre"]
+    return v, c.rsplit("/", 1)[-1]
+def clase_de(o):
+    f = o.campos.get("fabrica")
+    return f.args[0][1] if ES(f) and f.args[0][1] in P else None
+def metodo(clases, nombre):
+    for c in clases:
+        for (n, d), t in P[c]["metodos"].items():
+            if n == nombre and t: return c, n, d
+def sonido_de(x):
+    if isinstance(x, Cosa):
+        if x.que.startswith("SoundEvents."):
+            q = x.que.split(".")[1].lower(); a, _, b = q.rpartition("_"); return f"minecraft:entity.{a}.{b}" if a else None
+        if x.que == "id": return x.args[0]
+        for y in x.args:
+            if r := sonido_de(y): return r
+
+# Los números de la configuración por defecto, por nombre.
+config = {}
+for c in propias:
+    if "Config" in c and ("<init>", "()V") in P[c]["metodos"]:
+        try: config |= {(c, k): v for k, v in R.crear(c, "()V").campos.items()}
+        except FALLOS: pass
+def de_config(texto, antes):
+    m = re.search(r"getfield .*// Field ([\w/$]+)\.(\w+):[FDI]\n(?:\s+\d+: \w+.*\n){0,2}\s+\d+: " + antes, texto)
+    return config.get((m[1], m[2])) if m else None
+
+def leer(p): return json.loads(p.read_text(encoding="utf-8-sig"))
+def escribir(p, d): p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps(d, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+
+# Condiciones de aparición de una variante: se reconocen por lo que consulta su `test`. None: no se sabe expresar.
+MIRA = {"isBrightOutside": "dia", "isDarkOutside": "noche", "canSeeSky": "cielo", "isRaining": "lluvia"}
+def condicion(x, hondo=0):
+    if isinstance(x, Cosa) and x.que.endswith(("List.of", "List.copyOf")): x = list(x.args[0] if len(x.args) == 1 and isinstance(x.args[0], list) else x.args)
+    if isinstance(x, list):
+        v = [condicion(y, hondo) for y in x]; return None if None in v else "".join(v)
+    if not isinstance(x, Obj) or x.clase not in P or hondo > 4: return None
+    todo = "\n".join(t or "" for t in P[x.clase]["metodos"].values())
+    if "terms" in x.campos and re.search(r"\.allOf:", todo): return condicion(x.campos["terms"], hondo + 1)
+    t = "\n".join(t or "" for (n, _), t in P[x.clase]["metodos"].items() if n == "test")
+    hay = [v for k, v in MIRA.items() if re.search(rf"\.{k}\w*:", t)]
+    if "nextFloat" in t:
+        n = [y for y in (*x.campos.values(), *x.args) if isinstance(y, float)]
+        return f"azar({n[0]});" if len(n) == 1 else None
+    if "isThundering" in t and getattr(x.campos.get("thundering"), "que", "") != "java/util/Optional.empty": return None
+    return hay[0] + ";" if len(hay) == 1 else None
+def selectores(x, hondo=0):
+    """[(condiciones, prioridad)] de los ajustes de aparición de una variante."""
+    if hondo > 6: return []
+    if isinstance(x, Cosa):
+        if x.que.endswith("PriorityProvider.alwaysTrue"): return [("", x.args[-1])]
+        return [s for y in x.args for s in selectores(y, hondo + 1)]
+    if isinstance(x, list): return [s for y in x for s in selectores(y, hondo + 1)]
+    if isinstance(x, Obj):
+        if x.clase.endswith("PriorityProvider$Selector") and x.args: return [(condicion(x.args[0]) if len(x.args) > 1 else "", x.args[-1])]
+        return [s for y in (*x.args, *x.campos.values()) for s in selectores(y, hondo + 1)]
+    return []
+
+criaturas, dejadas, avisos = [], {}, set()
+for i, o in sorted(tipos_.items()):
+    c = clase_de(o)
+    if not c or o.campos.get("categoria") == "MISC": continue
+    ns, nombre = i.split(":"); mias, base = cadena(c)
+    if base not in CLASES: dejadas[i] = f"desciende de {base}, que no se sabe imitar"; continue
+    plantilla, nada, atr, sombra = CLASES[base]
+    w, h = o.campos["tam"]; registrada = (w, h, o.campos.get("ojos", h * 0.85))
+    def medida(bandera):
+        R.bandera = bandera
+        q = metodo(mias, "getDefaultDimensions"); x = llama(*q, Obj(c), (Cosa("pose"),)) if q else None
+        R.bandera = 0
+        if isinstance(x, Obj) and x.clase == "Dim": return (*(x.campos["tam"] or registrada[:2]), x.campos["ojos"])
+        return registrada
+    normal, grande = medida(0), medida(1)
+    # Atributos: el método que devuelve el constructor de atributos, el más cercano en la cadena.
+    atributos = dict(atr)
+    q = next(((k, n, d) for k in mias for (n, d), t in P[k]["metodos"].items() if d.endswith("AttributeSupplier$Builder;") and t), None)
+    x = llama(*q) if q else None
+    for a in getattr(x, "args", ()) if getattr(x, "que", "") == "atr" else ():
+        if not (getattr(a[0], "que", "").startswith("Attributes.") and isinstance(a[1], (int, float))): continue
+        atr_ = a[0].que.split(".")[1].lower()
+        if atr_ in DE_TODOS or (plantilla != "wandering_trader" and atr_.startswith("attack_")): atributos["minecraft:" + atr_] = float(a[1])
+        else: avisos.add(f"atributo minecraft:{atr_}: la plantilla {plantilla} no lo tiene")
+    sonidos = {}
+    for clave, m in (("ambient", "getAmbientSound"), ("hurt", "getHurtSound"), ("death", "getDeathSound")):
+        if (q := metodo(mias, m)) and (s := sonido_de(llama(*q, Obj(c), tuple(Cosa("daño") for _ in tipos(q[2]))))): sonidos[clave] = s
+    # Trofeo: su probabilidad y su vida salen de la configuración, por dónde se comparan y dónde se ponen.
+    todo = list(mias) + [t for k in mias for t in P[k]["trae"] if t in P]
+    codigo = [t for k in todo for t in P[k]["metodos"].values() if t]
+    prob = next((v for t in codigo if "nextFloat" in t and (v := de_config(t, "fcmp")) is not None), None)
+    vida = next((v for t in codigo if "setBaseValue" in t and "Attributes.MAX_HEALTH" in t and (v := de_config(t, "(?:f2d|i2d|invoke)")) is not None), None)
+    trofeo = (prob, vida) if prob is not None and vida is not None else None
+    # Variantes: el orden y los ids de sus archivos; las condiciones, de su `bootstrap` en papel.
+    fichas = {f"{ns}:{p.stem}": leer(p) for p in sorted((carry/f"data/{ns}/{nombre}_variant").glob("*.json"))}
+    R.variantes = {}
+    if fichas:
+        for k in propias:
+            q = [(n, d) for (n, d), t in P[k]["metodos"].items() if n == "bootstrap" and t and "BootstrapContext" in d]
+            llaves = {f for f, t in P[k]["campos"].items() if t == "Lnet/minecraft/resources/ResourceKey;"}
+            if q and llaves and k.rsplit("/", 1)[-1].lower().startswith(nombre.replace("_", "")): llama(k, *q[0], None, (Cosa("alta"),))
+    variantes = []
+    for v, f in sorted(fichas.items(), key=lambda x: (x[1].get("order", 0), x[0])):
+        sel = selectores(R.variantes.get(v)) if v in R.variantes else []
+        validos = [(cnd, pr) for cnd, pr in sel if cnd is not None and isinstance(pr, int)]
+        if not validos: avisos.add(f"variante {v}: su condición de aparición no se sabe expresar (no sale sola)")
+        variantes.append({"id": v, "textura": f.get("texture"), "sale": validos})
+    if variantes and not any(x["sale"] for x in variantes): variantes[0]["sale"] = [("", 0)]; avisos.add(f"{i}: no se han leído las condiciones de sus variantes")
+    # Huevo y cubo: por el nombre del objeto, como los de Minecraft.
+    objetos = {k for k in (f"{ns}:{nombre}_spawn_egg", f"{ns}:{nombre}_bucket") if (carry/f"assets/{ns}/items/{k.split(':')[1]}.json").is_file()}
+    huevo = next((k for k in objetos if k.endswith("_egg")), ""); cubo = next((k for k in objetos if k.endswith("_bucket")), "") if nada else ""
+    ficha = {"template": "minecraft:" + plantilla, "attributes": atributos}
+    if plantilla == "wandering_trader": ficha["allowed_in_peaceful"] = True
+    if sombra: ficha["shadow_radius"] = sombra
+    if nada: sonidos.setdefault("step", "none")
+    if sonidos: ficha["sounds"] = sonidos
+    escribir(carry/f"data/{ns}/sunrise/entity_type/{nombre}.json", ficha)
+    for k in (huevo, cubo):
+        if k: escribir(carry/f"data/{ns}/sunrise/item/{k.split(':')[1]}.json", {"template": "minecraft:stick"} | ({"max_stack_size": 1} if k == cubo else {}))
+    criaturas.append({"id": i, "clase": c, "base": base, "nada": nada, "tam": normal, "tam_trofeo": grande, "trofeo": trofeo, "variantes": variantes,
+        "huevo": huevo, "cubo": cubo, "atributos": atributos, "sonidos": sonidos, "categoria": o.campos.get("categoria"), "rastro": o.campos.get("rastro")})
+
+# Apariciones por código (`BiomeModifications.addSpawn`).
+for k in propias:
+    for (n, d), t in P[k]["metodos"].items():
+        if "BiomeModifications.addSpawn:" in (t or ""): llama(k, n, d, None if (n, d) in P[k]["fijos"] else Obj(k), tuple(Cosa("x") for _ in tipos(d)))
+puestas = 0
+for sel, _, tipo, peso, mini, maxi in R.apariciones:
+    i = next((c["id"] for c in criaturas if tipos_[c["id"]] is tipo), None)
+    if not (i and getattr(sel, "que", "") == "bioma"): continue
+    puestas += 1; ns, nombre = i.split(":")
+    escribir(carry/f"data/{ns}/neoforge/biome_modifier/criatura_{nombre}_{puestas}.json",
+        {"type": "neoforge:add_spawns", "biomes": sel.args[0], "spawners": {"type": i, "weight": peso, "minCount": mini, "maxCount": maxi}})
+for c in criaturas: c["apariciones"] = len(list(carry.glob(f"data/{c['id'].split(':')[0]}/neoforge/biome_modifier/criatura_{c['id'].split(':')[1]}_*.json")))
+if puestas and (salida/"mundo.json").is_file():
+    m = leer(salida/"mundo.json"); m["sin"] = max(0, m["sin"] - puestas); m["criaturas"] += puestas; (salida/"mundo.json").write_text(json.dumps(m))
+
+# Botín: predicados del mod sobre la criatura que muere (trofeo, variante) pasan a etiquetas suyas; una marca de sí o no
+# que no sabemos poner es siempre «no». Las entradas propias que son una etiqueta de objetos pasan a la de Minecraft.
+mios = {c["id"] for c in criaturas}; marcas, entradas = set(), set()
+def limpia(x, quien):
+    if isinstance(x, list): return [limpia(v, quien) for v in x]
+    if not isinstance(x, dict): return x
+    y = {k: limpia(v, quien) for k, v in x.items()}
+    t = str(y.get("type", ""))
+    if t and not t.startswith("minecraft:") and str(y.get("items", "")).startswith("#"):
+        k = next((k for k in propias if any(f'// String {t.split(":")[1]}\n' in (m or "") for m in P[k]["metodos"].values()) and P[k]["madre"].endswith("ExpandableContainerBase")), None)
+        entradas.add(t); y = {k: v for k, v in y.items() if k != "items"} | {"type": "minecraft:tag", "name": y["items"][1:]}
+    if y.get("type") == "minecraft:entity_properties" and y.get("entity") == "this" and quien:
+        pred = dict(y.get("predicate", {})); tags = []
+        for k, v in list(pred.items()):
+            if k == "minecraft:components":
+                resto = {a: b for a, b in v.items() if a.startswith("minecraft:")}
+                tags += [f"v.{b}".replace(":", ".") for a, b in v.items() if a.endswith("/variant")]
+                pred.pop(k)
+                if resto: pred[k] = resto
+            elif not k.startswith("minecraft:") and isinstance(v, dict) and len(v) == 1 and isinstance(next(iter(v.values())), bool):
+                nom, si = next(iter(v.items())); pred.pop(k)
+                if nom == "trophy": tags.append("trofeo" if si else "!trofeo")
+                else: marcas.add(k); tags += ["nunca"] * si
+        if tags:
+            nbt = [t for t in tags if t[0] != "!"]; no = [t[1:] for t in tags if t[0] == "!"]
+            lista = lambda v: "{Tags:[" + ",".join(json.dumps(t) for t in v) + "]}"
+            v = [{**y, "predicate": pred}] if pred else []
+            if nbt: v.append({"type": "minecraft:entity_properties", "entity": "this", "predicate": {"minecraft:nbt": lista(nbt)}})
+            v += [{"type": "minecraft:inverted", "term": {"type": "minecraft:entity_properties", "entity": "this", "predicate": {"minecraft:nbt": lista([t])}}} for t in no]
+            return v[0] if len(v) == 1 else {"type": "minecraft:all_of", "terms": v}
+        y["predicate"] = pred
+    return y
+for p in carry.glob("data/*/loot_table/**/*.json"):
+    d = leer(p); quien = p.parent.name == "entities" and f"{p.relative_to(carry/'data').parts[0]}:{p.stem}" in mios
+    if (n := limpia(d, quien)) != d: escribir(p, n)
+
+def R_(x): return json.dumps(x, ensure_ascii=False)
+def F(v): return ", ".join(repr(float(x)) for x in v)
+def variante(v):
+    sale = ", ".join(f"({pr}, {R_(cnd)})" for cnd, pr in v["sale"])
+    return f"criatura::Variante {{ id: {R_(v['id'])}, sale: &[{sale}] }}"
+if criaturas:
+    filas = "".join(f"""            criatura::Criatura {{ id: {R_(c['id'])}, nada: {R_(c['nada'])}, tam: [{F(c['tam'][:2])}], tam_trofeo: [{F(c['tam_trofeo'][:2])}],
+                prob_trofeo: {float((c['trofeo'] or (0, 0))[0])}, vida_trofeo: {float((c['trofeo'] or (0, 0))[1])}, huevo: {R_(c['huevo'])}, cubo: {R_(c['cubo'])},
+                variantes: &[{", ".join(map(variante, c['variantes']))}] }},
+""" for c in criaturas)
+    escribir(salida/"piezas/criatura.json", {"modulo": "criatura", "nombre": "Criatura", "cuenta": len(criaturas),
+        "partes": "        static CRIATURAS: &[criatura::Criatura] = &[\n" + filas + "        ];\n        criatura::registrar(r, CRIATURAS);",
+        "ganchos": {"entity_join_level": "criatura::llega(host, event)", "entity_size": "criatura::medida(host, event);",
+            "living_breathe": "criatura::respira(host, event);", "entity_interact": "criatura::tocar(host, event)",
+            "living_entity_use_item_start": "criatura::no_bebe(host, event)"}})
+(salida/"criaturas.json").write_text(json.dumps({"criaturas": criaturas, "dejadas": dejadas, "avisos": sorted(avisos), "marcas": sorted(marcas), "entradas": sorted(entradas)}, ensure_ascii=False, indent=1))
+print("criaturas:", len(criaturas), "variantes", sum(len(c["variantes"]) for c in criaturas), "apariciones", puestas, "cubos", sum(bool(c["cubo"]) for c in criaturas), "huevos", sum(bool(c["huevo"]) for c in criaturas), ("dejadas " + str(dejadas)) if dejadas else "")

@@ -205,6 +205,11 @@ for r, que in ALTA:
         q = [n for n in q if n[:-6].rsplit("/", 1)[-1].removeprefix("Abstract") not in nombres]
     if "señalar" in que and leido.get("pistas") and solo_reparte(): continue
     if q: lineas.append(f"{que} ({', '.join(sorted({x.rsplit('/', 1)[-1][:-6].split('$')[0] for x in q})[:3])})")
+# El dibujo de sus criaturas (modelos.py).
+if (out/"modelos.json").is_file():
+    md = json.loads((out/"modelos.json").read_text()); v = collections.defaultdict(list)
+    for x in md["avisos"]: c, _, q = x.partition(": "); v[q].append(c)
+    lineas.append(f"dibujo de criaturas: {len(md['dibujos'])} de {md['total']} con su modelo, {md['animadas']} con movimiento; sin sombra propia" + "".join(f"; {q} ({algunos(c)})" for q, c in sorted(v.items())))
 # Lo que trae para el mundo como archivos sí pasa; se dice para poder probarlo.
 nom = lambda n: n.split("/")
 mundo = collections.Counter("/".join(nom(n)[2:4]) if nom(n)[2] == "worldgen" else nom(n)[2] for n in z.namelist()
