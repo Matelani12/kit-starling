@@ -59,6 +59,7 @@ lib = carry/"src/lib.rs"; hecho = collections.defaultdict(set)
 for i, k in re.findall(r'block_key\("[^":]+:([^"]+)"\);\s*let pieza = (\w+)', lib.read_text() if lib.is_file() else ""): hecho[i] |= {"animateTick"} if k.startswith("Ambiente") else CUBRE.get(k, set())
 for i, a in altas.items():
     if "Guarda" in (a.get("piezas") or {}) and (carry/"src/guarda.rs").is_file(): hecho[i] |= CUBRE["Guarda"]
+for m in json.loads((out/"cestas.json").read_text()) if (out/"cestas.json").is_file() else []: hecho[m["bloque"].split(":")[1]] |= {"useWithoutItem", "newBlockEntity", "getAnalogOutputSignal", "neighborChanged", "getStateForPlacement", "updateShape"}   # de cesta.py
 maq = json.loads((out/"maquinas.json").read_text()) if (out/"maquinas.json").is_file() else []
 for m in maq: hecho[m["bloque"].split(":")[1]] |= {"useWithoutItem", "newBlockEntity", "getAnalogOutputSignal", "tick", "neighborChanged"}   # de maquinas.py
 mac = json.loads((out/"macetas.json").read_text()) if (out/"macetas.json").is_file() else []
@@ -69,6 +70,11 @@ fog = json.loads((out/"fogones.json").read_text()) if (out/"fogones.json").is_fi
 for b in fog.get("clases", {}): hecho[b.split(":")[1]] |= {"useItemOn", "newBlockEntity", "getStateForPlacement", "animateTick", "tick", "updateShape", "setPlacedBy", "stepOn", "affectNeighborsAfterRemoval"}
 tab = json.loads((out/"tablas.json").read_text()) if (out/"tablas.json").is_file() else {"tablas": [], "fuera": {}}   # de tablas.py
 for m in tab["tablas"]: hecho[m["bloque"].split(":")[1]] |= {"useItemOn", "newBlockEntity", "getAnalogOutputSignal", "updateShape", "canSurvive", "affectNeighborsAfterRemoval"}
+# de suelo.py: cada pieza hace solo lo suyo
+SUELO = {"Pareja": {"getStateForPlacement", "setPlacedBy", "updateShape"}, "DosPartes": {"getStateForPlacement", "setPlacedBy", "updateShape", "playerWillDestroy"}, "Cuerda": {"getStateForPlacement", "updateShape"},
+         "Caida": {"fallOn"}, "Arde": {"isFlammable", "getFlammability", "getFireSpreadSpeed"}}
+for i, x in (json.loads((out/"suelo.json").read_text()) if (out/"suelo.json").is_file() else {}).items():
+    for k in x: hecho[i.split(":")[1]] |= SUELO.get(k, set())
 trad = json.loads((out/"traducido.json").read_text()) if (out/"traducido.json").is_file() else {}; hecho_obj = collections.defaultdict(set)   # de traduce.py
 for x in fog.get("sarten", []):
     ns, n = x["bloque"].split(":")   # la sartén también es un objeto con lo suyo (salvo la barra de lo que falta y la animación)

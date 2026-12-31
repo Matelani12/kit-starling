@@ -237,10 +237,13 @@ def comer(i, o):
         elif n == "usingConvertsTo" and (x := cual(a[0], "item/Items")): c["minecraft:use_remainder"] = {"id": x}
     if sobra and "minecraft:consumable" in c and devuelve_al_comer(o.clase): c["minecraft:use_remainder"] = {"id": sobra}
     # Combustible: un objeto del mod que guarda cuánto arde y lo contesta él.
+    c |= combustible(o)
+    return c, sobra
+def combustible(o):
     if isinstance(o, Obj) and o.clase in P and any(n == "getBurnTime" for n, _ in P[o.clase]["metodos"]):
         t = [v for k, v in o.campos.items() if isinstance(v, int) and re.search("burn|fuel", k, re.I)]
-        if len(t) == 1 and t[0] > 0: c["minecraft:cooking_fuel"] = {"burn_time": t[0], "speed_multiplier": 1.0}
-    return c, sobra
+        if len(t) == 1 and t[0] > 0: return {"minecraft:cooking_fuel": {"burn_time": t[0], "speed_multiplier": 1.0}}
+    return {}
 # Lo que el alta pone hecho con `.attributes(...)` y `.component(...)`: herramientas propias. O se entiende entero o no se pone.
 def campo(x, clase):
     if isinstance(x, Cosa) and (m := re.search(r"/%s\.(\w+)$" % clase, x.que)): return m[1].lower()
@@ -292,6 +295,11 @@ for i, o in todos.items():
     c, sobra = comer(i, o)
     if sobra: sobras[i] = sobra
     if c: hechos[i] = v[0], v[1] | c
+# El objeto de un bloque no tiene ficha propia: lo que arde se apunta en la del bloque.
+for i, o in todos.items():
+    p = carry/f"data/{i.split(':')[0]}/sunrise/block/{i.split(':')[-1]}.json"
+    if i not in objetos and (c := combustible(o)) and p.is_file():
+        d = leer(p); d["components"] = d.get("components", {}) | c; p.write_text(json.dumps(d, indent=1) + "\n", encoding="utf-8")
 nombres = {k for p in carry.glob("assets/*/lang/*.json") for k in leer(p)}
 usados = set(re.findall(r'"([\w.-]+:[\w/.-]+)"', "".join(p.read_text(encoding="utf-8") for k in ("recipe", "loot_table", "tags", "villager_trade") for p in carry.glob(f"data/*/{k}/**/*.json"))))
 falsos = [i for i in objetos if f"item.{i.replace(':', '.')}" not in nombres and f"block.{i.replace(':', '.')}" not in nombres and i.split(":")[1] not in textos and i not in textos and i not in usados]

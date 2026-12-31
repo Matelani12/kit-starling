@@ -110,7 +110,7 @@ for n, a in altas.items():
         usos.setdefault(pieza_ambiente[a["clase"]], []).append((c, "particulas: vec![" + ", ".join(f"r.particle_key({R(x)})" for x in hechos[a["clase"]][2]) + "]"))
 trad = raiz.parent/"traducido.json"; trad = json.loads(trad.read_text()) if trad.is_file() else {}   # de traduce.py
 grupos = {}   # un tipo de bloque con datos por cada clase del mod
-for i, x in usos.pop("Guarda"): grupos.setdefault((i.split(":")[0], x["tipo"], x["huecos"], x["abierto"], x["abre"], x["cierra"]), []).append(i)
+for i, x in usos.pop("Guarda"): grupos.setdefault((i.split(":")[0], x["tipo"], x["huecos"], x["abierto"], x["abre"], x["cierra"], x["boca"]), []).append(i)
 maquinas = raiz.parent/"maquinas.json"; maquinas = json.loads(maquinas.read_text()) if maquinas.is_file() else []   # de maquinas.py
 for m in maquinas:
     ns, n = m["bloque"].split(":"); p = raiz/f"data/{ns}/sunrise/block/{n}.json"; d = json.loads(p.read_text())
@@ -134,7 +134,7 @@ guardan = ""
 if grupos:
     shutil.copy(aqui/"comportamientos/guarda.rs", raiz/"src"); mods += "\nmod guarda;"; trae += "\nuse guarda::Guarda;"
     partes += "\n        guarda::registrar(r, GUARDAN);"
-    guardan = "\nstatic GUARDAN: &[Guarda] = &[\n" + "".join(f"    Guarda {{ tipo: {R(ns + ':' + t)}, bloques: &[{', '.join(map(R, b))}], huecos: {n}, abierto: {R(ab)}, abre: {R(si)}, cierra: {R(no)} }},\n" for (ns, t, n, ab, si, no), b in grupos.items()) + "];\n"
+    guardan = "\nstatic GUARDAN: &[Guarda] = &[\n" + "".join(f"    Guarda {{ tipo: {R(ns + ':' + t)}, bloques: &[{', '.join(map(R, b))}], huecos: {n}, abierto: {R(ab)}, abre: {R(si)}, cierra: {R(no)}, boca: {R(bo)} }},\n" for (ns, t, n, ab, si, no, bo), b in grupos.items()) + "];\n"
 if trad.get("poner"):
     (raiz/"src/traducido.rs").write_text(trad["codigo"], encoding="utf-8"); mods += "\nmod traducido;"; partes += "\n" + "\n".join(trad["poner"])
 for x in piezas: shutil.copy(aqui/f"comportamientos/{x['modulo']}.rs", raiz/"src"); mods += f"\nmod {x['modulo']};"; partes += "\n" + x["partes"]
