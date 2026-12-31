@@ -63,9 +63,16 @@ maq = json.loads((out/"maquinas.json").read_text()) if (out/"maquinas.json").is_
 for m in maq: hecho[m["bloque"].split(":")[1]] |= {"useWithoutItem", "newBlockEntity", "getAnalogOutputSignal", "tick", "neighborChanged"}   # de maquinas.py
 mac = json.loads((out/"macetas.json").read_text()) if (out/"macetas.json").is_file() else []
 for m in mac: hecho[m["bloque"].split(":")[1]] |= {"useItemOn", "useWithoutItem", "newBlockEntity", "playerWillDestroy"}   # de macetas.py
+oll = json.loads((out/"ollas.json").read_text()) if (out/"ollas.json").is_file() else {"ollas": [], "fuera": {}}   # de ollas.py
+for m in oll["ollas"]: hecho[m["bloque"].split(":")[1]] |= {"useItemOn", "newBlockEntity", "getAnalogOutputSignal", "updateShape", "animateTick", "tick", "affectNeighborsAfterRemoval", "getStateForPlacement"}
+fog = json.loads((out/"fogones.json").read_text()) if (out/"fogones.json").is_file() else {}   # de fogones.py
+for b in fog.get("clases", {}): hecho[b.split(":")[1]] |= {"useItemOn", "newBlockEntity", "getStateForPlacement", "animateTick", "tick", "updateShape", "setPlacedBy", "stepOn", "affectNeighborsAfterRemoval"}
 tab = json.loads((out/"tablas.json").read_text()) if (out/"tablas.json").is_file() else {"tablas": [], "fuera": {}}   # de tablas.py
 for m in tab["tablas"]: hecho[m["bloque"].split(":")[1]] |= {"useItemOn", "newBlockEntity", "getAnalogOutputSignal", "updateShape", "canSurvive", "affectNeighborsAfterRemoval"}
 trad = json.loads((out/"traducido.json").read_text()) if (out/"traducido.json").is_file() else {}; hecho_obj = collections.defaultdict(set)   # de traduce.py
+for x in fog.get("sarten", []):
+    ns, n = x["bloque"].split(":")   # la sartén también es un objeto con lo suyo (salvo la barra de lo que falta y la animación)
+    if x.get("mano") and (c := trad.get("clases", {}).get(f"item:{n}")): hecho_obj[c.replace("/", ".")] |= {"use", "useOn", "getUseDuration", "releaseUsing", "finishUsingItem"}
 quedan = {(k.split(":")[1], trad["clases"].get(f"{k.split(':')[0]}:{n}")) for k, v in trad.get("no", {}).items() for n in v}
 for que, i, ms in trad.get("hecho", []) + [[q, i, [m]] for q, i, m in trad.get("vacias", [])]:
     i = i.split(":")[1]
@@ -132,6 +139,8 @@ recortados = json.loads((out/"encantamientos.json").read_text()) if (out/"encant
 if recortados: lineas.append(f"el efecto especial de {len(recortados)} encantamientos ({', '.join(sorted(recortados)[:4])})")
 botin_fuera = json.loads((out/"botin_fuera.json").read_text()) if (out/"botin_fuera.json").is_file() else {}   # de condiciones.py
 if botin_fuera: lineas.append(f"en el botín, lo que hace el código del mod con {', '.join(sorted(botin_fuera))}")
+if oll["fuera"]: lineas.append(f"{len(oll['fuera'])} recetas de la olla que aquí no pueden hacerse")
+if oll["ollas"]: lineas.append("de la olla: su libro de recetas, el dibujo y la barra del objeto lleno y su vapor propio")
 if tab["fuera"]: lineas.append(f"{len(tab['fuera'])} recetas de la tabla de cortar que aquí no pueden hacerse")
 ajenas = json.loads((out/"recetas_fuera.json").read_text()) if (out/"recetas_fuera.json").is_file() else {}   # de materiales.py
 for m in maq: ajenas.pop(m["tipo_receta"], None)
@@ -177,6 +186,9 @@ for r, que in ALTA:
         hay = re.compile(b"world/inventory/AbstractContainerMenu" if "menús" in que else b"client/renderer/blockentity/BlockEntityRenderer\\b")
         otras = [n for n in resto if n[:-6] not in ya and hay.search(datos[n]) and re.search("Menu$|Handler$" if "menús" in que else "Renderer$", n[:-6]) and "abstract" not in n.lower()]
         if not otras and len(resto) < len(q) + ("menús" in que): continue
+    if "animado" in que and fog:   # los dibujos de fogones y sartenes ya están (sus clases y la base de ellas)
+        nombres = {e.rsplit("/", 1)[-1].replace("BlockEntity", "Renderer") for _, e in fog["clases"].values()}
+        q = [n for n in q if n[:-6].rsplit("/", 1)[-1].removeprefix("Abstract") not in nombres]
     if "señalar" in que and leido.get("pistas") and solo_reparte(): continue
     if q: lineas.append(f"{que} ({', '.join(sorted({x.rsplit('/', 1)[-1][:-6].split('$')[0] for x in q})[:3])})")
 # Lo que trae para el mundo como archivos sí pasa; se dice para poder probarlo.

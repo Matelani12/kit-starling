@@ -17,7 +17,8 @@ python3 -I "$H/tablas.py" "$OUT" "$JAR" "$R"
 python3 -I "$H/traduce.py" "$OUT" "$JAR" "$R" | cut -c1-1200
 python3 -I "$H/objetos.py" "$OUT" "$JAR" "$R"
 python3 -I "$H/mundo.py" "$OUT" "$JAR" "$R"
-for p in cubos tijeras placas encantos efectos; do [ ! -f "$H/$p.py" ] || python3 -I "$H/$p.py" "$OUT" "$JAR" "$R"; done   # escriben «piezas/*.json»
+[ ! -f "$H/ollas.py" ] || python3 -I "$H/ollas.py" "$OUT" "$JAR" "$R"
+for p in cubos tijeras placas encantos efectos fogones; do [ ! -f "$H/$p.py" ] || python3 -I "$H/$p.py" "$OUT" "$JAR" "$R"; done   # escriben «piezas/*.json»
 python3 -I "$H/codigo.py" "$OUT/carry" "$ST"
 python3 -I "$H/condiciones.py" "$OUT" "$JAR" "$R" | cut -c1-600
 python3 -I "$H/materiales.py" "$OUT/carry" "$JAR" "$R" | cut -c1-300

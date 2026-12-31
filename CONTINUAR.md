@@ -108,7 +108,10 @@ Falta:
    También (e): cuchillos con su daño y resistencia, paja, jamón y botín de cofres (`objetos.py`, `placas.py`), y la tabla de cortar con 117 de sus
    118 recetas (`tablas.py` + `tabla.rs`). Falta: cuchillo sobre calabaza (`UseOnContext.getClickedFace` en `traduce.py`) y sobre las tartas de
    Minecraft, cuero y porciones (`modifyDrops`), daño extra de `backstabbing` (el informe no lo dice), recetas de tabla que aporten otros mods.
-   Siguiente: (f) olla, sartén y fogón.
+   También (f): olla con su ventana y 28 de 28 recetas (`ollas.py` + `olla.rs`), fogón y sartén (`fogones.py` + `fogon.rs`, `sarten.rs`).
+   Falta de (f): recetas `dough` (masa con cubo de agua; con huevo sí) y `food_serving` (servir en la mesa), libro de recetas de la olla, su
+   vapor, su barra y el dibujo del objeto lleno, y el giro y la barra de la sartén. Cocinando en la mano, lo hecho cae a los pies.
+   Siguiente: (g) armarios, cestas y tatamis; después, criaturas propias con el ejemplo de Twilight Forest (abajo).
    Orden propuesto: (a) que abra: botín con tipos propios (`can_item_perform_ability`, `copy_skillet`), que cierra el juego;
    (b) cultivos que crecen (col, tomate, cebolla, arroz) y plantas silvestres en el mundo; (c) comidas y sus dos efectos;
    (d) tartas y platos por raciones; (e) tabla de cortar y cuchillos; (f) olla, sartén y fogón; (g) armarios, cestas y tatamis;

@@ -270,6 +270,12 @@ fuego y material de adornos. En SimpleOres pasa de 0 a 40 herramientas y armadur
 - **Tabla de cortar (`tablas.py` + `tabla.rs`):** un bloque que guarda un montón, lo enseña encima y lo corta con la herramienta de la receta.
   Se reconoce por su código; las recetas salen de los datos del mod. Prueba: `tabla.py`. **Herramientas propias:** `ToolMaterial` del mod en
   `objetos.py`; prueba: `cuchillos.py`.
+- **Olla (`ollas.py` + `olla.rs`):** un bloque con ventana que cocina recetas sin orden con calor debajo, guarda el plato y lo sirve en su envase.
+  Las recetas salen de los datos del mod; `ollas.json` dice lo leído y lo que se queda fuera. Al romperla, la comida viaja en `custom_data`.
+- **Fogón y sartén (`fogones.py` + `fogon.rs`, `sarten.rs`):** varias comidas encima, cada una en su sitio, y una pila que se cocina de una en una.
+  Usan las recetas de hoguera del juego en marcha, también las de otros mods. La sartén, además, es arma y cocina en la mano. Si la clase del
+  objeto ya gasta en `postHurtEnemy`, no se le pone `minecraft:weapon` (gastaría dos veces).
+- **Botín (`condiciones.py`):** una función propia que saca la pila guardada en el bloque pasa a `minecraft:copy_components`.
 - **Encantamientos con efecto por código (`encantos.py` + `encanto.rs`):** ejecuta en papel `apply` con cada nivel del 1 al 10 y apunta
   qué aparece (`EntityType.spawn`), dónde (desde los pies o desde el bloque pisado) y con qué mecha. Si el efecto hace otra cosa, mira
   el sitio o lee números del archivo, se queda fuera entero, `materiales.py` lo quita y el informe lo dice. Probado con

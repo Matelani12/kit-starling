@@ -234,6 +234,8 @@ GANCHOS = {"server_tick": "host: &mut dyn mod_api::ServerHost, _: &mut mod_api::
     "loot_table_load": "_: &dyn mod_api::DataLoadContext, event: &mut mod_api::LootTableLoadEvent<'_>",
     "can_eat": "host: &dyn mod_api::Host, event: &mut mod_api::CanEatEvent<'_>) -> Option<bool",
     "register_enchantment_effects": "_: &RegistrationContext, event: &mut mod_api::RegisterEnchantmentEffectsEvent<'_>",
+    "living_entity_use_item_finish": "host: mod_api::HostSide<'_>, event: &mut mod_api::LivingEntityUseItemFinishEvent<'_>",
+    "modify_default_components": "_: &dyn mod_api::DataLoadContext, event: &mut mod_api::ModifyDefaultComponentsEvent<'_>",
     "right_click_block": "host: mod_api::HostSide<'_>, event: &mut mod_api::RightClickBlockEvent<'_>) -> mod_api::Flow"}
 pide = [("server_tick", "traducido::acaba(host);")] * bool(trad.get("acaba")) + [y for x in piezas for y in x.get("ganchos", {}).items()]
 for g, firma in GANCHOS.items():

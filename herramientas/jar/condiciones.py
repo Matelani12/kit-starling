@@ -14,7 +14,7 @@ sabe = {x for k in ("condition", "function", "pool_entry") for x in reg[f"minecr
 tablas = {p: leer(p) for p in raiz.glob("data/*/loot_table/**/*.json")}
 propio = lambda x: isinstance(x, dict) and isinstance(t := x.get("type"), str) and ":" in t and t not in sabe
 class Raro(ValueError): pass
-fuera, hechas, lector = {}, {}, []
+fuera, hechas, lector, hechas_copia = {}, {}, [], set()
 
 def comunes(campo):   # SHEAR_TOOLS -> c:tools/shear, si esa etiqueta existe
     st = next((p/"crates/sunrise-world/data/convention_tags.json" for p in rec.resolve().parents if (p/"crates").is_dir()), None)
@@ -78,6 +78,17 @@ def cambia(x):
         try: hechas[k] = condicion(x)
         except (StopIteration, *FALLOS) as e: hechas[k] = None; fuera[x["type"]] = str(e) or type(e).__name__
     return hechas[k] or {"type": "minecraft:random_chance", "chance": 0.0}
+def copia(x):
+    """Una función que saca la pila que guarda la entidad del bloque roto (para no perder encantamientos ni desgaste) es
+    copiar sus componentes. Se reconoce por el código: lee `BLOCK_ENTITY` y le pide una pila."""
+    if not lector:
+        P, B, propias = con_librerias(jar); lector.append((Prueba(P, B), P, propias))
+    _, P, propias = lector[0]; camino = x["type"].split(":")[1]
+    for c in propias:
+        if not any(re.search(rf"// String {re.escape(camino)}\s*$", t or "", re.M) for t in P[c]["metodos"].values()) and not any(camino.replace("_", "") == c.rsplit("/", 1)[-1].lower().replace("function", "") for _ in (0,)): continue
+        t = "\n".join(v or "" for v in P[c]["metodos"].values())
+        if "LootContextParams.BLOCK_ENTITY:" in t and re.search(r"// Method [\w/$]+\.\w+:\(\)Lnet/minecraft/world/item/ItemStack;", t):
+            return set(x) <= {"type", "conditions"} and {"type": "minecraft:copy_components", "source": "block_entity"}
 def limpia(x):
     if isinstance(x, list): return [limpia(v) for v in x]
     if not isinstance(x, dict): return x
@@ -85,9 +96,11 @@ def limpia(x):
     for k, v in x.items():
         if k in ("condition", "term", "terms", "conditions"): v = [cambia(q) if propio(q) else q for q in v] if isinstance(v, list) else cambia(v) if propio(v) else v
         if k in ("modifier", "modifiers", "functions"):
-            for q in v if isinstance(v, list) else [v]:
-                if propio(q): fuera[q["type"]] = "cambia lo que sale"
-            v = [q for q in v if not propio(q)] if isinstance(v, list) else None if propio(v) else v
+            def una(q):
+                if not propio(q): return q
+                if n := copia(q): hechas_copia.add(q["type"]); return n
+                fuera[q["type"]] = "cambia lo que sale"
+            v = [n for q in v if (n := una(q))] if isinstance(v, list) else una(v)
             if v is None: continue
         y[k] = limpia(v)
     return y
@@ -95,5 +108,6 @@ for p, d in tablas.items():
     if (n := limpia(d)) != d: p.write_text(json.dumps(n, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 bien = {json.loads(k)["type"] + " " + ",".join(str(v) for q, v in json.loads(k).items() if q != "type"): json.dumps(v) for k, v in hechas.items() if v}
 if bien: print("condiciones de botín del mod:", bien)
+if hechas_copia: print("funciones de botín que copian lo guardado:", sorted(hechas_copia))
 if fuera: print("botín con código del mod que se queda fuera:", fuera)
 (out/"botin_fuera.json").write_text(json.dumps(fuera, ensure_ascii=False))
