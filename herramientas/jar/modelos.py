@@ -569,16 +569,22 @@ def corto_rs(x): return re.sub(r"\W", "_", x)
 def fn(nombre, primero, lineas):
     return f"fn {nombre}({primero}, l: &LivingRenderState, edad: f32, parte: f32, b: &Banderas) {{\n" + "".join(f"    {x}\n" for y in lineas for x in y.split("\n")) + "}\n"
 
-def escribe(modelos, dibujos, funciones, usadas):
+# Donde gecko.py pone sus tablas.
+SIN_GECKOS = "static GECKOS: &[Gecko] = &[];\n"
+
+def escribe_modelo(m):
+    """El `static` de Rust con las piezas y los cubos de un modelo."""
     F = lambda x: f"{float(x)!r}"
     fila = lambda xs: "[" + ", ".join(F(x) for x in xs) + "]"
-    t = "// Generado por modelos.py: los cubos y las cuentas de dibujo sacados del código del mod.\n"
+    t = f"static {m['nombre'].upper()}: Modelo = Modelo {{ clave: {R(m['nombre'])}, ancho: {m['w']}, alto: {m['h']}, piezas: &[\n"
+    for madre, nom, pose, cs in m["piezas"]:
+        t += f"    ({madre}, {R(nom)}, {fila(pose)}, &[{', '.join(f'({c[0]}, {c[1]}, {R(bool(c[2]))}, {fila(c[3:])})' for c in cs)}]),\n"
+    return t + "]};\n"
+
+def escribe(modelos, dibujos, funciones, usadas):
+    t = "// Generado por modelos.py y gecko.py: los cubos y las cuentas de dibujo sacados del mod.\n"
     t += "#[derive(Clone, Copy, Default)]\npub struct Banderas {\n" + "".join(f"    pub {b}: bool,\n" for b in usadas) + "}\n"
-    for m in modelos.values():
-        t += f"static {m['nombre'].upper()}: Modelo = Modelo {{ clave: {R(m['nombre'])}, ancho: {m['w']}, alto: {m['h']}, piezas: &[\n"
-        for madre, nom, pose, cs in m["piezas"]:
-            t += f"    ({madre}, {R(nom)}, {fila(pose)}, &[{', '.join(f'({c[0]}, {c[1]}, {R(bool(c[2]))}, {fila(c[3:])})' for c in cs)}]),\n"
-        t += "]};\n"
+    t += "".join(escribe_modelo(m) for m in modelos.values())
     t += "".join(funciones)
     t += "static DIBUJOS: &[Dibujo] = &[\n"
     for d in dibujos:
@@ -590,7 +596,7 @@ def escribe(modelos, dibujos, funciones, usadas):
     t += "];\n"
     t += "const NINGUNA: Banderas = Banderas { " + ", ".join(f"{b}: false" for b in usadas) + " };\n"
     t += "#[allow(unused_variables)]\nfn marcar(b: &mut Banderas, trofeo: bool) {\n" + "".join(f"    b.{b} = trofeo;\n" for b in sorted({b for d in dibujos for b, o in d["origen"].items() if o == ("criatura", "trophy")})) + "}\n"
-    return t
+    return t + SIN_GECKOS
 
 if __name__ == "__main__":
     main(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]))
