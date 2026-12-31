@@ -93,6 +93,7 @@ class Registro(Papel):
             if n in ("parse", "tryParse"): return Cosa("id", (a[0] if ":" in str(a[0]) else f"minecraft:{a[0]}",))
         if u == "ResourceKey" and n in ("create", "createRegistryKey"): return Cosa("clave", a[-1:])
         if u == "ResourceKey" and n in ("identifier", "location") and isinstance(yo, Cosa) and yo.que == "clave": return yo.args[0]
+        if n == "equals" and len(a) == 1 and s.nombre(yo) and s.nombre(a[0]): return int(yo.que == getattr(a[0], "que", "") and s.nombre(yo) == s.nombre(a[0]))   # dos claves o dos ids
         if u == "TagKey" and n == "create": return Cosa("etiqueta", a[-1:])
         if u == "Registry" and n in ("register", "registerForHolder") and len(a) == 3:
             if i := s.nombre(a[1]): s.altas[i] = a[2]

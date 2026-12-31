@@ -3,10 +3,12 @@
 - placas de presión que eligen a quién hacen caso → `comportamientos/placa.rs`;
 - hornos con su propia velocidad → `comportamientos/horno.rs`;
 - líneas de ayuda fijas de los objetos, si el mod las pone con su propia interfaz → `comportamientos/pista.rs`;
-- cofres de Minecraft a los que el mod añade una tabla suya (Fabric `LootTableEvents.MODIFY`) → `data/*/loot_modifiers`.
+- botín de Minecraft al que el mod añade cosas (Fabric `LootTableEvents.MODIFY`), sea una tabla suya o montado por
+  código (`botin.py`) → `data/*/loot_modifiers`.
 Después de objetos.py y antes de codigo.py. Lo que no se entiende entero se queda fuera, y lo dice informe.py."""
 import json, pathlib, re, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from botin import NoSe, es_botin, grupo, monta
 from papel import Cosa, Obj, tipos
 from registro import FALLOS, Registro, con_librerias
 
@@ -23,13 +25,16 @@ class Lee(Registro):   # además, apunta lo que se le da a quien escucha
     def contesta(s, p, k, n, d, yo, a):
         if yo is ESCUCHA:
             if n in ("accept", "add", "pool", "withPool"): s.oye.append(a[-1])
+            elif "LootTable" in k: s.oye.append(Cosa("botin.no se sabe: " + n))
             return ESCUCHA if d.endswith(";") else None
         if n in ("withStyle", "formatted") and a and isinstance(a[0], Cosa): return Cosa("estilo", (yo, a[0].que.rsplit(".", 1)[-1]))
         if n == "format" and k == "java/lang/String" and isinstance(a[0], str) and isinstance(a[1], list):
             try: return a[0] % tuple(a[1])
             except (TypeError, ValueError): return NotImplemented
         if n in ("getNamespace", "getPath") and (i := s.nombre(yo)): return i.partition(":")[2 * (n == "getPath")]
-        if "LootPool" in k and yo is not None and d.endswith(f")L{k};"): return Cosa(f"{k}.{n}", (yo, *a))   # lo que se le va añadiendo, sin perder nada
+        if yo is None and k.endswith("LootTableSource") or n == "isBuiltin": return 1   # las tablas del juego, sin cambiar por nadie
+        if n == "getOrThrow" and a and s.nombre(a[-1]): return a[-1]   # buscar una clave en un registro: vale la clave
+        if es_botin(k): return monta(k, n, d, yo, a)
         return super().contesta(p, k, n, d, yo, a)
 ESCUCHA = Cosa("escucha")
 P, B, propias = con_librerias(jar); L = Lee(P, B); altas = L.todo(propias)
@@ -93,9 +98,10 @@ for i, o in mios.items():
 if pistas: pon("pista", "Pista", pistas)
 
 # --- Cofres: se le enseña cada tabla de Minecraft a la función del mod, y se mira qué le añade ---
-def claves(x):
-    if isinstance(x, Cosa) and x.que == "clave": i = L.nombre(x); return [i] if i else []
-    return [z for y in (x.args if isinstance(x, (Cosa, Obj)) else x if isinstance(x, (tuple, list)) else ()) for z in claves(y)]
+def id_objeto(x):
+    if isinstance(x, Cosa) and (m := re.fullmatch(r"net/minecraft/world/(?:item/Items|level/block/Blocks)\.(\w+)", x.que)): return "minecraft:" + m[1].lower()
+    return next((i for i, o in altas.items() if o is x and x is not None), None)
+c_mod, hechas = json.loads((out/"check.json").read_text()).get("id") if (out/"check.json").is_file() else None, set()
 cofres, raros = 0, []
 for c in propias:
     for (n, d), t in P[c]["metodos"].items():
@@ -105,12 +111,22 @@ for c in propias:
             a = [Cosa("clave", (Cosa("id", (i,)),)) if "ResourceKey" in x else ESCUCHA if "LootTable$Builder" in x else Cosa(x) for x in tipos(d)]
             oidas = oido(L.llama, c, n, d, None, tuple(a))
             if oidas is None: raros.append(i)
-            for grupo in oidas or []:
-                suyas = [k for k in claves(grupo) if (carry/f"data/{k.replace(':', '/loot_table/', 1)}.json").is_file()]
-                if not suyas: raros.append(i); continue
-                for k in suyas:
-                    q = carry/f"data/{k.split(':')[0]}/loot_modifiers/{i.split(':')[1]}.json"; q.parent.mkdir(parents=True, exist_ok=True); cofres += 1
-                    q.write_text(json.dumps({"type": "neoforge:add_table", "table": k, "condition": {"type": "neoforge:loot_table_id", "loot_table_id": i}}, indent=1) + "\n")
+            suyas, nuevos = [], []
+            for g in oidas or []:
+                try: x = grupo(g, id_objeto, L.nombre)
+                except NoSe as e: raros.append(i); print(f"botín de {i}: no se sabe leer {e}"); continue
+                e = x["entries"][0]   # si solo manda a una tabla del mod, vale esa
+                if x == {"rolls": 1, "entries": [{"type": "minecraft:loot_table", "value": e.get("value")}]}: suyas.append(e["value"])
+                else: nuevos.append(x)
+            ns = c_mod or next(iter(mios), "mod:").split(":")[0]
+            if nuevos:   # lo que monta por código pasa a una tabla propia, con el mismo contenido
+                k = f"{ns}:anadido/{i.split(':')[1]}"; q = carry/f"data/{k.replace(':', '/loot_table/', 1)}.json"; q.parent.mkdir(parents=True, exist_ok=True)
+                antes = leer(q)["pools"] if k in hechas else []; hechas.add(k); suyas.append(k)
+                q.write_text(json.dumps({"type": leer(p).get("type", "minecraft:chest"), "pools": antes + nuevos}, indent=1) + "\n")
+            for v, k in enumerate(dict.fromkeys(suyas)):
+                if not (carry/f"data/{k.replace(':', '/loot_table/', 1)}.json").is_file() and not k.startswith("minecraft:"): raros.append(i); continue
+                q = carry/f"data/{ns}/loot_modifiers/{i.split(':')[1]}{f'_{v + 1}' if v else ''}.json"; q.parent.mkdir(parents=True, exist_ok=True); cofres += 1
+                q.write_text(json.dumps({"type": "neoforge:add_table", "table": k, "condition": {"type": "neoforge:loot_table_id", "loot_table_id": i}}, indent=1) + "\n")
 raros = sorted(set(raros))
 if cofres or raros: print("cofres con cosas del mod:", cofres, *(["sin saber:", raros] if raros else []))
 (out/"leido.json").write_text(json.dumps({"placas": len(placas), "hornos": len(hornos), "pistas": len(pistas), "pistas_sin_texto": mudas, "cofres": cofres, "cofres_raros": raros, "clases": {i: o.clase for i, o in mios.items()}}) + "\n")

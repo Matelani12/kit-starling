@@ -6,6 +6,7 @@ Los guiones se copian solos a `/home/user/lab/scripts` y trabajan en `/home/user
 Las pruebas de ventanas (`maq.py`) piden `ANCHO=960 ALTO=540` delante de `abre.sh`.
 Android: bajar el NDK r28c a `lab/ndk`, `preparar_android.sh` una vez y luego `comprobar.py`.
 
+- `botin.py CARPETA [TIRADAS]`: cuenta lo que sale en los cofres a los que el mod añade cosas y lo compara con lo que toca.
 - `abren.py CARPETA door|trapdoor`: abre y cierra las puertas o trampillas de un mod (las de garaje no: se enrollan).
 - `abre.sh MUNDO CARPETA`: abre el juego con el mod convertido (`SALIDA/carry`). SimpleOres usa el mundo `SO1`.
 - `sim.py CASO`: SimpleOres. Casos: hornos, placas, soporte, abre, pistas, cofres, tijeras, arcos, cubo, cubo2, calabaza. Necesita `tra.py` y los que él carga.

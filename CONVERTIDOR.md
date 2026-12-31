@@ -258,4 +258,7 @@ fuego y material de adornos. En SimpleOres pasa de 0 a 40 herramientas y armadur
 - **Minerales:** `mundo.py` sigue también las funciones propias del mod que dan de alta vetas (`overworld(clave)`). Antes estaño, mitril y
   adamantio no salían. Si un mineral no queda en ningún bioma, el informe lo nombra. Vistos en el mundo los 8 bloques de mineral.
 - **Límites:** el cubo lleno no sale en creativo ni cuenta para logros; el arco no hace zoom.
-- **Sin leer aún:** lo que un mod añade al botín solo con código suelto (MoreOres+, `VanillaLootModifiers`); el informe lo avisa.
+- **Botín por código (`botin.py`):** lo que un mod monta con `LootPool` dentro de `LootTableEvents.MODIFY` pasa a una tabla propia
+  (`MOD:anadido/…`) que se suma a la del juego. Entiende objetos, pesos, tiradas, probabilidad, cantidades y «si lo mata un jugador»;
+  lo que no conoce se queda fuera y el informe lo dice. En MoreOres+: templo de la jungla, mina, herrero y guardián anciano; en
+  2.400 cofres del herrero sale lo que toca por probabilidad. SimpleOres da los mismos archivos que antes.
