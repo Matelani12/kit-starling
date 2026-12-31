@@ -208,7 +208,7 @@ for r, que in ALTA:
 # Sus criaturas (criaturas.py): cuántas van y qué les falta.
 if (out/"criaturas.json").is_file() and (cr := json.loads((out/"criaturas.json").read_text()))["criaturas"]:
     if not cr["dejadas"]: lineas = [l for l in lineas if not l.startswith("criaturas o vehículos propios")]
-    lineas.append(f"criaturas: {len(cr['criaturas'])} nacen con su talla, vida, huevo, variantes y aparición; se mueven como peces o como la plantilla de Minecraft, sin su comportamiento propio (bancos, ataques, cebo, cría), con su botín de trofeo y desapareciendo al alejarse" + "".join(f"; {k}: {v}" for k, v in sorted(cr["dejadas"].items())))
+    lineas.append(f"criaturas: {len(cr['criaturas'])} nacen con su talla, vida, huevo, variantes y aparición; se mueven como peces o como la plantilla de Minecraft, sin su comportamiento propio (bancos, ataques, cebo, cría)" + (f"; {n} de agua con los objetivos de su clase (presas, respuesta, golpe, huida, cebo) en vez de los de la plantilla, y sin hueso ni sentarse" if (n := sum('metas' in c for c in cr['criaturas'])) else "") + f", con su botín de trofeo y desapareciendo al alejarse" + "".join(f"; {k}: {v}" for k, v in sorted(cr["dejadas"].items())))
     nv = [a.removeprefix("variante ") for a in cr["avisos"] if a.startswith("variante ")]; resto = [a for a in cr["avisos"] if not a.startswith("variante ")]
     if nv: lineas.append(f"{len(nv)} variantes de criatura no salen solas (o solo en parte) y en el original sí: {'; '.join(nv)}")
     if cr.get("nunca"): lineas.append(f"{len(cr['nunca'])} variantes tampoco salen solas en el original")

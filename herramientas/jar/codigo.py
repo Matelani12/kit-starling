@@ -245,6 +245,7 @@ GANCHOS = {"server_tick": "host: &mut dyn mod_api::ServerHost, _: &mut mod_api::
     "living_breathe": "host: &mut dyn mod_api::ServerHost, event: &mut mod_api::LivingBreatheEvent",
     "entity_interact": "host: mod_api::HostSide<'_>, event: &mut mod_api::EntityInteractEvent<'_>) -> Option<mod_api::InteractionResult",
     "living_entity_use_item_start": "host: mod_api::HostSide<'_>, event: &mut mod_api::LivingEntityUseItemStartEvent) -> mod_api::Flow",
+    "living_change_target": "host: &dyn mod_api::Host, event: &mut mod_api::LivingChangeTargetEvent<'_>) -> mod_api::Flow",
     "right_click_block": "host: mod_api::HostSide<'_>, event: &mut mod_api::RightClickBlockEvent<'_>) -> mod_api::Flow"}
 flechas_dibujo = [("register_entity_renderers", f'flecha::dibujar(event.renderers, &[{", ".join(f"({R(x['id'])}, {R(x['textura'])})" for x in arcos["flechas"])}]);')] * bool(arcos["flechas"])
 pide = flechas_dibujo + [("server_tick", "traducido::acaba(host);")] * bool(trad.get("acaba")) + [y for x in piezas for y in x.get("ganchos", {}).items()]

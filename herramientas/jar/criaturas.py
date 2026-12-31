@@ -5,6 +5,7 @@ La clase de Minecraft de la que desciende cada una decide con qué se imita (tab
 apariciones y `piezas/criatura.json` (para codigo.py, con `comportamientos/criatura.rs`). Después de mundo.py."""
 import json, pathlib, re, sys, zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import metas
 from papel import Cosa, Obj, tipos
 from registro import ES, FALLOS, Registro, con_librerias
 
@@ -34,8 +35,10 @@ AI = ("AbstractSchoolingFish", "Cod", "Salmon", "TropicalFish")
 
 class Lector(Registro):
     bandera = 0; apariciones = []; variantes = {}
+    puestas = []; velocidad = 0.0
     def contesta(s, p, k, n, d, yo, a):
         u = k.rsplit("/", 1)[-1]
+        if (r := metas.contesta(s, k, n, d, yo, a)) is not NotImplemented: return r
         if u == "EntityType$Builder":
             if n == "of": o = Obj("Tipo"); o.campos.update(fabrica=a[0], categoria=getattr(a[1], "que", "").rsplit(".", 1)[-1]); return o
             if isinstance(yo, Obj):
@@ -147,6 +150,7 @@ def condiciones(c):
     return condicion(c)
 
 criaturas, dejadas, avisos, nunca = [], {}, set(), []
+especies = [(clase_de(o), i) for i, o in tipos_.items() if clase_de(o)]
 for i, o in sorted(tipos_.items()):
     c = clase_de(o)
     if not c or o.campos.get("categoria") == "MISC": continue
@@ -173,6 +177,11 @@ for i, o in sorted(tipos_.items()):
     sonidos = {}
     for clave, m in (("ambient", "getAmbientSound"), ("hurt", "getHurtSound"), ("death", "getDeathSound")):
         if (q := metodo(mias, m)) and (s := sonido_de(llama(*q, Obj(c), tuple(Cosa("daño") for _ in tipos(q[2]))))): sonidos[clave] = s
+    # Lo que el mod no cambia suena como en el original, no como en la plantilla: un animal de agua no tiene voz propia.
+    if base in ("WaterAnimal", "AbstractFish", "AbstractSchoolingFish"):
+        for clave, m, de in (("ambient", "getAmbientSound", "none"), ("hurt", "getHurtSound", "minecraft:entity.generic.hurt"), ("death", "getDeathSound", "minecraft:entity.generic.death")):
+            if not metodo(mias, m): sonidos[clave] = de
+            elif clave not in sonidos: sonidos[clave] = "none"
     # Trofeo: su probabilidad y su vida salen de la configuración, por dónde se comparan y dónde se ponen.
     todo = list(mias) + [t for k in mias for t in P[k]["trae"] if t in P]
     codigo = [t for k in todo for t in P[k]["metodos"].values() if t]
@@ -202,13 +211,16 @@ for i, o in sorted(tipos_.items()):
     ficha = {"template": "minecraft:" + plantilla, "attributes": atributos}
     if plantilla == "wandering_trader": ficha["allowed_in_peaceful"] = True
     if sombra: ficha["shadow_radius"] = sombra
-    if nada: sonidos.setdefault("step", "none")
+    prestada = base == "WaterAnimal"
+    if nada or prestada: sonidos.setdefault("step", "none")
     if sonidos: ficha["sounds"] = sonidos
     escribir(carry/f"data/{ns}/sunrise/entity_type/{nombre}.json", ficha)
     for k in (huevo, cubo):
         if k: escribir(carry/f"data/{ns}/sunrise/item/{k.split(':')[1]}.json", {"template": "minecraft:stick"} | ({"max_stack_size": 1} if k == cubo else {}))
     criaturas.append({"id": i, "clase": c, "base": base, "nada": nada, "tam": normal, "tam_trofeo": grande, "trofeo": trofeo, "variantes": variantes,
         "huevo": huevo, "cubo": cubo, "atributos": atributos, "sonidos": sonidos, "categoria": o.campos.get("categoria"), "rastro": o.campos.get("rastro")})
+    if prestada:
+        criaturas[-1]["metas"] = metas.lee(R, llama, P, c, atributos.get("minecraft:max_health", 20.0), atributos.get("minecraft:movement_speed", 0.7), especies, avisos, i)
 
 # Apariciones por código (`BiomeModifications.addSpawn`).
 for k in propias:
@@ -290,6 +302,12 @@ if criaturas:
         "ganchos": {"entity_join_level": "criatura::llega(host, event)", "entity_size": "criatura::medida(host, event);",
             "living_breathe": "criatura::respira(host, event);", "living_drops": "criatura::suelta(host, event)", "mob_despawn": "criatura::lejos(host, event);", "mob_spawn_position_check": "criatura::sitio(event);", "entity_interact": "criatura::tocar(host, event)",
             "living_entity_use_item_start": "criatura::no_bebe(host, event)"}})
+    if prestadas := [c for c in criaturas if "metas" in c]:
+        escribir(salida/"piezas/metas.json", metas.pieza(prestadas))
+        g = json.loads((salida/"piezas/criatura.json").read_text())
+        g["ganchos"]["entity_join_level"] = "metas::al_entrar(host, event);\n        " + g["ganchos"]["entity_join_level"]
+        g["ganchos"]["entity_interact"] = "if let Some(r) = metas::tocar(&host, event) { return Some(r); }\n        " + g["ganchos"]["entity_interact"]
+        escribir(salida/"piezas/criatura.json", g)
     if anfibios := [c["id"] for c in criaturas if c["base"] == "WaterAnimal"]:
         escribir(salida/"piezas/anfibio.json", {"modulo": "anfibio", "nombre": "Anfibio", "cuenta": len(anfibios), "partes": f"        anfibio::registrar(&{R_(anfibios)});",
             "ganchos": {"living_breathe": "anfibio::respira(host, event);"}})
