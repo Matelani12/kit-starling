@@ -1,11 +1,14 @@
 # Pruebas del conversor en el laboratorio
 
-Copia de los scripts de `/home/user/lab/scripts` (más `env.sh`, que va en `/home/user/lab/`). El laboratorio no se
-guarda: se monta como dice `ESTADO.md` y se copian estos archivos encima de los de `herramientas/`.
-Llevan escrita la carpeta temporal de la sesión del 30-12-2026 (`/home/user/lab/tmp`): cámbiala por la nueva.
+Montar: `bash herramientas/lab_conversor/montar.sh` en segundo plano (algo más de una hora; al acabar deja `/home/user/lab/LISTO`).
+Los guiones se copian solos a `/home/user/lab/scripts` y trabajan en `/home/user/lab/tmp`: los mods en `tmp/mods/NOMBRE/mod.jar`
+(se bajan de Modrinth por la huella de `MODS.md`) y lo convertido en `tmp/t/f_NOMBRE`.
+Las pruebas de ventanas (`maq.py`) piden `ANCHO=960 ALTO=540` delante de `abre.sh`.
+Android: bajar el NDK r28c a `lab/ndk`, `preparar_android.sh` una vez y luego `comprobar.py`.
 
+- `abren.py CARPETA door|trapdoor`: abre y cierra las puertas o trampillas de un mod (las de garaje no: se enrollan).
 - `abre.sh MUNDO CARPETA`: abre el juego con el mod convertido (`SALIDA/carry`). SimpleOres usa el mundo `SO1`.
-- `sim.py CASO`: SimpleOres. Casos: hornos, placas, soporte, abre, pistas, cofres, tijeras, arcos. Necesita `tra.py` y los que él carga.
+- `sim.py CASO`: SimpleOres. Casos: hornos, placas, soporte, abre, pistas, cofres, tijeras, arcos, cubo, cubo2, calabaza. Necesita `tra.py` y los que él carga.
 - `mas.py`, `bea.py`, `maq.py`, `arco.py`: MoreOres+ y Beautify.
 - `tanda.sh NOMBRES…`: convierte varios mods. `sincubo.sh` ya no hace falta.
 - `comprobar.py LAB MOD.smod --build`: comprobación de Android; nunca dos a la vez.

@@ -151,7 +151,7 @@ Si el mod entero está cerrado, sigue parado. Los arreglos sobre archivos del or
   del End no sale nunca, ver abajo).
 - **Vetas de tamaño 1 o 2:** no ponen ningún bloque, tampoco en Minecraft Java (misma fórmula; 0 de 20000 en la cuenta y
   0 de 64 en el juego). No es un fallo del conversor: se deja como el original y `informe.py` lo avisa.
-- **SimpleOres (CC0):** no compila. Usa otras librerías para sus números y para su cubo: 40 herramientas sin números.
+- **SimpleOres (CC0):** ya se convierte entero; ver el final de este archivo.
 - **Cierran el juego al arrancar y el examen no lo ve**, así que se quitan y se avisa: encantamientos con efectos del
   mod, recetas de tipo propio, propiedades repetidas y sonidos de aldeano que Minecraft no trae.
 - **Objetos falsos:** los dibujos sueltos (adornos de armadura) se tomaban por objetos; MoreOres+ traía 401.
@@ -245,3 +245,17 @@ clases, no por el nombre, y saca del código qué dispara, con qué fuerza, tama
 (con las librerías que lleva dentro del jar y su configuración por defecto) y apunta qué propiedades se piden para cada objeto.
 Lo leído a la antigua queda de respaldo. En MoreOres+ los dos coinciden en los números, y el nuevo ve además rareza, resistencia al
 fuego y material de adornos. En SimpleOres pasa de 0 a 40 herramientas y armaduras de 40.
+
+## Hornos, placas, cofres, pistas, arcos, tijeras y cubo (SimpleOres)
+
+`placas.py`, `tijeras.py` y `cubos.py` leen el alta del mod ejecutada en papel y dejan `piezas/*.json`; `codigo.py` añade el Rust de
+`comportamientos/` (`horno`, `placa`, `pista`, `arco_normal`, `tijeras`, `cubo`). Lo que no saben leer lo apuntan en `leido.json`.
+
+- **Probado en el juego (Linux):** velocidad de los hornos, placas (qué las pisa), cofres, pistas al señalar, arcos (daño, fuego, la muerte
+  cuenta como del jugador), tijeras (oveja, calabaza, colmena, dispensador…) y el cubo de cobre: agua, lava (se rompe al vaciarla), nieve
+  polvo, calderos, ordeñar y beber, seis bichos de agua con su nombre, de 16 en 16, dispensador, horno y quema a quien lo lleva con lava.
+- **Nieve polvo:** en Starling 0.9.3 mirar desde un mod (`clip`) da error al topar con ella; `cubo.rs` recorre la mirada a pasos.
+- **Minerales:** `mundo.py` sigue también las funciones propias del mod que dan de alta vetas (`overworld(clave)`). Antes estaño, mitril y
+  adamantio no salían. Si un mineral no queda en ningún bioma, el informe lo nombra. Vistos en el mundo los 8 bloques de mineral.
+- **Límites:** el cubo lleno no sale en creativo ni cuenta para logros; el arco no hace zoom.
+- **Sin leer aún:** lo que un mod añade al botín solo con código suelto (MoreOres+, `VanillaLootModifiers`); el informe lo avisa.
