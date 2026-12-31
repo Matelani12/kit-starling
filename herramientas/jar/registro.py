@@ -33,6 +33,15 @@ class Registro(Papel):
         if ref == "REF_newInvokeSpecial": o = Obj(c); s.llama(c, "<init>", d, o, x); return o
         if ref == "REF_invokeStatic": return s.llama(c, n, d, None, x)
         return s.llama(x[0].clase if isinstance(x[0], Obj) else c, n, d, x[0], x[1:])
+    MATERIAL = ("incorrectBlocksForDrops", "durability", "speed", "attackDamageBonus", "enchantmentValue", "repairItems")
+    normal = {}   # los objetos de Minecraft, para saber cuánto vale cada material suyo
+    def material(s, x):
+        if isinstance(x, Obj) and len(x.args) == 6: return x.args
+        if not (isinstance(x, Cosa) and (q := re.fullmatch(r"net/minecraft/world/item/ToolMaterial\.([A-Z]+)", x.que))): return None
+        t = "minecraft:" + {"WOOD": "wooden", "GOLD": "golden"}.get(q[1], q[1].lower()); e, p = s.normal.get(t + "_sword"), s.normal.get(t + "_pickaxe")
+        if not (e and p): return None   # la espada pega 3 más lo que suma su material
+        r = p["minecraft:tool"]["rules"]; d = next(float(m["amount"]) for m in e["minecraft:attribute_modifiers"] if m["type"] == "minecraft:attack_damage")
+        return (Cosa(r[0]["blocks"]), e["minecraft:max_damage"], float(r[1]["speed"]), d - 3.0, e["minecraft:enchantable"]["value"], Cosa(e["minecraft:repairable"]["items"]))
     def quien_hace(s, c):
         """Quien cumple una interfaz del mod (su configuración): el que se puede crear sin nada y no depende de otra librería."""
         if c not in s.hace:
@@ -57,6 +66,13 @@ class Registro(Papel):
         if n == "<init>" and u in ("Enum",): yo.args = a; return None
         if k in s.clases and isinstance(yo, Cosa) and (o := s.quien_hace(k)): return s.llama(o.clase, n, d, o, a)
         if isinstance(yo, Obj) and n in ("ordinal", "name", "toString") and len(yo.args) >= 2 and isinstance(yo.args[1], int): return yo.args[1] if n == "ordinal" else yo.args[0]
+        # Los números de un material, lo diga un `new ToolMaterial(...)` del mod o uno de Minecraft.
+        if u == "ToolMaterial" and n in s.MATERIAL and not a and (m := s.material(yo)): return m[s.MATERIAL.index(n)]
+        # El constructor de atributos devuelve lo que se le va sumando.
+        if u == "ItemAttributeModifiers" and n == "builder": return Cosa("atributos")
+        if u == "ItemAttributeModifiers$Builder" and isinstance(yo, Cosa) and yo.que == "atributos":
+            if n == "add": return Cosa("atributos", (*yo.args, a))
+            if n == "build": return yo
         if n == "clone" and isinstance(yo, list): return list(yo)
         if k == "java/lang/String" and isinstance(yo, str):
             if n in ("toLowerCase", "toUpperCase"): return yo.lower() if n[2] == "L" else yo.upper()

@@ -47,11 +47,12 @@ def crea(f, clase):
     return f[ini:fin]
 def etiqueta(x, tipo, ns):
     """`#mod:cosa` de un campo TagKey, si esa etiqueta existe."""
-    if x[1].startswith("net/minecraft/"): return "#minecraft:" + x[2].lower()
+    if x[1].startswith("net/minecraft/"): return "#minecraft:" + x[2].lower().replace("mineable_with_", "mineable/")
     s = next((y[1] for y in valor.get(x[1:3], []) if y[0] == "s"), x[2].lower()); s = s if ":" in s else f"{ns}:{s}"
     for a in (s, "c:" + s.split(":")[1]):
         if (carry/f"data/{a.split(':')[0]}/tags/{tipo}/{a.split(':')[1]}.json").is_file(): return "#" + a
 def traduce_etiqueta(x, tipo, ns):   # lo mismo, de un valor ejecutado en papel
+    if isinstance(x, Cosa) and x.que.startswith("#"): return x.que
     if isinstance(x, Cosa) and "." in x.que: return etiqueta(("c", *x.que.rsplit(".", 1), ""), tipo, ns)
     s = R.nombre(x)
     return next(("#" + a for a in (s, "c:" + s.split(":")[1]) if (carry/f"data/{a.split(':')[0]}/tags/{tipo}/{a.split(':')[1]}.json").is_file()), None) if s else None
@@ -143,8 +144,8 @@ def hacer(i, f):
         if x[2] == "fireResistant": c["minecraft:damage_resistant"] = {"types": "#minecraft:is_fire"}
         elif x[2] == "rarity" and antes[0] == "c": c["minecraft:rarity"] = antes[2].lower()
         elif x[2] == "stacksTo" and antes[0] == "n": c["minecraft:max_stack_size"] = antes[1]
-        elif x[2] == "durability" and antes[0] == "n" and not (mat or arm): c |= {"minecraft:max_damage": antes[1], "minecraft:damage": 0, "minecraft:max_stack_size": 1}
-        elif x[2] == "enchantable" and antes[0] == "n": c["minecraft:enchantable"] = {"value": max(1, antes[1])}
+        elif x[2] == "durability" and antes[0] == "n" and antes[1] > 0 and not (mat or arm): c |= {"minecraft:max_damage": antes[1], "minecraft:damage": 0, "minecraft:max_stack_size": 1}
+        elif x[2] == "enchantable" and antes[0] == "n" and antes[1] > 0: c["minecraft:enchantable"] = {"value": max(1, antes[1])}
         elif x[2] == "repairable" and antes[0] == "r" and antes[1]: c["minecraft:repairable"] = {"items": antes[1]}
         elif x[2] == "trimMaterial" and antes[0] == "r" and antes[1]: c["minecraft:provides_trim_material"] = antes[1]
         elif x[2] == "component" and antes[0] == "t": c["minecraft:tool"] = normal[antes[1]]["minecraft:tool"]
@@ -240,12 +241,54 @@ def comer(i, o):
         t = [v for k, v in o.campos.items() if isinstance(v, int) and re.search("burn|fuel", k, re.I)]
         if len(t) == 1 and t[0] > 0: c["minecraft:cooking_fuel"] = {"burn_time": t[0], "speed_multiplier": 1.0}
     return c, sobra
-P, B, propias = con_librerias(jar); R = Registro(P, B); sobras, sin_comer = {}, {}
+# Lo que el alta pone hecho con `.attributes(...)` y `.component(...)`: herramientas propias. O se entiende entero o no se pone.
+def campo(x, clase):
+    if isinstance(x, Cosa) and (m := re.search(r"/%s\.(\w+)$" % clase, x.que)): return m[1].lower()
+def atributos(x):
+    r = []
+    for attr, m, hueco in x.args:
+        t, s = campo(attr, "Attributes"), campo(hueco, "EquipmentSlotGroup")
+        ident, cuanto, op = m.args
+        ident = R.nombre(ident) or (lambda b: b and "minecraft:" + b.removesuffix("_id"))(campo(ident, "Item")); op = campo(op, "AttributeModifier\\$Operation")
+        if not (t and s and ident and op and isinstance(cuanto, float)): return None
+        r.append({"type": "minecraft:" + t, "amount": red(cuanto), "id": ident, "operation": op, "slot": s})
+    return r
+def bloques(x):
+    if isinstance(x, Cosa) and x.que.endswith(".getOrThrow"): return traduce_etiqueta(x.args[-1], "block", "")
+def herramienta_puesta(x):
+    lista, rapido, dano, creativo = x.args
+    lista = () if lista.que.endswith(".emptyList") else lista.args if lista.que.endswith("List.of") else None
+    if lista is None or (len(lista) == 1 and isinstance(lista[0], list)): return None
+    reglas = []
+    for r in lista:
+        n = r.que.rsplit(".", 1)[-1]; b = bloques(r.args[0])
+        if not b or n not in ("deniesDrops", "minesAndDrops", "overrideSpeed"): return None
+        reglas.append({"blocks": b} | ({"correct_for_drops": n == "minesAndDrops"} if n != "overrideSpeed" else {}) | ({"speed": float(f"{r.args[1]:.8g}")} if len(r.args) > 1 else {}))
+    return {"rules": reglas} | ({"default_mining_speed": red(rapido)} if rapido != 1 else {}) | ({"damage_per_block": dano} if dano != 1 else {}) | ({} if creativo else {"can_destroy_blocks_in_creative": False})
+def puestos(i, o):
+    c = {}
+    for n, a in [y for p in (o.args if isinstance(o, Obj) else ()) if isinstance(p, Obj) for y in p.campos.get("pasos", [])]:
+        que = a[0].que.rsplit("/", 1)[-1] if n == "component" and a and isinstance(a[0], Cosa) else ""; x = a[1] if que else None; v = clave = None
+        if n == "attributes": clave, v = "minecraft:attribute_modifiers", atributos(a[0]) if isinstance(a[0], Cosa) and a[0].que == "atributos" else None
+        elif que == "DataComponents.TOOL" and isinstance(x, Obj) and x.clase.endswith("/Tool") and len(x.args) == 4: clave, v = "minecraft:tool", herramienta_puesta(x)
+        elif que == "DataComponents.TOOL": continue   # el de las tijeras se lee aparte
+        elif que == "DataComponents.WEAPON":
+            clave = "minecraft:weapon"
+            if isinstance(x, Obj) and x.args: v = ({"item_damage_per_attack": x.args[0]} if x.args[0] != 1 else {}) | ({"disable_blocking_for_seconds": red(x.args[1])} if len(x.args) > 1 and x.args[1] else {})
+        elif n == "repairable" and (e := traduce_etiqueta(a[0], "item", "")): clave, v = "minecraft:repairable", {"items": e}
+        elif n == "repairable": clave = "minecraft:repairable"
+        elif n in ("durability", "enchantable") and not (a and isinstance(a[0], int) and a[0] > 0): clave = "minecraft:max_damage" if n == "durability" else "minecraft:enchantable"
+        else: continue
+        if v is None: sin_puesto.setdefault(i, set()).add(clave)
+        else: c[clave] = v
+    return c
+P, B, propias = con_librerias(jar); R = Registro(P, B); R.normal = normal; sobras, sin_comer, sin_puesto = {}, {}, {}
 todos = R.todo(propias)
 for i, o in todos.items():
     if i not in objetos: continue
     v = hechos.get(i, (None, {}))
     if h := hacer(i, fichas_de(o)): v = hechos[i] = h[0] or v[0], v[1] | h[1]
+    if p := puestos(i, o): v = hechos[i] = v[0], v[1] | p
     c, sobra = comer(i, o)
     if sobra: sobras[i] = sobra
     if c: hechos[i] = v[0], v[1] | c
@@ -265,5 +308,5 @@ for i, p in objetos.items():
     if i in sobras: p.write_text(json.dumps(d | {"crafting_remainder": sobras[i]}, indent=1) + "\n", encoding="utf-8")
     n = i.split(":")[1]
     if d["template"] == "minecraft:stick" and (any(n.endswith("_" + t) for t in TIPOS) or any(n.endswith("_" + t) for t in PIEZA)): sin.append(i)
-(out/"objetos.json").write_text(json.dumps({"hechos": len(hechos), "falsos": len(falsos), "sin": sorted(sin), "comida": sum("minecraft:food" in (leer(p).get("components") or {}) for p in objetos.values()), "sin_comer": {i: sorted(v) for i, v in sorted(sin_comer.items())}}))
+(out/"objetos.json").write_text(json.dumps({"hechos": len(hechos), "falsos": len(falsos), "sin": sorted(sin), "sin_puesto": {i: sorted(v) for i, v in sorted(sin_puesto.items()) if i in objetos}, "comida": sum("minecraft:food" in (leer(p).get("components") or {}) for p in objetos.values()), "sin_comer": {i: sorted(v) for i, v in sorted(sin_comer.items())}}))
 print(f"objetos: {len(objetos)}; con sus números {sum(1 for t, _ in hechos.values() if t)}; con algún dato más {sum(1 for t, _ in hechos.values() if not t)}; falsos quitados {len(falsos)}; herramientas sin números {len(sin)}: {sin[:5]}")
