@@ -114,4 +114,11 @@ Falta:
    (d) tartas y platos por raciones; (e) tabla de cortar y cuchillos; (f) olla, sartén y fogón; (g) armarios, cestas y tatamis;
    (h) mods que dependen de otro mod (Rustic Delight se para: busca objetos y modelos de Farmer's Delight).
 
+Ejemplo para aprender: el usuario dio el código de su port personal de Twilight Forest 4.17.2 (`twilightforest-codigo-4.17.2.tgz`, 31-12-2026).
+No está en el repositorio ni debe subirse; en el laboratorio, `lab/ejemplos/twilight` (si falta, pedírselo). Es solo para consultar:
+- `twilightforest-starling/src/mobs`: criaturas (el juego las construye copiando otra de Minecraft con `sunrise/entity_type`, y aquí se les pone su
+  mente, ataques y jefes); `client/mobs`, `models`: sus dibujos y animaciones; `worldgen`: dimensión, biomas y estructuras; `items`, `blocks`.
+- `bin/convert.py`, `mobs.py`, `worldgen.py`, `anim.py`: cómo se pasó cada cosa de Java; `oracle26`: mide el mod original para comparar.
+- Para el conversor sirve sobre todo para **criaturas propias**, que hoy no sabe hacer (después de Farmer's Delight).
+
 Límites conocidos: el cubo lleno no sale en creativo ni cuenta para logros; el arco no hace zoom.
