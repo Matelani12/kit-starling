@@ -23,3 +23,6 @@ Android: bajar el NDK r28c a `lab/ndk`, `preparar_android.sh` una vez y luego `c
 - `tanda.sh NOMBRES…`: convierte varios mods. `sincubo.sh` ya no hace falta.
 - `comprobar.py LAB MOD.smod --build`: comprobación de Android; nunca dos a la vez.
 - `MODS.md`: los mods de prueba, con versión y licencia.
+- `ENCARGO.md`: reglas comunes para los agentes; va en la raíz del laboratorio y cada encargo empieza por leerlo.
+- `jp.sh CARPETA CLASE [MÉTODO]` (código de una clase, limpio) y `tanda.sh NOMBRES` (convierte varios mods a la vez).
+- Pruebas sueltas de Farmer's Delight: `caida.py`, `esteras.py`, `come1.py`, `pollo.py`, `verfd.py`, `fotofd.py`.

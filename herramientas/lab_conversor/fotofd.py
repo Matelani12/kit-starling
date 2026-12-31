@@ -1,0 +1,5 @@
+exec(open('/home/user/lab/scripts/tartas.py').read().split("def plato(")[0])
+sala(); cmd('gamemode creative'); cmd('time set noon'); cmd('clear @s')
+for i in range(4): cmd(f'setblock {27+i} 150 42 {M}apple_pie[bites={i}]')
+for i in range(4): cmd(f'setblock {27+i} 150 41 {M}roast_chicken_block[servings={4-i}]')
+cmd('tp @s 29 150.6 43.9 180 50'); time.sleep(12); foto('raciones')
