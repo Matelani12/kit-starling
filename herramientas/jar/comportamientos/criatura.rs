@@ -1,7 +1,7 @@
 //! Criaturas propias: variante y trofeo al nacer (guardados en la entidad y enviados al cliente), tamaño, huevo, cubo y,
 //! en las que nadan, moverse por el agua y ahogarse fuera. Las tablas las escribe `criaturas.py` del código del mod.
 use mod_api::{
-    BlockMetadata,
+    BlockMetadata, MobSpawnPositionCheckEvent, SpawnCheck,
     AttachmentCodec, AttachmentDescriptor, AttachmentKey, AttachmentSyncCodec, BlockPos, BlockUpdateFlags, CodecContext, Compound,
     EntityInteractEvent, EntityJoinLevelEvent, EntityPart, EntityRef, EntitySizeEvent, EntityTypeKey, EquipmentSlot, Flow, Goal, GoalContext,
     GoalFlags, Hand, Heightmap, Holder, Host, HostBlockStates, HostSide, InteractionResult, ItemPart, ItemStack, LevelRef, LivingBreatheEvent,
@@ -24,6 +24,7 @@ pub struct Criatura {
     pub vida_trofeo: f32,
     pub huevo: &'static str,
     pub cubo: &'static str,
+    pub atributos: &'static [(&'static str, f64)],
     pub variantes: &'static [Variante],
 }
 
@@ -89,7 +90,7 @@ pub fn registrar(r: &mut dyn Registrar, todas: &'static [Criatura]) {
     for c in todas {
         // La plantilla puede no traer `scale`: hace falta para marcar al trofeo y que se vuelva a pedir su tamaño.
         // Solo admite añadidos un tipo con juego de atributos declarado en código.
-        if c.nada && r.declare_entity_attributes(c.id, "minecraft:wandering_trader", Vec::new()).is_ok() {
+        if c.nada && r.declare_entity_attributes(c.id, "minecraft:wandering_trader", c.atributos.iter().map(|(k, v)| ((*k).to_owned(), *v)).collect()).is_ok() {
             let _ = r.modify_entity_attributes(c.id, vec![("minecraft:scale".to_owned(), Some(1.0))]);
         }
         if c.nada {
@@ -98,7 +99,7 @@ pub fn registrar(r: &mut dyn Registrar, todas: &'static [Criatura]) {
             let _ = r.register_spawn_placement(
                 clave,
                 Some(SpawnPlacementType::InWater),
-                Some(Heightmap::MotionBlockingNoLeaves),
+                Some(Heightmap::OceanFloor),
                 Arc::new(en_agua),
                 SpawnPlacementOperation::Replace,
             );
@@ -117,6 +118,13 @@ pub fn registrar(r: &mut dyn Registrar, todas: &'static [Criatura]) {
 fn en_agua(_: EntityTypeKey, cx: &mut dyn SpawnPlacementContext, motivo: SpawnReason, p: BlockPos) -> bool {
     motivo != SpawnReason::Natural && motivo != SpawnReason::ChunkGeneration
         || cx.level().block_name(p) == "minecraft:water" && cx.level().block_name(BlockPos { y: p.y + 1, ..p }) == "minecraft:water"
+}
+
+/// La comprobación de `Mob` rechaza nacer dentro de un líquido; los peces de Minecraft la cambian, y estas también.
+pub fn sitio(event: &mut MobSpawnPositionCheckEvent<'_>) {
+    if cual(event.kind).is_some_and(|c| c.nada) {
+        *event.result = SpawnCheck::Succeed;
+    }
 }
 
 struct Cuerpo;

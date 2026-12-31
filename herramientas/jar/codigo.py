@@ -238,6 +238,7 @@ GANCHOS = {"server_tick": "host: &mut dyn mod_api::ServerHost, _: &mut mod_api::
     "entity_tick_post": "host: mod_api::HostSide<'_>, event: &mut mod_api::EntityTickPostEvent<'_>",
     "entity_join_level": "host: &mut dyn mod_api::ServerHost, event: &mut mod_api::EntityJoinLevelEvent<'_>) -> mod_api::Flow",
     "entity_size": "host: &dyn mod_api::Host, event: &mut mod_api::EntitySizeEvent<'_>",
+    "mob_spawn_position_check": "_: &dyn mod_api::Host, event: &mut mod_api::MobSpawnPositionCheckEvent<'_>",
     "living_breathe": "host: &mut dyn mod_api::ServerHost, event: &mut mod_api::LivingBreatheEvent",
     "entity_interact": "host: mod_api::HostSide<'_>, event: &mut mod_api::EntityInteractEvent<'_>) -> Option<mod_api::InteractionResult",
     "living_entity_use_item_start": "host: mod_api::HostSide<'_>, event: &mut mod_api::LivingEntityUseItemStartEvent) -> mod_api::Flow",

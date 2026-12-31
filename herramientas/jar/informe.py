@@ -205,6 +205,13 @@ for r, que in ALTA:
         q = [n for n in q if n[:-6].rsplit("/", 1)[-1].removeprefix("Abstract") not in nombres]
     if "señalar" in que and leido.get("pistas") and solo_reparte(): continue
     if q: lineas.append(f"{que} ({', '.join(sorted({x.rsplit('/', 1)[-1][:-6].split('$')[0] for x in q})[:3])})")
+# Sus criaturas (criaturas.py): cuántas van y qué les falta.
+if (out/"criaturas.json").is_file() and (cr := json.loads((out/"criaturas.json").read_text()))["criaturas"]:
+    if not cr["dejadas"]: lineas = [l for l in lineas if not l.startswith("criaturas o vehículos propios")]
+    lineas.append(f"criaturas: {len(cr['criaturas'])} nacen con su talla, vida, huevo, variantes y aparición; se mueven como peces o como la plantilla de Minecraft, sin su comportamiento propio (bancos, ataques, cebo, cría), sin desaparecer al alejarse y sin botín extra de trofeo" + "".join(f"; {k}: {v}" for k, v in sorted(cr["dejadas"].items())))
+    nv = sum(a.startswith("variante ") for a in cr["avisos"]); resto = [a for a in cr["avisos"] if not a.startswith("variante ")]
+    if nv: lineas.append(f"{nv} variantes de criatura no salen solas: su condición de aparición no se sabe expresar")
+    if resto: lineas.append(f"avisos de criaturas: {'; '.join(resto[:6])}")
 # El dibujo de sus criaturas (modelos.py).
 if (out/"modelos.json").is_file():
     md = json.loads((out/"modelos.json").read_text()); v = collections.defaultdict(list)

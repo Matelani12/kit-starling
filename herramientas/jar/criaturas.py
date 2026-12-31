@@ -58,8 +58,12 @@ class Lector(Registro):
     def raro(s, op, com, num, p, v, c):
         if op == "getstatic" and (m := re.search(r"Field (net/minecraft/\S+?/(?:Attributes|SoundEvents|Biomes))\.(\w+):", com)):
             p.append(Cosa(f"{m[1].rsplit('/', 1)[-1]}.{m[2]}")); return None
+        # Los números que el código pide a la configuración (pesos y cantidades de aparición): los de por defecto.
+        if op == "getfield" and "Config" in com and (m := re.search(r"Field ([\w/$]+)\.(\w+):[IFDZ]$", com.strip())) and (m[1], m[2]) in config:
+            p.pop(); p.append(config[(m[1], m[2])]); return None
         return super().raro(op, com, num, p, v, c)
 
+config = {}
 P, B, propias = con_librerias(jar); R = Lector(P, B)
 def llama(c, n, d, yo=None, args=()):
     R.pasos = 0
@@ -91,7 +95,6 @@ def sonido_de(x):
             if r := sonido_de(y): return r
 
 # Los números de la configuración por defecto, por nombre.
-config = {}
 for c in propias:
     if "Config" in c and ("<init>", "()V") in P[c]["metodos"]:
         try: config |= {(c, k): v for k, v in R.crear(c, "()V").campos.items()}
@@ -251,13 +254,13 @@ def variante(v):
     return f"criatura::Variante {{ id: {R_(v['id'])}, sale: &[{sale}] }}"
 if criaturas:
     filas = "".join(f"""            criatura::Criatura {{ id: {R_(c['id'])}, nada: {R_(c['nada'])}, tam: [{F(c['tam'][:2])}], tam_trofeo: [{F(c['tam_trofeo'][:2])}],
-                prob_trofeo: {float((c['trofeo'] or (0, 0))[0])}, vida_trofeo: {float((c['trofeo'] or (0, 0))[1])}, huevo: {R_(c['huevo'])}, cubo: {R_(c['cubo'])},
+                prob_trofeo: {float((c['trofeo'] or (0, 0))[0])}, vida_trofeo: {float((c['trofeo'] or (0, 0))[1])}, huevo: {R_(c['huevo'])}, cubo: {R_(c['cubo'])}, atributos: &[{", ".join(f"({R_(k)}, {float(v)})" for k, v in c['atributos'].items())}],
                 variantes: &[{", ".join(map(variante, c['variantes']))}] }},
 """ for c in criaturas)
     escribir(salida/"piezas/criatura.json", {"modulo": "criatura", "nombre": "Criatura", "cuenta": len(criaturas),
         "partes": "        static CRIATURAS: &[criatura::Criatura] = &[\n" + filas + "        ];\n        criatura::registrar(r, CRIATURAS);",
         "ganchos": {"entity_join_level": "criatura::llega(host, event)", "entity_size": "criatura::medida(host, event);",
-            "living_breathe": "criatura::respira(host, event);", "entity_interact": "criatura::tocar(host, event)",
+            "living_breathe": "criatura::respira(host, event);", "mob_spawn_position_check": "criatura::sitio(event);", "entity_interact": "criatura::tocar(host, event)",
             "living_entity_use_item_start": "criatura::no_bebe(host, event)"}})
 (salida/"criaturas.json").write_text(json.dumps({"criaturas": criaturas, "dejadas": dejadas, "avisos": sorted(avisos), "marcas": sorted(marcas), "entradas": sorted(entradas)}, ensure_ascii=False, indent=1))
 print("criaturas:", len(criaturas), "variantes", sum(len(c["variantes"]) for c in criaturas), "apariciones", puestas, "cubos", sum(bool(c["cubo"]) for c in criaturas), "huevos", sum(bool(c["huevo"]) for c in criaturas), ("dejadas " + str(dejadas)) if dejadas else "")

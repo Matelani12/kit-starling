@@ -23,12 +23,12 @@ if FASE == 'vuelve':
         cmd('kill @e[type=item]'); cmd(f'damage {sel} 100 minecraft:player_attack by @s'); time.sleep(.6)
         print('  suelta', c('data get entity @e[type=item,limit=1,sort=nearest,nbt={Item:{id:"' + t['id'] + '"}}] Item')[-150:]); cmd(f'execute as {sel} run tp @s 40 150 40')
     # Aparición natural: se va a biomas donde el mod las pone y se cuenta lo que hay.
-    cmd('difficulty easy'); cmd('gamemode spectator'); cmd('gamerule spawn_mobs true')
+    cmd('difficulty easy'); cmd('gamemode creative'); cmd('gamerule spawn_mobs true')
     for b in ('minecraft:warm_ocean', 'minecraft:ocean', 'minecraft:river'):
         r = c(f'locate biome {b}'); m = re.search(r'\[(-?\d+), (-?\d+|~), (-?\d+)\]', r)
         if not m: print(b, 'no se encuentra', r[:100]); continue
         cmd(f'tp @s {m[1]} 70 {m[3]} 0 45'); time.sleep(8); cmd('tick rate 200'); time.sleep(25); cmd('tick rate 20'); time.sleep(3)
-        print('natural', b, {t['id'].split(':')[1]: k for t in F if (k := n(f'@e[type={t["id"]},distance=..160,tag=!g]'))})
+        print('natural', b, {t['id'].split(':')[1]: k for t in F if (k := n(f'@e[type={t["id"]},distance=..160,tag=!g]'))}, 'peces de Minecraft', n('@e[type=minecraft:cod,distance=..160]') + n('@e[type=minecraft:salmon,distance=..160]') + n('@e[type=minecraft:tropical_fish,distance=..160]'), 'criaturas', n('@e[type=minecraft:cow,distance=..160]') + n('@e[type=minecraft:sheep,distance=..160]') + n('@e[type=minecraft:pig,distance=..160]'))
     raise SystemExit
 sala(); cmd('gamerule mob_drops true'); cmd('gamerule random_tick_speed 0')
 print('TABLA id vida(obj) normal trofeo variante')
