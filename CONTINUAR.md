@@ -128,4 +128,13 @@ No está en el repositorio ni debe subirse; en el laboratorio, `lab/ejemplos/twi
 - `bin/convert.py`, `mobs.py`, `worldgen.py`, `anim.py`: cómo se pasó cada cosa de Java; `oracle26`: mide el mod original para comparar.
 - Para el conversor sirve sobre todo para **criaturas propias**, que hoy no sabe hacer (después de Farmer's Delight).
 
+Segundo ejemplo, dado por el usuario: su port de More Crustacean 1.2.1 (White_Heket) con el `.jar` original de Fabric 1.20. Tampoco se sube
+(el mod es CC-BY-NC-SA: solo consultar); en el laboratorio, `lab/ejemplos/crustaceos` (si falta, pedírselo). Enseña:
+- `port/mod-port/tools/gen_content.py`: pasa modelos `.geo.json` de GeckoLib a Rust; `src/crabs.rs`, `behaviour.rs`: tabla de criaturas, objetivos,
+  excavar, mudar, bailar; `GUIA-NUEVO-MOD.md`: trampas que solo se ven en el juego.
+- Starling trae su GeckoLib (`starling/extras/libraries/geckolib`): mirar si un mod convertido puede usarla antes de escribir otra.
+- El original no se convierte tal cual: es de Minecraft 1.20, con nombres intermedios (`class_1234`) y formatos antiguos.
+Trampas ya vistas allí: una criatura copiada de otra puede perder su vida máxima al recargar (volver a ponerla en `entity_join_level`); no
+devolver vida a la que se cargó muriéndose; las claves de botín antiguas no dan error, simplemente no hacen nada.
+
 Límites conocidos: el cubo lleno no sale en creativo ni cuenta para logros; el arco no hace zoom.
