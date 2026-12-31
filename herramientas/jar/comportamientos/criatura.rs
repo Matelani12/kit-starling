@@ -4,7 +4,7 @@ use mod_api::{
     BlockMetadata, Despawn, LightLayer, LivingDropsEvent, MobDespawnEvent, MobSpawnPositionCheckEvent, SpawnCheck,
     AttachmentCodec, AttachmentDescriptor, AttachmentKey, AttachmentSyncCodec, BlockPos, BlockUpdateFlags, CodecContext, Compound,
     EntityInteractEvent, EntityJoinLevelEvent, EntityPart, EntityRef, EntitySizeEvent, EntityTypeKey, EquipmentSlot, Flow, Goal, GoalContext,
-    GoalFlags, Hand, Heightmap, Holder, Host, HostBlockStates, HostSide, InteractionResult, ItemPart, ItemStack, LevelRef, LivingBreatheEvent,
+    GoalFlags, GoalSpec, Hand, Heightmap, Holder, Host, HostBlockStates, HostSide, InteractionResult, ItemPart, ItemStack, LevelRef, LivingBreatheEvent,
     LivingEntityUseItemStartEvent, PlayerRef, RegisterGoalsEvent, Registrar, ServerHost, SpawnPlacementContext, SpawnPlacementOperation,
     SpawnPlacementType, SpawnReason, Tag, UseOnEvent,
 };
@@ -54,6 +54,8 @@ pub struct Criatura {
     pub lejos: f64,
     pub atributos: &'static [(&'static str, f64)],
     pub variantes: &'static [Variante],
+    /// (es de elegir a quién ataca, orden, meta), de su `registerGoals`. `None`: se queda con las de la plantilla.
+    pub metas: Option<fn() -> Vec<(bool, i32, GoalSpec)>>,
 }
 
 #[derive(Clone, Default)]
@@ -373,6 +375,9 @@ fn poner(host: &mut dyn ServerHost, e: EntityRef, c: &Criatura, v: Estado) {
 pub fn llega(host: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
     let Some(c) = cual(event.kind) else { return Flow::Continue };
     let e = event.subject;
+    if let Some(metas) = c.metas {
+        piensa(host, e, c.id, metas());
+    }
     let suelta = SUELTAS.lock().unwrap_or_else(PoisonError::into_inner).take();
     let ya = DATOS.get().and_then(|d| d.get_existing(host, Holder::Entity(e.id()), |x| x.is_some()).ok()).unwrap_or(false);
     if event.loaded_from_disk || ya {
@@ -390,6 +395,23 @@ pub fn llega(host: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) ->
     };
     poner(host, e, c, v);
     Flow::Continue
+}
+
+/// Quita las metas de la plantilla y pone las suyas. No se guardan con el mundo: hace falta también al volver a cargarlo.
+fn piensa(host: &mut dyn ServerHost, e: EntityRef, id: &str, metas: Vec<(bool, i32, GoalSpec)>) {
+    let Some(m) = host.mob(e) else { return };
+    for g in m.goals(host).unwrap_or_default() {
+        m.remove_goal(host, g.id);
+    }
+    for g in m.target_goals(host).unwrap_or_default() {
+        m.remove_target_goal(host, g.id);
+    }
+    for (objetivo, orden, meta) in metas {
+        let puesta = if objetivo { m.add_target_goal(host, orden, &meta) } else { m.add_goal(host, orden, &meta) };
+        if !puesta {
+            eprintln!("criatura: {id} no admite {meta:?}");
+        }
+    }
 }
 
 /// El trofeo suelta de más lo que su tabla le daba de más.
