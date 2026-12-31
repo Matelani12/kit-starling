@@ -204,8 +204,8 @@ fn suena(host: &mut dyn ServerHost, nivel: LevelRef, p: [i32; 3], sonido: &str, 
     nivel.game_event(host, suceso, centro(p), GameEventContext { source_entity: quien, affected_state: None });
 }
 
-/// La nieve polvo que se mira. `clip` no la ve (Starling 0.9.3 la da por hueca), así que se recorre la mirada a pasos
-/// cortos hasta el primer bloque que sí ve.
+/// La nieve polvo que se mira. `clip` da error al llegar a ella (Starling 0.9.3), así que se recorre la mirada a
+/// pasos cortos hasta el primer bloque que sí ve.
 fn nieve_mirada(host: &dyn Host, nivel: LevelRef, ojos: [f64; 3], mira: [f64; 3], tope: f64) -> Option<([i32; 3], BlockFace)> {
     let en = |d: f64| [0, 1, 2].map(|i| (ojos[i] + mira[i] * d).floor() as i32);
     let mut antes = en(0.0);
@@ -424,8 +424,8 @@ impl Cubo {
         let hasta = [ojos[0] + mira[0] * alcance, ojos[1] + mira[1] * alcance, ojos[2] + mira[2] * alcance];
         let vacio = vacio_del_todo(cubo);
         let liquidos = if vacio { ClipFluid::SourceOnly } else { ClipFluid::None };
-        let ve = match nivel.clip(host, ojos, hasta, ClipBlock::Outline, liquidos, CollisionContext::Entity(entidad)).ok()? {
-            ClipOutcome::Hit(g) if !g.miss => Some((g.block, g.face, (0..3).map(|i| (g.location[i] - ojos[i]).powi(2)).sum::<f64>().sqrt())),
+        let ve = match nivel.clip(host, ojos, hasta, ClipBlock::Outline, liquidos, CollisionContext::Entity(entidad)) {
+            Ok(ClipOutcome::Hit(g)) if !g.miss => Some((g.block, g.face, (0..3).map(|i| (g.location[i] - ojos[i]).powi(2)).sum::<f64>().sqrt())),
             _ => None,
         };
         let nieve = nieve_mirada(host, nivel, ojos, mira, ve.map_or(alcance, |v| v.2));
