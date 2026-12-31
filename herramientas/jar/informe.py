@@ -63,7 +63,16 @@ maq = json.loads((out/"maquinas.json").read_text()) if (out/"maquinas.json").is_
 for m in maq: hecho[m["bloque"].split(":")[1]] |= {"useWithoutItem", "newBlockEntity", "getAnalogOutputSignal", "tick", "neighborChanged"}   # de maquinas.py
 mac = json.loads((out/"macetas.json").read_text()) if (out/"macetas.json").is_file() else []
 for m in mac: hecho[m["bloque"].split(":")[1]] |= {"useItemOn", "useWithoutItem", "newBlockEntity", "playerWillDestroy"}   # de macetas.py
+oll = json.loads((out/"ollas.json").read_text()) if (out/"ollas.json").is_file() else {"ollas": [], "fuera": {}}   # de ollas.py
+for m in oll["ollas"]: hecho[m["bloque"].split(":")[1]] |= {"useItemOn", "newBlockEntity", "getAnalogOutputSignal", "updateShape", "animateTick", "tick", "affectNeighborsAfterRemoval", "getStateForPlacement"}
+fog = json.loads((out/"fogones.json").read_text()) if (out/"fogones.json").is_file() else {}   # de fogones.py
+for b in fog.get("clases", {}): hecho[b.split(":")[1]] |= {"useItemOn", "newBlockEntity", "getStateForPlacement", "animateTick", "tick", "updateShape", "setPlacedBy", "stepOn", "affectNeighborsAfterRemoval"}
+tab = json.loads((out/"tablas.json").read_text()) if (out/"tablas.json").is_file() else {"tablas": [], "fuera": {}}   # de tablas.py
+for m in tab["tablas"]: hecho[m["bloque"].split(":")[1]] |= {"useItemOn", "newBlockEntity", "getAnalogOutputSignal", "updateShape", "canSurvive", "affectNeighborsAfterRemoval"}
 trad = json.loads((out/"traducido.json").read_text()) if (out/"traducido.json").is_file() else {}; hecho_obj = collections.defaultdict(set)   # de traduce.py
+for x in fog.get("sarten", []):
+    ns, n = x["bloque"].split(":")   # la sartén también es un objeto con lo suyo (salvo la barra de lo que falta y la animación)
+    if x.get("mano") and (c := trad.get("clases", {}).get(f"item:{n}")): hecho_obj[c.replace("/", ".")] |= {"use", "useOn", "getUseDuration", "releaseUsing", "finishUsingItem"}
 quedan = {(k.split(":")[1], trad["clases"].get(f"{k.split(':')[0]}:{n}")) for k, v in trad.get("no", {}).items() for n in v}
 for que, i, ms in trad.get("hecho", []) + [[q, i, [m]] for q, i, m in trad.get("vacias", [])]:
     i = i.split(":")[1]
@@ -78,6 +87,11 @@ fuego = carry/"data/neoforge/data_maps/block/flammable.json"   # de materiales.p
 for i, a in altas.items():
     if fuego.is_file() and a.get("arde"): hecho[i] |= {"isFlammable", "getFlammability"}
 leido = json.loads((out/"leido.json").read_text()) if (out/"leido.json").is_file() else {}   # de placas.py
+for i, c in leido.get("clases", {}).items():   # la clase de los bloques que se dan de alta en un bucle
+    if (carry/f"data/{i.split(':')[0]}/sunrise/block/{i.split(':')[1]}.json").is_file() and not (altas.get(i.split(":")[1]) or {}).get("clase"): altas[i.split(":")[1]] = {**(altas.get(i.split(":")[1]) or {}), "clase": c}
+for k, c in trad.get("clases", {}).items():   # las plantas que traduce.py ha creado con su fábrica: su clase de verdad
+    n = k.split(":")[1]
+    if k.startswith("block:") and any(carry.glob(f"data/*/sunrise/block/{n}.json")): altas[n] = {**(altas.get(n) or {}), "clase": c}
 for p in (out/"piezas").glob("*.json"):   # de cubos.py, tijeras.py, placas.py: los que nombran en su alta
     x = json.loads(p.read_text())
     for que, i in re.findall(r'\b(block|item)_key\("((?!minecraft:)[^":]+:[^"]+)"\)', x["partes"]):
@@ -123,10 +137,19 @@ hecho_ya = json.loads((out/"aldeas.json").read_text()) if (out/"aldeas.json").is
 if any(o["sonido"] for o in hecho_ya.get("oficios", [])): lineas.append("el sonido del aldeano al trabajar (con él, el mundo no abre a quien no tenga descargados los sonidos de Minecraft)")
 recortados = json.loads((out/"encantamientos.json").read_text()) if (out/"encantamientos.json").is_file() else {}   # de materiales.py
 if recortados: lineas.append(f"el efecto especial de {len(recortados)} encantamientos ({', '.join(sorted(recortados)[:4])})")
+botin_fuera = json.loads((out/"botin_fuera.json").read_text()) if (out/"botin_fuera.json").is_file() else {}   # de condiciones.py
+if botin_fuera: lineas.append(f"en el botín, lo que hace el código del mod con {', '.join(sorted(botin_fuera))}")
+if oll["fuera"]: lineas.append(f"{len(oll['fuera'])} recetas de la olla que aquí no pueden hacerse")
+if oll["ollas"]: lineas.append("de la olla: su libro de recetas, el dibujo y la barra del objeto lleno y su vapor propio")
+if tab["fuera"]: lineas.append(f"{len(tab['fuera'])} recetas de la tabla de cortar que aquí no pueden hacerse")
 ajenas = json.loads((out/"recetas_fuera.json").read_text()) if (out/"recetas_fuera.json").is_file() else {}   # de materiales.py
 for m in maq: ajenas.pop(m["tipo_receta"], None)
 for k, v in ajenas.items(): lineas.append(f"{len(v)} recetas de su máquina `{k}`")
 objetos = json.loads((out/"objetos.json").read_text()) if (out/"objetos.json").is_file() else {}   # de objetos.py
+if v := objetos.get("sin_comer"): lineas.append(f"{len(v)} comidas o bebidas sin algo de lo que hacen al tomarlas ({'; '.join(f'{i}: {chr(44).join(x)}' for i, x in list(v.items())[:6])})")
+if (out/"efectos.json").is_file():
+    for i, x in json.loads((out/"efectos.json").read_text())["fuera"].items(): lineas.append(f"efecto {i}: {x}")
+if v := objetos.get("sin_puesto"): lineas.append(f"{len(v)} objetos sin algo que el mod les pone por código ({'; '.join(f'{i}: {chr(44).join(x)}' for i, x in list(v.items())[:6])})")
 if objetos.get("sin"): lineas.append(f"{len(objetos['sin'])} herramientas o armaduras sin sus números ({', '.join(objetos['sin'][:4])}…)")
 inventadas = json.loads((out/"texturas.json").read_text()) if (out/"texturas.json").is_file() else []   # de texturas.py
 if inventadas: lineas.append(f"{len(inventadas)} texturas que el mod no trae, inventadas por parecido ({', '.join(x[0] for x in inventadas[:4])}): míralas")
@@ -137,6 +160,7 @@ elif not leido.get("cofres") and (v := sorted(n.rsplit("/", 1)[-1][:-6] for n, d
     lineas.append(f"cosas que añade por código a cofres u otras tablas de botín, que no se han sabido leer (mira {algunos(v)})")
 if v := leido.get("pistas_sin_texto"): lineas.append(f"líneas del texto de ayuda de {len(v)} objetos, que no se han sabido leer ({algunos(v)})")
 if biomas.get("sin"): lineas.append(f"{biomas['sin']} cambios en los biomas que no se han sabido leer")
+if v := biomas.get("sueltas"): lineas.append(f"{len(v)} minerales o plantas que no salen en ningún bioma ({algunos(v)}): puede que el mod tampoco los ponga")
 # Con tamaño 1 o 2 la fórmula de Minecraft no llega al centro de ningún bloque (0 de 20000): la veta no sale, tampoco en Java.
 def veta(p): d = json.loads(p.read_text(encoding="utf-8-sig")); d = d | d.get("config", {}); return d if d.get("type") == "minecraft:ore" else {}
 vetas = [v for p in (out/"carry/data").glob("*/worldgen/*feature/*.json") if (v := veta(p))]
@@ -149,6 +173,8 @@ for c, f in vuelan.items():
 if vuelan and not [c for c in clases if c not in vuelan and re.search(r"minecraft\.world\.entity\.", cambia(c)[1] or "")]: ALTA = [x for x in ALTA if "criaturas" not in x[1]]
 if biomas: ALTA = [x for x in ALTA if "biomas" not in x[1]]
 ALTA = [x for x in ALTA if not (hecho_ya.get("casas") and "aldeas" in x[1] or hecho_ya.get("oficios") and "oficio" in x[1])]
+ef = json.loads((out/"efectos.json").read_text()) if (out/"efectos.json").is_file() else {}   # de efectos.py
+if ef.get("efectos") and not ef["fuera"]: ALTA = [x for x in ALTA if "poción" not in x[1]]
 for r, que in ALTA:
     q = [n for n, d in datos.items() if re.search((r + r"[;\x00-\x08]").encode() if r[-1] != "b" and "|" not in r or "Particle" in r else r.encode(), d)]
     # Nombrar un oficio o una partícula del juego no es traer uno propio: tiene que crearlo.
@@ -160,6 +186,9 @@ for r, que in ALTA:
         hay = re.compile(b"world/inventory/AbstractContainerMenu" if "menús" in que else b"client/renderer/blockentity/BlockEntityRenderer\\b")
         otras = [n for n in resto if n[:-6] not in ya and hay.search(datos[n]) and re.search("Menu$|Handler$" if "menús" in que else "Renderer$", n[:-6]) and "abstract" not in n.lower()]
         if not otras and len(resto) < len(q) + ("menús" in que): continue
+    if "animado" in que and fog:   # los dibujos de fogones y sartenes ya están (sus clases y la base de ellas)
+        nombres = {e.rsplit("/", 1)[-1].replace("BlockEntity", "Renderer") for _, e in fog["clases"].values()}
+        q = [n for n in q if n[:-6].rsplit("/", 1)[-1].removeprefix("Abstract") not in nombres]
     if "señalar" in que and leido.get("pistas") and solo_reparte(): continue
     if q: lineas.append(f"{que} ({', '.join(sorted({x.rsplit('/', 1)[-1][:-6].split('$')[0] for x in q})[:3])})")
 # Lo que trae para el mundo como archivos sí pasa; se dice para poder probarlo.

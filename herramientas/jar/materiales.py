@@ -80,6 +80,8 @@ print(f"{hechas} de {len(bloques)} con material; como piedra por el pico: {piedr
 
 # Un encantamiento cuyo efecto está escrito en el código del mod también cierra el juego: se queda sin ese efecto.
 efectos = {x for k, v in leer(rec/"registries.json").items() if re.search("enchantment_(entity_effect|level_based|location_based|value_effect)", k) for x in v["entries"]}
+pieza = raiz.parent/"piezas/encanto.json"   # los que sabe hacer encantos.py
+if pieza.is_file(): efectos |= set(leer(pieza)["efectos"])
 def ajeno(x):
     if isinstance(x, list): return any(map(ajeno, x))
     if not isinstance(x, dict): return False

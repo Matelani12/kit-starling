@@ -3,8 +3,12 @@ foto=lambda n: do('screenshot '+S+n+'.png')
 b=lambda p,*f: c(f'execute if block {p} {f[0]}')[-60:]
 dat=lambda p,k: re.sub(r'.*data: ?','',c(f'data get block {p} {k}'))[-60:]
 def sala(z=0):
-    do('click-button Respawn'); time.sleep(.6); do('close'); cmd('gamemode survival'); cmd('difficulty peaceful'); cmd('time set noon'); cmd('weather clear'); cmd('kill @e[type=!player]'); cmd('tp @s 28.5 150 38.5 0 0'); time.sleep(1)
-    cmd('fill 24 149 30 42 149 50 minecraft:smooth_stone'); cmd('fill 24 150 30 42 156 50 air'); cmd('clear @s'); cmd('effect clear @s')
+    do('click-button Respawn'); time.sleep(.6); do('close'); cmd('gamemode survival'); cmd('difficulty peaceful'); cmd('time set noon'); cmd('weather clear'); cmd('kill @e[type=!player]'); cmd('gamemode spectator'); cmd('tp @s 28.5 150 38.5 0 0')
+    for _ in range(20):   # en un mundo nuevo tarda en cargar
+        time.sleep(.5); cmd('fill 24 149 30 42 149 50 minecraft:smooth_stone')
+        if 'pass' in c('execute if block 42 149 50 minecraft:smooth_stone').lower() and 'pass' in c('execute if block 24 149 30 minecraft:smooth_stone').lower(): break
+    else: print('la sala no carga')
+    cmd('fill 24 149 30 42 149 50 minecraft:smooth_stone'); cmd('fill 24 150 30 42 156 50 air'); cmd('gamemode survival'); cmd('tp @s 28.5 150 38.5 0 0'); cmd('clear @s'); cmd('effect clear @s'); time.sleep(.5)
 H=('minecraft:furnace','simpleores:copper_furnace','simpleores:tin_furnace','simpleores:mythril_furnace','simpleores:adamantium_furnace','simpleores:onyx_furnace')
 if q=='hornos':
     sala()
@@ -77,8 +81,8 @@ if q=='cubo':
     sala()
     for l in ('water','lava'):
         nuevo(); hoyo(l); clic(28.5,149.9,41.5); print(l,'coge',lleva(),'casilla vacía',es('28 149 41','air'))
-        foto('so_cubo_'+l); clic(28.5,149.02,41.5); print('  echa',lleva(),'puesto',es('28 149 41',l),es('28 150 41',l))
-    nuevo(); hoyo('powder_snow'); clic(28.5,149.9,41.5); print('nieve coge',lleva(),es('28 149 41','air')); clic(28.5,149.02,41.5); print('  pone',lleva(),es('28 149 41','powder_snow'))
+        foto('so_cubo_'+l); clic(28.5,149.02,41.5); print('  echa',lleva(),'puesto',es('28 150 40',l))
+    nuevo(); hoyo('powder_snow'); clic(28.5,149.9,41.5); print('nieve coge',lleva(),es('28 149 41','air')); clic(28.5,149.02,41.5); print('  pone',lleva(),es('28 150 40','powder_snow'))
     for k,ll in (('water_cauldron[level=3]','agua'),('lava_cauldron','lava'),('powder_snow_cauldron[level=3]','nieve')):
         nuevo(); hoyo('smooth_stone'); cmd('setblock 28 150 41 '+k); time.sleep(.3); clic(28.5,150.95,41.1); print('caldero',ll,'saca',lleva(),es('28 150 41','cauldron')); clic(28.5,150.95,41.1); print('  llena',lleva(),es('28 150 41',k))
     hoyo('smooth_stone')

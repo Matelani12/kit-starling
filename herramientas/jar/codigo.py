@@ -231,12 +231,17 @@ if trad.get("plantillas"): gancho += """
 # Lo que varias piezas piden al mismo gancho del juego va junto en una sola función.
 GANCHOS = {"server_tick": "host: &mut dyn mod_api::ServerHost, _: &mut mod_api::ServerTickEvent<'_>", "furnace_start_smelt": "host: &mut dyn mod_api::ServerHost, event: &mut mod_api::FurnaceStartSmeltEvent<'_>", "furnace_burn": "host: &mut dyn mod_api::ServerHost, event: &mut mod_api::FurnaceBurnEvent<'_>",
     "block_entity_type_add_blocks": "_: &RegistrationContext, event: &mut mod_api::BlockEntityTypeAddBlocksEvent<'_>",
-    "loot_table_load": "_: &dyn mod_api::DataLoadContext, event: &mut mod_api::LootTableLoadEvent<'_>"}
+    "loot_table_load": "_: &dyn mod_api::DataLoadContext, event: &mut mod_api::LootTableLoadEvent<'_>",
+    "can_eat": "host: &dyn mod_api::Host, event: &mut mod_api::CanEatEvent<'_>) -> Option<bool",
+    "register_enchantment_effects": "_: &RegistrationContext, event: &mut mod_api::RegisterEnchantmentEffectsEvent<'_>",
+    "living_entity_use_item_finish": "host: mod_api::HostSide<'_>, event: &mut mod_api::LivingEntityUseItemFinishEvent<'_>",
+    "modify_default_components": "_: &dyn mod_api::DataLoadContext, event: &mut mod_api::ModifyDefaultComponentsEvent<'_>",
+    "right_click_block": "host: mod_api::HostSide<'_>, event: &mut mod_api::RightClickBlockEvent<'_>) -> mod_api::Flow"}
 pide = [("server_tick", "traducido::acaba(host);")] * bool(trad.get("acaba")) + [y for x in piezas for y in x.get("ganchos", {}).items()]
 for g, firma in GANCHOS.items():
     if hace := [y for k, y in pide if k == g]: gancho += f"""
-    fn {g}(&self, {firma}) {{
-        {(chr(10) + "        ").join(hace)}
+    fn {g}(&self, {firma}{">" if firma.endswith("Option<bool") else ""}{"" if "->" in firma else ")"} {{
+        {(chr(10) + "        ").join(hace + ["None"] * firma.endswith("Option<bool"))}
     }}
 """
 if oficios: trae += "\nuse mod_api::{Identifier, PoiKey, ProfessionDefinition, ProfessionKey, ProfessionWorkstation, RegisterVillagerProfessionsEvent, TradeSetKey};"

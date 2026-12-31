@@ -84,23 +84,44 @@ capturas y hace el push.
 
 ## Conversor de .jar: por dónde va (30-12-2026)
 
-Hechos: minerales, Storage Delight, máquinas de gemas, armaduras y Beautify, macetas, arco radiante.
-**En curso: SimpleOres.** Cómo funciona el conversor: `CONVERTIDOR.md`. Se lanza con `herramientas/jar/convertir.sh`.
+Hechos: minerales, Storage Delight, máquinas de gemas, armaduras y Beautify, macetas, arco radiante, SimpleOres.
+Cómo funciona el conversor: `CONVERTIDOR.md`. Se lanza con `herramientas/jar/convertir.sh`.
 
-Nuevo: `placas.py`, `tijeras.py` y `cubos.py` escriben `SALIDA/piezas/*.json` (`modulo`, `nombre`, `cuenta`, `partes`,
-`ganchos`) y `codigo.py` añade el Rust de `comportamientos/<modulo>.rs` y junta los ganchos.
+Laboratorio: `herramientas/lab_conversor/montar.sh` lo monta solo (algo más de una hora) y `LEEME.md` explica las pruebas.
 
-Pruebas del laboratorio y lista de mods: `herramientas/lab_conversor/LEEME.md`.
+SimpleOres: todo visto en el juego (Linux). Repasados después: MoreOres+ (47 recetas, botones, traje, arco), Beautify (velas, macetas),
+trampillas y puertas de Macaw y las vetas de Nether Ores.
 
-Visto en el juego: velocidad y ventana de los hornos, placas de presión, objetos en cofres, arcos (tensado, fuego,
-flecha espectral, gasto) y tijeras (oveja, colmena, dispensador, botín de hojas, telaraña, hierba y enredadera).
+Botín de MoreOres+ hecho (`botin.py`). `thunder_striker` también (`encantos.py`), visto en el juego en los 4 niveles. Entregados al usuario el 31-12-2026 `simpleores.smod` y `moreores.smod`: compilan para Android y pasan las reglas del servidor de mods.
 
 Falta:
-1. Ver en el juego: el cubo de cobre (nada probado; el mundo sí abre), la calabaza con tijeras (se talla, pero no se vio
-   qué suelta), las pistas de los objetos (`pista.rs`) y quién figura como autor al matar con el arco.
-2. `informe.py`: descontar lo que ya hacen las piezas (`piezas/*.json`, `leido.json`); aún dice que faltan los hornos.
-   Quitar el falso aviso de aldeanos. Decir los cofres y pistas que no se supieron leer.
-3. Repasar que siguen bien los otros mods (MoreOres+, Beautify, trampillas, puertas): `registro.py` ha cambiado.
-4. Comprobar en Android, poner al día `CONVERTIDOR.md` y entregar `simpleores.smod` y `moreores.smod`.
+1. Que el usuario los pruebe en el teléfono.
+2. **Mod siguiente, elegido el 31-12-2026: Farmer's Delight Refabricated** (Modrinth `farmers-delight-refabricated`, 26.3-3.6.33, MIT).
+   Se convierte y compila, pero sin comportamientos. En `lab/tmp/mods/granja`. De él dependen Rustic, Storage, More, Crate y Ube's Delight.
+   **Hecho (31-12-2026):** (a) y casi todo (b): abre, botín con tijeras, plantas silvestres en sus biomas, y crecen, se abonan, se cosechan
+   y caen sin apoyo col, cebolla, tomate (trepa la soga), arroz y colonias de setas (`condiciones.py`, `plantas.py`, `mundo.py`).
+   De (b) falta: abono en tomateras ya brotadas, que la soga vuelva al caer el tomate, tijeras o cuchillo en las colonias, plantar arroz a mano
+   desde fuera del agua (`RiceItem.useOn`), tierra fértil (`rich_soil`). También lo que añade a los cofres (`placas.py` no lee su configuración).
+   También (c) y (d): comidas con hambre, saturación, recipiente y efectos propios (`objetos.py`, `efectos.py`), tartas a mordiscos o con
+   cuchillo y platos por raciones con comparador (`traduce.py`). Falta de ahí: efecto especial de cacao, leche, zumo y polo de melón
+   (`*ConsumeEffect` propios), textos de ayuda con los efectos, combustible de `FuelBlockItem`, barra de hambre dorada.
+   También (e): cuchillos con su daño y resistencia, paja, jamón y botín de cofres (`objetos.py`, `placas.py`), y la tabla de cortar con 117 de sus
+   118 recetas (`tablas.py` + `tabla.rs`). Falta: cuchillo sobre calabaza (`UseOnContext.getClickedFace` en `traduce.py`) y sobre las tartas de
+   Minecraft, cuero y porciones (`modifyDrops`), daño extra de `backstabbing` (el informe no lo dice), recetas de tabla que aporten otros mods.
+   También (f): olla con su ventana y 28 de 28 recetas (`ollas.py` + `olla.rs`), fogón y sartén (`fogones.py` + `fogon.rs`, `sarten.rs`).
+   Falta de (f): recetas `dough` (masa con cubo de agua; con huevo sí) y `food_serving` (servir en la mesa), libro de recetas de la olla, su
+   vapor, su barra y el dibujo del objeto lleno, y el giro y la barra de la sartén. Cocinando en la mano, lo hecho cae a los pies.
+   Siguiente: (g) armarios, cestas y tatamis; después, criaturas propias con el ejemplo de Twilight Forest (abajo).
+   Orden propuesto: (a) que abra: botín con tipos propios (`can_item_perform_ability`, `copy_skillet`), que cierra el juego;
+   (b) cultivos que crecen (col, tomate, cebolla, arroz) y plantas silvestres en el mundo; (c) comidas y sus dos efectos;
+   (d) tartas y platos por raciones; (e) tabla de cortar y cuchillos; (f) olla, sartén y fogón; (g) armarios, cestas y tatamis;
+   (h) mods que dependen de otro mod (Rustic Delight se para: busca objetos y modelos de Farmer's Delight).
+
+Ejemplo para aprender: el usuario dio el código de su port personal de Twilight Forest 4.17.2 (`twilightforest-codigo-4.17.2.tgz`, 31-12-2026).
+No está en el repositorio ni debe subirse; en el laboratorio, `lab/ejemplos/twilight` (si falta, pedírselo). Es solo para consultar:
+- `twilightforest-starling/src/mobs`: criaturas (el juego las construye copiando otra de Minecraft con `sunrise/entity_type`, y aquí se les pone su
+  mente, ataques y jefes); `client/mobs`, `models`: sus dibujos y animaciones; `worldgen`: dimensión, biomas y estructuras; `items`, `blocks`.
+- `bin/convert.py`, `mobs.py`, `worldgen.py`, `anim.py`: cómo se pasó cada cosa de Java; `oracle26`: mide el mod original para comparar.
+- Para el conversor sirve sobre todo para **criaturas propias**, que hoy no sabe hacer (después de Farmer's Delight).
 
 Límites conocidos: el cubo lleno no sale en creativo ni cuenta para logros; el arco no hace zoom.

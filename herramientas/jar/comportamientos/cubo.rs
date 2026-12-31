@@ -204,6 +204,32 @@ fn suena(host: &mut dyn ServerHost, nivel: LevelRef, p: [i32; 3], sonido: &str, 
     nivel.game_event(host, suceso, centro(p), GameEventContext { source_entity: quien, affected_state: None });
 }
 
+/// La nieve polvo que se mira. `clip` da error al llegar a ella (Starling 0.9.3), así que se recorre la mirada a
+/// pasos cortos hasta el primer bloque que sí ve.
+fn nieve_mirada(host: &dyn Host, nivel: LevelRef, ojos: [f64; 3], mira: [f64; 3], tope: f64) -> Option<([i32; 3], BlockFace)> {
+    let en = |d: f64| [0, 1, 2].map(|i| (ojos[i] + mira[i] * d).floor() as i32);
+    let mut antes = en(0.0);
+    for i in 0..=(tope / 0.02) as i32 {
+        let p = en(f64::from(i) * 0.02);
+        if p == antes && i > 0 {
+            continue;
+        }
+        if nombre_bloque(host, nivel, p).as_deref() == Some("minecraft:powder_snow") {
+            let cara = match [antes[0] - p[0], antes[1] - p[1], antes[2] - p[2]] {
+                [_, y, _] if y < 0 => BlockFace::Down,
+                [x, 0, _] if x < 0 => BlockFace::West,
+                [x, 0, _] if x > 0 => BlockFace::East,
+                [0, 0, z] if z < 0 => BlockFace::North,
+                [0, 0, z] if z > 0 => BlockFace::South,
+                _ => BlockFace::Up,
+            };
+            return Some((p, cara));
+        }
+        antes = p;
+    }
+    None
+}
+
 /// Coge la nieve polvo de una casilla, como `PowderSnowBlock.pickupBlock`.
 fn coge_nieve(host: &mut dyn ServerHost, nivel: LevelRef, p: [i32; 3], quien: Option<EntityRef>) -> bool {
     if !pon_bloque(host, nivel, p, "minecraft:air", None) {
@@ -398,15 +424,14 @@ impl Cubo {
         let hasta = [ojos[0] + mira[0] * alcance, ojos[1] + mira[1] * alcance, ojos[2] + mira[2] * alcance];
         let vacio = vacio_del_todo(cubo);
         let liquidos = if vacio { ClipFluid::SourceOnly } else { ClipFluid::None };
-        let ClipOutcome::Hit(golpe) = nivel.clip(host, ojos, hasta, ClipBlock::Outline, liquidos, CollisionContext::Entity(entidad)).ok()? else {
-            return None;
+        let ve = match nivel.clip(host, ojos, hasta, ClipBlock::Outline, liquidos, CollisionContext::Entity(entidad)) {
+            Ok(ClipOutcome::Hit(g)) if !g.miss => Some((g.block, g.face, (0..3).map(|i| (g.location[i] - ojos[i]).powi(2)).sum::<f64>().sqrt())),
+            _ => None,
         };
-        if golpe.miss {
-            return None;
-        }
-        let p = golpe.block;
-        let otro = lado(p, golpe.face);
-        if jugador.may_use_item_at(host, otro, golpe.face, cubo) != Some(true) {
+        let nieve = nieve_mirada(host, nivel, ojos, mira, ve.map_or(alcance, |v| v.2));
+        let (p, cara) = nieve.or(ve.map(|v| (v.0, v.1)))?;
+        let otro = lado(p, cara);
+        if jugador.may_use_item_at(host, otro, cara, cubo) != Some(true) {
             return None;
         }
         let bloque = nombre_bloque(host, nivel, p)?;
