@@ -40,6 +40,7 @@ def semillas(raiz, ns_de, par):
     return hechas
 
 # --- por dónde entra el juego ---
+BLOQUE = ("useWithoutItem", "useItemOn", "canSurvive", "updateShape", "getAnalogOutputSignal")   # las de cualquier bloque
 SITIO = "let p = [event.pos.x, event.pos.y, event.pos.z];\n"
 USO = ("let HostSide::Server(host) = host else { return None };\nlet Some(yo) = host.player(event.click.player) else { return None };\n"
        "let Some(vivo) = host.living(yo.entity()) else { return None };\nlet Some(nivel) = yo.level(host) else { return None };\nlet p = event.click.pos;\n")
@@ -54,6 +55,7 @@ def entradas(V, yo_v):
         "canSurvive": ("block", "can_survive(&self, level: LevelSide<'_>, event: &mut CanSurviveEvent) -> Option<bool>", LADOS + SITIO, {}, {"planta": "nivel", "devuelve": "bool"}),
         "updateShape": ("block", "update_shape(&self, nivel: &mut dyn LevelTicksHost, event: &mut UpdateShapeEvent) -> Option<BlockState>", SITIO, {}, {"planta": "nivel", "devuelve": "estado"}),
         "useWithoutItem": ("block", "use_without_item(&self, host: HostSide<'_>, event: &mut UseWithoutItemEvent<'_>) -> Option<InteractionResult>", USO, {"Player": yo_v, "InteractionHand": mano}, {"planta": "host", "devuelve": "uso"}),
+        "getAnalogOutputSignal": ("block", "analog_output(&self, level: &mut dyn LevelRandomHost, event: &mut AnalogOutputEvent)", "let nivel = level;\n" + SITIO, {}, {"planta": "nivel", "devuelve": "senal"}),
         "useItemOn": ("block", "use_item_on(&self, host: HostSide<'_>, event: &mut UseItemOnEvent<'_>) -> Option<InteractionResult>", USO, {"Player": yo_v, "InteractionHand": mano}, {"planta": "host", "devuelve": "uso"}),
     }
 
@@ -105,7 +107,8 @@ def acaba(x, ctx):
         if "destroy_block(" in x or "spawn_item(" in x: return None
         x = re.sub(r"nivel\.play_sound\(host, (.*), None\);", r"nivel.play_sound(\1);", x)
         for a, b in (("nivel.block_state(host, ", "nivel.block_state("), ("nivel.set_block(host, ", "nivel.set_block("), ("con(host, ", "con_n(nivel, "),
-                     ("propiedad(host, ", "propiedad_n(nivel, "), ("azar(host, nivel, ", "azar_n(nivel, "), ("azar_f(host, nivel)", "azar_fn(nivel)")): x = x.replace(a, b)
+                     ("propiedad(host, ", "propiedad_n(nivel, "), ("azar(host, nivel, ", "azar_n(nivel, "), ("azar_f(host, nivel)", "azar_fn(nivel)"),
+                     ("nivel.block_face_sturdy(host, ", "nivel.block_face_sturdy(")): x = x.replace(a, b)
         return None if re.search(r"\bhost\b", x) else x
     return None if re.search(r"en_etiqueta\(nivel|hay_luz\(nivel|ritmo\(nivel", x) else x
 

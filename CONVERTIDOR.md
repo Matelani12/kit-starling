@@ -264,6 +264,9 @@ fuego y material de adornos. En SimpleOres pasa de 0 a 40 herramientas y armadur
   `wheat` queda solo para cultivos de edad 0 a 7; las demás usan la de seta con su propia regla de suelo. Prueba: `cultivos.py`.
 - **Plantas en el mundo (`mundo.py`):** los tipos de rasgo y filtro que programa el mod se ejecutan en papel y pasan a `overlay`,
   `sequence` o `simple_block`; si hacen otra cosa, se dejan fuera. Prueba: `silvestres.py`.
+- **Comidas (`objetos.py` + `registro.py`):** se ejecuta el alta en papel y se leen los pasos de `FoodProperties` y `Consumable`. Ojo: con
+  `new FoodProperties(n, s, …)` la saturación ya viene calculada; con el constructor por pasos hay que multiplicarla. Prueba: `comidas.py`.
+- **Efectos propios (`efectos.py` + `efecto.rs`):** `MobEffect` del mod. **Raciones y mordiscos:** los traduce `traduce.py`. Prueba: `tartas.py`.
 - **Encantamientos con efecto por código (`encantos.py` + `encanto.rs`):** ejecuta en papel `apply` con cada nivel del 1 al 10 y apunta
   qué aparece (`EntityType.spawn`), dónde (desde los pies o desde el bloque pisado) y con qué mecha. Si el efecto hace otra cosa, mira
   el sitio o lee números del archivo, se queda fuera entero, `materiales.py` lo quita y el informe lo dice. Probado con

@@ -102,6 +102,10 @@ Falta:
    y caen sin apoyo col, cebolla, tomate (trepa la soga), arroz y colonias de setas (`condiciones.py`, `plantas.py`, `mundo.py`).
    De (b) falta: abono en tomateras ya brotadas, que la soga vuelva al caer el tomate, tijeras o cuchillo en las colonias, plantar arroz a mano
    desde fuera del agua (`RiceItem.useOn`), tierra fértil (`rich_soil`). También lo que añade a los cofres (`placas.py` no lee su configuración).
+   También (c) y (d): comidas con hambre, saturación, recipiente y efectos propios (`objetos.py`, `efectos.py`), tartas a mordiscos o con
+   cuchillo y platos por raciones con comparador (`traduce.py`). Falta de ahí: efecto especial de cacao, leche, zumo y polo de melón
+   (`*ConsumeEffect` propios), textos de ayuda con los efectos, combustible de `FuelBlockItem`, barra de hambre dorada.
+   Siguiente: (e) tabla de cortar y cuchillos.
    Orden propuesto: (a) que abra: botín con tipos propios (`can_item_perform_ability`, `copy_skillet`), que cierra el juego;
    (b) cultivos que crecen (col, tomate, cebolla, arroz) y plantas silvestres en el mundo; (c) comidas y sus dos efectos;
    (d) tartas y platos por raciones; (e) tabla de cortar y cuchillos; (f) olla, sartén y fogón; (g) armarios, cestas y tatamis;
