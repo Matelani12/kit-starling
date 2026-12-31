@@ -26,6 +26,7 @@ python3 -I "$H/modelos.py" "$OUT" "$JAR" "$R" | cut -c1-600
 python3 -I "$H/codigo.py" "$OUT/carry" "$ST"
 python3 -I "$H/condiciones.py" "$OUT" "$JAR" "$R" | cut -c1-600
 python3 -I "$H/materiales.py" "$OUT/carry" "$JAR" "$R" | cut -c1-300
+python3 -I "$H/pestanas.py" "$OUT" "$JAR" "$R" | cut -c1-600
 python3 -I - "$OUT" <<'P'
 import json, re, sys
 o = sys.argv[1]; c = json.load(open(o + "/check.json")); p = o + "/carry/sunrise-mod.toml"; t = open(p).read()

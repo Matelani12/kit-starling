@@ -272,6 +272,10 @@ fuego y material de adornos. En SimpleOres pasa de 0 a 40 herramientas y armadur
   `objetos.py`; prueba: `cuchillos.py`.
 - **Olla (`ollas.py` + `olla.rs`):** un bloque con ventana que cocina recetas sin orden con calor debajo, guarda el plato y lo sirve en su envase.
   Las recetas salen de los datos del mod; `ollas.json` dice lo leído y lo que se queda fuera. Al romperla, la comida viaja en `custom_data`.
+- **Pestañas de creativo (`pestanas.py`):** todo mod debe salir con las suyas, en el orden del original. Si no se saben leer, sus objetos van a una
+  pestaña con el nombre del mod. Antes de entregar un mod, comprobar en el juego que la pestaña está y tiene objetos.
+- **Criaturas (`criaturas.py` + `criatura.rs`, `modelos.py` + `modelo.rs`):** talla, vida, sonidos, huevo, cubo, variantes con su condición, trofeo,
+  aparición; modelo, texturas y animación leídos del código. El comportamiento es el de la plantilla de Minecraft.
 - **Cestas (`cesta.py` + `cesta.rs`):** guardan cosas y recogen lo que cae en su boca; se paran con redstone. Los armarios los lee `reconocer.py`.
 - **Suelo y cuerdas (`suelo.py` + `suelo.rs`):** bloques que se emparejan, esteras de dos partes, cuerdas, redes, vallas y lo que amortigua la caída.
 - **Tierras (`tierras.py` + `tierra.rs`):** compost que madura según lo de alrededor, tierra que abona lo de encima y su tierra de labor.

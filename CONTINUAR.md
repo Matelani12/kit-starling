@@ -129,7 +129,9 @@ No está en el repositorio ni debe subirse; en el laboratorio, `lab/ejemplos/twi
 - Para el conversor sirve sobre todo para **criaturas propias**, que hoy no sabe hacer (después de Farmer's Delight).
 
 Peces (Fish of Thieves), 31-12-2026: el usuario los ha visto funcionar en su teléfono (varias especies, colores y huevos). Es el primer mod con
-criaturas del conversor (`criaturas.py` + `criatura.rs`, `modelos.py` + `modelo.rs`). Faltaban las pestañas de creativo en todos los mods (`pestanas.py`).
+criaturas del conversor (`criaturas.py` + `criatura.rs`, `modelos.py` + `modelo.rs`). Faltaban las pestañas de creativo en todos los mods: ya están (`pestanas.py`).
+Falta de los peces: bancos, ataques, cebo y cría; variantes `amber`, `shores` y parte de `sandy`; placas, frutas, árboles, efecto y cofres.
+Siguiente: comportamiento propio de las criaturas y modelos de GeckoLib (abajo).
 
 Segundo ejemplo, dado por el usuario: su port de More Crustacean 1.2.1 (White_Heket) con el `.jar` original de Fabric 1.20. Tampoco se sube
 (el mod es CC-BY-NC-SA: solo consultar); en el laboratorio, `lab/ejemplos/crustaceos` (si falta, pedírselo). Enseña:

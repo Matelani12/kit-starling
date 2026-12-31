@@ -26,3 +26,4 @@ Android: bajar el NDK r28c a `lab/ndk`, `preparar_android.sh` una vez y luego `c
 - `ENCARGO.md`: reglas comunes para los agentes; va en la raíz del laboratorio y cada encargo empieza por leerlo.
 - `jp.sh CARPETA CLASE [MÉTODO]` (código de una clase, limpio) y `tanda.sh NOMBRES` (convierte varios mods a la vez).
 - Pruebas sueltas de Farmer's Delight: `caida.py`, `esteras.py`, `come1.py`, `pollo.py`, `verfd.py`, `fotofd.py`.
+- `criaturas.py`, `variantes.py`, `modelos.py` (criaturas propias) y `pestanas.py` (pestañas de creativo).
