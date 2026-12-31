@@ -5,6 +5,7 @@ set -eo pipefail
 JAR=$(realpath "$1"); OUT=$(realpath -m "$2"); ST=$(realpath "$3"); H=$(dirname "$(realpath "$0")"); R=$ST/.local/sunrise-client/26.3
 unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
 [ -e "$OUT" ] && { echo "ya existe: $OUT"; exit 2; }
+JAR=$(python3 -I "$H/antiguo.py" "$JAR" "$ST")   # un mod de 1.x: nombres y datos de ahora (uno de 26.3 pasa igual)
 [ -n "$LICENCIA_OK" ] || python3 -I "$H/licencia.py" "$JAR"
 "$ST/target/release/sunrise-port-pack" check "$JAR" "$OUT" | sed -n 1p | cut -c1-250
 python3 -I "$H/propios.py" "$OUT" "$JAR" "$R"
@@ -22,6 +23,7 @@ python3 -I "$H/criaturas.py" "$OUT" "$JAR" "$R" | cut -c1-600
 [ ! -f "$H/ollas.py" ] || python3 -I "$H/ollas.py" "$OUT" "$JAR" "$R"
 for p in cubos tijeras placas encantos efectos fogones suelo tierras; do [ ! -f "$H/$p.py" ] || python3 -I "$H/$p.py" "$OUT" "$JAR" "$R"; done   # escriben «piezas/*.json»
 python3 -I "$H/modelos.py" "$OUT" "$JAR" "$R" | cut -c1-600
+python3 -I "$H/gecko.py" "$OUT" "$JAR" "$R" | cut -c1-600
 [ ! -f "$H/cesta.py" ] || python3 -I "$H/cesta.py" "$OUT" "$JAR"
 python3 -I "$H/codigo.py" "$OUT/carry" "$ST"
 python3 -I "$H/condiciones.py" "$OUT" "$JAR" "$R" | cut -c1-600

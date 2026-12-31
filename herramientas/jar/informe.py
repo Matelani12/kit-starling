@@ -213,6 +213,11 @@ if (out/"criaturas.json").is_file() and (cr := json.loads((out/"criaturas.json")
     if nv: lineas.append(f"{len(nv)} variantes de criatura no salen solas (o solo en parte) y en el original sí: {'; '.join(nv)}")
     if cr.get("nunca"): lineas.append(f"{len(cr['nunca'])} variantes tampoco salen solas en el original")
     if resto: lineas.append(f"avisos de criaturas: {'; '.join(resto[:6])}")
+# Las hechas con GeckoLib (gecko.py).
+if (out/"gecko.json").is_file():
+    g = json.loads((out/"gecko.json").read_text())
+    lineas.append(f"criaturas de GeckoLib: {g['dibujos']} de {g['total']} dibujadas sin la librería; animaciones {g['animaciones'][0]} de {g['animaciones'][1]} enteras; sin transición entre animaciones")
+    lineas += [f"  - {a}" for a in g["avisos"]]
 # El dibujo de sus criaturas (modelos.py).
 if (out/"modelos.json").is_file():
     md = json.loads((out/"modelos.json").read_text()); v = collections.defaultdict(list)
@@ -220,6 +225,11 @@ if (out/"modelos.json").is_file():
     lineas.append(f"dibujo de criaturas: {len(md['dibujos'])} de {md['total']} con su modelo, {md['animadas']} con movimiento; sin sombra propia" + "".join(f"; {q} ({algunos(c)})" for q, c in sorted(v.items())))
 # Sus pestañas del creativo (pestanas.py): solo se dice lo que no queda como en el original.
 if (out/"pestanas.json").is_file() and ((pt := json.loads((out/"pestanas.json").read_text()))["de_reserva"] or pt["omitidos"]): lineas.append(f"pestañas: {len(pt['de_reserva'])} objetos van a la pestaña con el nombre del mod (en el original van en pestañas de Minecraft o no se ha podido leer dónde); {len(pt['omitidos'])} no salen en ninguna, como en el original: {', '.join(pt['omitidos'][:4])}")
+# Un mod de 1.x (antiguo.py): lo que no se pudo pasar al formato de ahora, y lo que la versión nueva ya no hace igual.
+if "antiguo.json" in z.namelist():
+    an = json.loads(z.read("antiguo.json")); lineas += [f"mod de Minecraft {an['version']}: {x}" for x in an["notas"]]
+    if (out/"criaturas.json").is_file() and (w := [c["id"].split(":")[1] for c in json.loads((out/"criaturas.json").read_text())["criaturas"] if c["base"] == "WaterAnimal"]):
+        lineas.append(f"criaturas de agua sobre la plantilla del lobo ({len(w)}): se comportan como un lobo (no como en su código) y sus reglas propias de aparición no se leen")
 # Lo que trae para el mundo como archivos sí pasa; se dice para poder probarlo.
 nom = lambda n: n.split("/")
 mundo = collections.Counter("/".join(nom(n)[2:4]) if nom(n)[2] == "worldgen" else nom(n)[2] for n in z.namelist()

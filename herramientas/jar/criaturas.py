@@ -18,7 +18,7 @@ if sys.argv[-1] == "objetos":   # antes de objetos.py: el objeto que se llama co
             if k == f"entity.{ns}.{x}" and f"item.{ns}.{x}" in t and (carry/f"assets/{ns}/items/{x}.json").is_file() and not p.exists() and not (carry/f"data/{ns}/sunrise/block/{x}.json").exists():
                 p.parent.mkdir(parents=True, exist_ok=True); p.write_text('{"template": "minecraft:stick"}\n'); nuevos += 1
     print("objetos con nombre de criatura:", nuevos); sys.exit()
-if not any(b"net/minecraft/world/entity/EntityType$Builder" in z.read(n) for n in z.namelist() if n.endswith(".class")): sys.exit()
+if not any((q := z.read(n)) and (b"net/minecraft/world/entity/EntityType$Builder" in q or b"/entity/FabricEntityTypeBuilder" in q) for n in z.namelist() if n.endswith(".class")): sys.exit()
 
 # Clase de Minecraft → (plantilla de Starling, nada, atributos de esa clase, sombra, sonidos). Starling no tiene plantilla de
 # pez: los peces van sobre el vendedor errante (todo su comportamiento son metas) y nadar lo pone criatura.rs.
@@ -27,6 +27,8 @@ CLASES = {"AbstractFish": ("wandering_trader", True, PEZ, 0.3), "AbstractSchooli
     "Cod": ("wandering_trader", True, PEZ, 0.3), "Salmon": ("wandering_trader", True, PEZ, 0.4), "TropicalFish": ("wandering_trader", True, PEZ, 0.3),
     **{c: (c.lower(), False, {}, None) for c in ("Cat", "Wolf", "Parrot", "Zombie", "Skeleton", "Drowned", "Villager", "WanderingTrader")}}
 CLASES["WanderingTrader"] = ("wandering_trader", False, {}, None)
+# Un animal de agua que no es un pez: anda como un lobo (Starling no ofrece otra plantilla de animal) y `anfibio.rs` lo deja respirar.
+CLASES["WaterAnimal"] = ("wolf", False, {}, 0.3)
 DE_TODOS = {"max_health", "follow_range", "movement_speed", "armor", "armor_toughness", "knockback_resistance"}   # los que tiene cualquier criatura
 AI = ("AbstractSchoolingFish", "Cod", "Salmon", "TropicalFish")
 
@@ -40,6 +42,13 @@ class Lector(Registro):
                 if n == "sized": yo.campos["tam"] = (a[0], a[1])
                 if n == "eyeHeight": yo.campos["ojos"] = a[0]
                 if n == "clientTrackingRange": yo.campos["rastro"] = a[0]
+                return yo
+        if u == "FabricEntityTypeBuilder":   # 1.20: el constructor de tipos de Fabric API
+            if n in ("create", "createLiving", "createMob"):
+                o = Obj("Tipo"); o.campos.update(fabrica=next((x for x in a if ES(x)), None), categoria=next((x.que.rsplit(".", 1)[-1] for x in a if isinstance(x, Cosa) and "MobCategory." in x.que), "")); return o
+            if isinstance(yo, Obj):
+                if n == "dimensions" and isinstance(a[0], Obj) and "tam" in a[0].campos: yo.campos.update(tam=a[0].campos["tam"])
+                if n in ("trackRangeChunks", "trackRangeBlocks"): yo.campos["rastro"] = a[0]
                 return yo
         if u == "EntityDimensions":
             if n in ("fixed", "scalable"): o = Obj("Dim"); o.campos.update(tam=(a[0], a[1]), ojos=a[1] * 0.85); return o
@@ -159,7 +168,7 @@ for i, o in sorted(tipos_.items()):
     for a in getattr(x, "args", ()) if getattr(x, "que", "") == "atr" else ():
         if not (getattr(a[0], "que", "").startswith("Attributes.") and isinstance(a[1], (int, float))): continue
         atr_ = a[0].que.split(".")[1].lower()
-        if atr_ in DE_TODOS or (plantilla != "wandering_trader" and atr_.startswith("attack_")): atributos["minecraft:" + atr_] = float(a[1])
+        if atr_ in DE_TODOS or (plantilla != "wandering_trader" and atr_.startswith("attack_") and atr_ != "attack_speed"): atributos["minecraft:" + atr_] = float(a[1])
         elif not (nada and atr_.startswith(("attack_", "tempt_"))): avisos.add(f"atributo minecraft:{atr_}: la plantilla {plantilla} no lo tiene")
     sonidos = {}
     for clave, m in (("ambient", "getAmbientSound"), ("hurt", "getHurtSound"), ("death", "getDeathSound")):
@@ -281,5 +290,8 @@ if criaturas:
         "ganchos": {"entity_join_level": "criatura::llega(host, event)", "entity_size": "criatura::medida(host, event);",
             "living_breathe": "criatura::respira(host, event);", "living_drops": "criatura::suelta(host, event)", "mob_despawn": "criatura::lejos(host, event);", "mob_spawn_position_check": "criatura::sitio(event);", "entity_interact": "criatura::tocar(host, event)",
             "living_entity_use_item_start": "criatura::no_bebe(host, event)"}})
+    if anfibios := [c["id"] for c in criaturas if c["base"] == "WaterAnimal"]:
+        escribir(salida/"piezas/anfibio.json", {"modulo": "anfibio", "nombre": "Anfibio", "cuenta": len(anfibios), "partes": f"        anfibio::registrar(&{R_(anfibios)});",
+            "ganchos": {"living_breathe": "anfibio::respira(host, event);"}})
 (salida/"criaturas.json").write_text(json.dumps({"criaturas": criaturas, "dejadas": dejadas, "nunca": nunca, "avisos": sorted(avisos), "marcas": sorted(marcas), "entradas": sorted(entradas)}, ensure_ascii=False, indent=1))
 print("criaturas:", len(criaturas), "variantes", sum(len(c["variantes"]) for c in criaturas), "apariciones", puestas, "cubos", sum(bool(c["cubo"]) for c in criaturas), "huevos", sum(bool(c["huevo"]) for c in criaturas), ("dejadas " + str(dejadas)) if dejadas else "")

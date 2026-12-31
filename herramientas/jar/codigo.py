@@ -233,6 +233,7 @@ GANCHOS = {"server_tick": "host: &mut dyn mod_api::ServerHost, _: &mut mod_api::
     "register_enchantment_effects": "_: &RegistrationContext, event: &mut mod_api::RegisterEnchantmentEffectsEvent<'_>",
     "living_entity_use_item_finish": "host: mod_api::HostSide<'_>, event: &mut mod_api::LivingEntityUseItemFinishEvent<'_>",
     "modify_default_components": "_: &dyn mod_api::DataLoadContext, event: &mut mod_api::ModifyDefaultComponentsEvent<'_>",
+    "living_damage_post": "_: &mut dyn mod_api::HitHost, event: &mut mod_api::LivingDamagePostEvent<'_>",
     "register_entity_renderers": "_: &RegistrationContext, event: &mut mod_api::RegisterEntityRenderersEvent<'_>",
     "register_entity_layers": "_: &RegistrationContext, event: &mut mod_api::RegisterEntityLayersEvent<'_>",
     "entity_tick_post": "host: mod_api::HostSide<'_>, event: &mut mod_api::EntityTickPostEvent<'_>",

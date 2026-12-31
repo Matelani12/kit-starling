@@ -110,6 +110,8 @@ class Registro(Papel):
             o = Obj("Map"); a = [y for x in a[0] or () if isinstance(x, Cosa) for y in x.args] if n == "ofEntries" else a; o.campos["mapa"] = {repr(x): (x, y) for x, y in zip(a[::2], a[1::2])}; return o
         if u == "Util" and n == "make" and len(a) == 2 and ES(a[1]): s.lam(a[1], a[0]); return a[0]
         if u in ("Identifier", "ResourceLocation"):
+            if n == "<init>" and isinstance(yo, Obj):   # 1.20: `new ResourceLocation(mod, nombre)` o ("mod:nombre")
+                yo.args = (f"{a[0]}:{a[1]}" if len(a) == 2 else a[0] if ":" in str(a[0]) else f"minecraft:{a[0]}",); return None
             if n in ("fromNamespaceAndPath", "tryBuild"): return Cosa("id", (f"{a[0]}:{a[1]}",))
             if n in ("withDefaultNamespace",): return Cosa("id", (f"minecraft:{a[0]}",))
             if n in ("parse", "tryParse"): return Cosa("id", (a[0] if ":" in str(a[0]) else f"minecraft:{a[0]}",))
@@ -127,6 +129,7 @@ class Registro(Papel):
         return NotImplemented
     def nombre(s, x):
         while isinstance(x, Cosa) and x.que in ("id", "clave", "etiqueta") and x.args: x = x.args[0]
+        if isinstance(x, Obj) and x.clase.endswith(("/Identifier", "/ResourceLocation")): x = x.args[0] if x.args else None
         return x if isinstance(x, str) else None
     def prueba(s, f, *x):
         s.pasos = 0

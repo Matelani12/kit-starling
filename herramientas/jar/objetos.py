@@ -231,6 +231,11 @@ def comer(i, o):
             sat = sat * h * 2 if f.clase.endswith("Builder") else sat   # el registro directo ya trae la saturación hecha
             c["minecraft:food"] = {"nutrition": h, "saturation": red(sat)} | ({"can_always_eat": True} if siempre else {})
             x = consumible(a[1], i) if len(a) > 1 else {}
+            if f.clase.endswith("Builder") and x == {}:   # 1.20: los efectos y el comer deprisa los dice la propia comida
+                antes = [(efecto(b[0]), b[1]) for m, b in f.campos.get("pasos", []) if m == "effect" and len(b) == 2]
+                if any(e is None for e, _ in antes): sin_comer.setdefault(i, set()).add("un efecto de la comida")
+                l = [{"type": "minecraft:apply_effects", "effects": [e]} | ({"probability": round(p, 4)} if p < 1 else {}) for e, p in antes if e]
+                x = ({"consume_seconds": 0.8} if "fast" in q else {}) | ({"on_consume_effects": l} if l else {})
             if x is not None: c["minecraft:consumable"] = x
         elif n == "component" and isinstance(a[0], Cosa) and a[0].que.endswith("DataComponents.CONSUMABLE") and (x := consumible(a[1], i)) is not None: c["minecraft:consumable"] = x
         elif n == "craftRemainder": sobra = cual(a[0], "item/Items")
