@@ -9,7 +9,7 @@ Puerta enrollable: `facing`, `open` y una parte con justo `middle` y `top`.
 Cambia con herramienta: su clase cambia una propiedad de sí o no al tocarlo con cierta herramienta.
 Las demás (Dana, Enciende, CambiaDibujo, MeteObjeto, Rellena) las reconoce reconocer.py en el código del mod.
 Puerta con sonido: puerta de Minecraft cuya clase toca un sonido del mod."""
-import json, pathlib, re, shutil, subprocess, sys
+import json, os, pathlib, re, shutil, subprocess, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from ambiente import modulo as modulo_ambiente
 
@@ -279,7 +279,7 @@ edition = "2024"
 [dependencies]
 sunrise-mod-api = {{ path = ".sunrise/sdk/api/crates/sunrise-mod-api" }}
 ''')
-rev = subprocess.check_output(["git", "-C", st, "rev-parse", "HEAD"], text=True).strip()
+rev = os.environ.get("SDK_PUBLICADO") or subprocess.check_output(["git", "-C", st, "rev-parse", "HEAD"], text=True).strip()
 t = re.sub(r'^api\s*=.*\n', "", t, flags=re.M)
 man.write_text(t.rstrip() + f'\n\n[native]\ngame = "26.3"\nsunrise = "{rev}"\n', encoding="utf-8")
 print("comportamientos:", {k: len(x) for k, x in usos.items()} | {x["nombre"]: x["cuenta"] for x in piezas} | ({"Guarda": sum(map(len, grupos.values()))} if grupos else {}) | ({"Maquina": len(maquinas)} if maquinas else {}) | ({"Macetero": len(macetas)} if macetas else {}) | ({"Flecha": len(arcos["flechas"]), "Arco": len(arcos["arcos"])} if arcos["flechas"] else {}) | ({"traducidas": len(trad["hecho"])} if trad.get("poner") else {}) | ({"oficios": len(oficios)} if oficios else {}))

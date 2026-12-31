@@ -13,7 +13,9 @@ No traduce código: criaturas, mixins y las máquinas que no conozca se quedan f
 `limpiar.py` (referencias sueltas, nombres) y `materiales.py` (dureza, sonido, herramienta), y pasa el examen.
 `aldeas.py` (casas y oficios), `objetos.py` (números de herramientas y armaduras), `mundo.py` (vetas y criaturas por
 bioma) y `ambiente.py` (partículas) leen lo que el mod añade por código. `informe.py` deja `QUE_FALTA.md`: míralo siempre.
-`codigo.py` añade código Rust si reconoce un comportamiento de `comportamientos/`; ese mod necesita además el SDK:
+`codigo.py` añade código Rust si reconoce un comportamiento de `comportamientos/`; ese mod necesita además el SDK. No hay que
+montarlo: sin `SUNRISE_SDK_BASE`, `cargo sunrise-mod` baja el que publica Sunrise (`SDK_PUBLICADO`: su versión, la etiqueta
+`sdk-…` de https://github.com/sunrise-org/sunrise/releases) y comprueba su firma. Para usar uno propio:
 
     # unos 75 minutos, una vez; sin RUSTC_WRAPPER=herramientas/rustc-wrap.sh falla (aviso tratado como error)
     bash tools/developer_sdk.sh CARPETA_SDK && cargo build -p cargo-sunrise-mod   # el SDK propio exige la versión debug

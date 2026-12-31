@@ -4,6 +4,8 @@
 set -eo pipefail
 JAR=$(realpath "$1"); OUT=$(realpath -m "$2"); ST=$(realpath "$3"); H=$(dirname "$(realpath "$0")"); R=$ST/.local/sunrise-client/26.3
 unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
+# Sin un SDK propio (SUNRISE_SDK_BASE) se usa el que publica Sunrise: `cargo sunrise-mod` lo baja solo y comprueba su firma.
+[ -n "$SUNRISE_SDK_BASE" ] || export SDK_PUBLICADO=${SDK_PUBLICADO:-814d486a73389a36d02a4e5b1e04e43edd13a439}
 [ -e "$OUT" ] && { echo "ya existe: $OUT"; exit 2; }
 JAR=$(python3 -I "$H/antiguo.py" "$JAR" "$ST")   # un mod de 1.x: nombres y datos de ahora (uno de 26.3 pasa igual)
 [ -n "$LICENCIA_OK" ] || python3 -I "$H/licencia.py" "$JAR"
@@ -45,9 +47,8 @@ paso() {
   L=$(grep -o '/[^ ]*/game-lock/[0-9a-f]*\.lock' "$OUT/examen.txt" | head -1)
   [ -n "$L" ] && mkdir -p "$(dirname "$L")" && cp "$ST/Cargo.lock" "$L" && hacer "$1"
 }
-if [ -d src ]; then
+if [ -d src ] && [ -n "$SUNRISE_SDK_BASE" ]; then
   M="$ST/target/debug/cargo-sunrise-mod"  # solo la versión debug acepta un SDK local
-  [ -n "$SUNRISE_SDK_BASE" ] || { echo "Este mod lleva código: falta SUNRISE_SDK_BASE (CONVERTIDOR.md)"; exit 3; }
   export SUNRISE_SDK_TRUSTED_KEY=$(cat "$SUNRISE_SDK_BASE/developer-key.pub")
 else paso check || { grep '^error' "$OUT/examen.txt" | cut -c1-230 | head -8; echo "EXAMEN: rechazado"; exit 1; }; fi
 paso build || { grep -E '^error' -A8 "$OUT/examen.txt" | cut -c1-230 | head -40; echo "COMPILAR: falló"; exit 1; }
