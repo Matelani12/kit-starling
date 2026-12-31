@@ -75,7 +75,7 @@ for i, (c, codec) in suyos.items():
 if raros: print("efectos de encantamiento que no se saben hacer:", raros)
 if not hechos: sys.exit()
 def rs(x): return f"encanto::Sale {{ que: {json.dumps(x['que'])}, suelo: {str(x['suelo']).lower()}, lejos: {x['lejos']}, mecha: {'None' if x['mecha'] is None else 'Some(%d)' % x['mecha']} }}"
-altas = [f"encanto::alta(efectos, {json.dumps(i)}, encanto::Encanto(&[{', '.join('&[' + ', '.join(map(rs, n)) + ']' for n in v)}]));" for i, v in hechos.items()]
+altas = [f"encanto::alta(event.effects, {json.dumps(i)}, encanto::Encanto(&[{', '.join('&[' + ', '.join(map(rs, n)) + ']' for n in v)}]));" for i, v in hechos.items()]
 (out/"piezas").mkdir(exist_ok=True)
 (out/"piezas/encanto.json").write_text(json.dumps({"modulo": "encanto", "nombre": "Encanto", "cuenta": len(hechos), "partes": "", "efectos": sorted(hechos),
     "ganchos": {"register_enchantment_effects": "\n        ".join(altas)}}, indent=1) + "\n", encoding="utf-8")

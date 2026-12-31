@@ -232,7 +232,7 @@ if trad.get("plantillas"): gancho += """
 GANCHOS = {"server_tick": "host: &mut dyn mod_api::ServerHost, _: &mut mod_api::ServerTickEvent<'_>", "furnace_start_smelt": "host: &mut dyn mod_api::ServerHost, event: &mut mod_api::FurnaceStartSmeltEvent<'_>", "furnace_burn": "host: &mut dyn mod_api::ServerHost, event: &mut mod_api::FurnaceBurnEvent<'_>",
     "block_entity_type_add_blocks": "_: &RegistrationContext, event: &mut mod_api::BlockEntityTypeAddBlocksEvent<'_>",
     "loot_table_load": "_: &dyn mod_api::DataLoadContext, event: &mut mod_api::LootTableLoadEvent<'_>",
-    "register_enchantment_effects": "efectos: &mut dyn mod_api::EnchantmentEffects, _: &RegistrationContext"}
+    "register_enchantment_effects": "_: &RegistrationContext, event: &mut mod_api::RegisterEnchantmentEffectsEvent<'_>"}
 pide = [("server_tick", "traducido::acaba(host);")] * bool(trad.get("acaba")) + [y for x in piezas for y in x.get("ganchos", {}).items()]
 for g, firma in GANCHOS.items():
     if hace := [y for k, y in pide if k == g]: gancho += f"""

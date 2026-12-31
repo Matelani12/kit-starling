@@ -92,7 +92,7 @@ Laboratorio: `herramientas/lab_conversor/montar.sh` lo monta solo (algo más de 
 SimpleOres: todo visto en el juego (Linux). Repasados después: MoreOres+ (47 recetas, botones, traje, arco), Beautify (velas, macetas),
 trampillas y puertas de Macaw y las vetas de Nether Ores.
 
-Botín de MoreOres+ hecho (`botin.py`). Entregados al usuario el 31-12-2026 `simpleores.smod` y `moreores.smod`: compilan para Android y pasan las reglas del servidor de mods.
+Botín de MoreOres+ hecho (`botin.py`). `thunder_striker` también (`encantos.py`), visto en el juego en los 4 niveles. Entregados al usuario el 31-12-2026 `simpleores.smod` y `moreores.smod`: compilan para Android y pasan las reglas del servidor de mods.
 
 Falta:
 1. Que el usuario los pruebe en el teléfono.

@@ -258,6 +258,11 @@ fuego y material de adornos. En SimpleOres pasa de 0 a 40 herramientas y armadur
 - **Minerales:** `mundo.py` sigue también las funciones propias del mod que dan de alta vetas (`overworld(clave)`). Antes estaño, mitril y
   adamantio no salían. Si un mineral no queda en ningún bioma, el informe lo nombra. Vistos en el mundo los 8 bloques de mineral.
 - **Límites:** el cubo lleno no sale en creativo ni cuenta para logros; el arco no hace zoom.
+- **Encantamientos con efecto por código (`encantos.py` + `encanto.rs`):** ejecuta en papel `apply` con cada nivel del 1 al 10 y apunta
+  qué aparece (`EntityType.spawn`), dónde (desde los pies o desde el bloque pisado) y con qué mecha. Si el efecto hace otra cosa, mira
+  el sitio o lee números del archivo, se queda fuera entero, `materiales.py` lo quita y el informe lo dice. Probado con
+  `thunder_striker`: 1, 2, 2 y 4 rayos; dinamita en los niveles 3 y 4. El aviso «couldn't bind enchantment tag … missing required
+  member» al abrir el mundo no estropea nada: la mesa ofrece los normales y el del mod, y los aldeanos cogen sus oficios.
 - **Botín por código (`botin.py`):** lo que un mod monta con `LootPool` dentro de `LootTableEvents.MODIFY` pasa a una tabla propia
   (`MOD:anadido/…`) que se suma a la del juego. Entiende objetos, pesos, tiradas, probabilidad, cantidades y «si lo mata un jugador»;
   lo que no conoce se queda fuera y el informe lo dice. En MoreOres+: templo de la jungla, mina, herrero y guardián anciano; en
