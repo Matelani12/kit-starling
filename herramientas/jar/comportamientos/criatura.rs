@@ -1,20 +1,44 @@
 //! Criaturas propias: variante y trofeo al nacer (guardados en la entidad y enviados al cliente), tamaño, huevo, cubo y,
 //! en las que nadan, moverse por el agua y ahogarse fuera. Las tablas las escribe `criaturas.py` del código del mod.
 use mod_api::{
-    BlockMetadata, MobSpawnPositionCheckEvent, SpawnCheck,
+    BlockMetadata, Despawn, LightLayer, LivingDropsEvent, MobDespawnEvent, MobSpawnPositionCheckEvent, SpawnCheck,
     AttachmentCodec, AttachmentDescriptor, AttachmentKey, AttachmentSyncCodec, BlockPos, BlockUpdateFlags, CodecContext, Compound,
     EntityInteractEvent, EntityJoinLevelEvent, EntityPart, EntityRef, EntitySizeEvent, EntityTypeKey, EquipmentSlot, Flow, Goal, GoalContext,
     GoalFlags, Hand, Heightmap, Holder, Host, HostBlockStates, HostSide, InteractionResult, ItemPart, ItemStack, LevelRef, LivingBreatheEvent,
     LivingEntityUseItemStartEvent, PlayerRef, RegisterGoalsEvent, Registrar, ServerHost, SpawnPlacementContext, SpawnPlacementOperation,
     SpawnPlacementType, SpawnReason, Tag, UseOnEvent,
 };
+use std::ops::ControlFlow;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 pub struct Variante {
     pub id: &'static str,
-    /// (prioridad, condiciones «dia;noche;cielo;lluvia;azar(x);»). Vacío: no sale sola.
-    pub sale: &'static [(i32, &'static str)],
+    /// (prioridad, condición). Vacío: no sale sola.
+    pub sale: &'static [(i32, Condicion)],
 }
+/// Las condiciones de aparición de una variante, con la semántica del mod.
+#[derive(Debug)]
+pub enum Condicion {
+    Todas(&'static [Condicion]),
+    Alguna(&'static [Condicion]),
+    No(&'static Condicion),
+    Probabilidad(f32),
+    UnoDe(i32),
+    Bioma(&'static [&'static str]),
+    Luna(f64, f64),
+    Dia,
+    Noche,
+    Cielo,
+    Lluvia(Option<bool>),
+    Altura(i32, i32),
+    Oscurecido(i32, i32),
+    LuzCielo(i32, i32),
+    /// Al menos `cuantos` bloques de esos, o de fuente de esos fluidos, en la caja de ese radio.
+    Cerca { bloques: &'static [&'static str], fluidos: &'static [&'static str], radio: i32, cuantos: u32 },
+    Colmena { distancia: i32, miel: i32 },
+}
+use Condicion as C;
 pub struct Criatura {
     pub id: &'static str,
     pub nada: bool,
@@ -24,6 +48,10 @@ pub struct Criatura {
     pub vida_trofeo: f32,
     pub huevo: &'static str,
     pub cubo: &'static str,
+    /// (objeto, mínimo, máximo) que suelta de más el trofeo.
+    pub botin: &'static [(&'static str, i32, i32)],
+    /// Distancia a la que desaparece, por su categoría.
+    pub lejos: f64,
     pub atributos: &'static [(&'static str, f64)],
     pub variantes: &'static [Variante],
 }
@@ -199,20 +227,109 @@ impl Goal for Nadar {
 fn azar(host: &mut dyn ServerHost, nivel: LevelRef) -> f32 {
     nivel.with_random(host, |r| r.next_float()).unwrap_or(0.5)
 }
-fn vale(host: &mut dyn ServerHost, nivel: LevelRef, pos: [i32; 3], condiciones: &str) -> bool {
-    condiciones.split(';').filter(|c| !c.is_empty()).all(|c| match c {
-        "dia" => nivel.day_time(host).is_some_and(|t| !(13000..23000).contains(&t.rem_euclid(24000))),
-        "noche" => nivel.day_time(host).is_some_and(|t| (13000..23000).contains(&t.rem_euclid(24000))),
-        "cielo" => nivel.can_see_sky(host, pos) == Some(true),
-        "lluvia" => nivel.is_raining(host) == Some(true),
-        x => x.strip_prefix("azar(").and_then(|x| x.strip_suffix(')')).and_then(|x| x.parse::<f32>().ok()).is_some_and(|p| azar(host, nivel) < p),
+/// `Level.getSkyDarken`. El motor solo da la parte del tiempo; la de la hora se saca de su línea de tiempo (nivel de
+/// luz del cielo: 15 de 133 a 11867, 4 de 13670 a 22330 y recto entre medias).
+fn oscurecido(host: &dyn Host, nivel: LevelRef) -> i32 {
+    let motor = nivel.get_sky_darken(host).unwrap_or(0);
+    if nivel.dimension() != mod_api::DimensionKey::OVERWORLD {
+        return motor;
+    }
+    let Some(t) = nivel.day_time(host) else { return motor };
+    let t = (t - 133).rem_euclid(24000) as f32 + 133.0;
+    let luz = match t {
+        t if t <= 11867.0 => 15.0,
+        t if t < 13670.0 => 15.0 - 11.0 * (t - 11867.0) / 1803.0,
+        t if t <= 22330.0 => 4.0,
+        t => 4.0 + 11.0 * (t - 22330.0) / 1803.0,
+    };
+    motor.max((15.0 - luz) as i32)
+}
+/// `canSeeSkyFromBelowWater`: bajo el nivel del mar, mira desde la superficie y que solo haya líquido o cosas claras.
+fn ve_cielo(host: &dyn Host, nivel: LevelRef, p: [i32; 3]) -> bool {
+    let mar = nivel.sea_level(host).unwrap_or(63);
+    if p[1] >= mar {
+        return nivel.can_see_sky(host, p) == Some(true);
+    }
+    if nivel.can_see_sky(host, [p[0], mar, p[2]]) != Some(true) {
+        return false;
+    }
+    (p[1] + 1..mar).rev().all(|y| {
+        let q = [p[0], y, p[2]];
+        nivel.fluid_state(host, q).is_some_and(|f| f.amount > 0)
+            || nivel.block_state(host, q).and_then(|e| host.block_states().light_dampening(e)) == Some(0)
     })
+}
+fn es_bloque(host: &dyn Host, nivel: LevelRef, q: [i32; 3], lista: &[&str]) -> bool {
+    let Some(e) = nivel.block_state(host, q) else { return false };
+    lista.iter().any(|id| match id.strip_prefix('#') {
+        Some(tag) => mod_api::Identifier::parse(tag)
+            .ok()
+            .and_then(|i| host.tags().key(&i))
+            .and_then(|k| e.is_in_tag(host.tags(), k.typed()))
+            == Some(true),
+        None => host.block_states().key(id) == Some(e.block()),
+    })
+}
+fn es_fluido(host: &dyn Host, nivel: LevelRef, q: [i32; 3], lista: &[&str]) -> bool {
+    let Some(f) = nivel.fluid_state(host, q).filter(|f| f.source) else { return false };
+    lista.iter().any(|id| match id.strip_prefix('#') {
+        Some(tag) => mod_api::Identifier::parse(tag)
+            .ok()
+            .and_then(|i| host.tags().key(&i))
+            .and_then(|k| f.is_in_tag(host.tags(), k.typed()))
+            == Some(true),
+        None => mod_api::Identifier::parse(id).ok().and_then(|i| host.fluid_key(&i.to_string())) == Some(f.fluid),
+    })
+}
+fn caja(p: [i32; 3], r: i32) -> impl Iterator<Item = [i32; 3]> {
+    (-r..=r).flat_map(move |x| (-r..=r).flat_map(move |y| (-r..=r).map(move |z| [p[0] + x, p[1] + y, p[2] + z])))
+}
+fn vale(host: &mut dyn ServerHost, nivel: LevelRef, p: [i32; 3], c: &Condicion) -> bool {
+    match *c {
+        C::Todas(v) => v.iter().all(|c| vale(host, nivel, p, c)),
+        C::Alguna(v) => v.iter().any(|c| vale(host, nivel, p, c)),
+        C::No(c) => !vale(host, nivel, p, c),
+        C::Probabilidad(x) => azar(host, nivel) < x,
+        C::UnoDe(n) => nivel.with_random(host, |r| r.next_int_bound(n)) == Some(0),
+        C::Bioma(v) => nivel.biome_at(host, p).is_some_and(|b| {
+            v.iter().any(|id| match id.strip_prefix('#') {
+                Some(tag) => nivel.biome_in_tag(host, &b, tag) == Some(true),
+                None => *id == b,
+            })
+        }),
+        C::Luna(a, b) => nivel.day_time(host).is_some_and(|t| {
+            let fase = t.div_euclid(24000).rem_euclid(8) as usize;
+            (a..=b).contains(&[1.0, 0.75, 0.5, 0.25, 0.0, 0.25, 0.5, 0.75][fase])
+        }),
+        C::Dia => oscurecido(host, nivel) < 4,
+        C::Noche => oscurecido(host, nivel) >= 4,
+        C::Cielo => ve_cielo(host, nivel, p),
+        C::Lluvia(t) => nivel.is_raining(host) == Some(true) && t.is_none_or(|t| nivel.is_thundering(host) == Some(t)),
+        C::Altura(a, b) => (a..=b).contains(&p[1]),
+        C::Oscurecido(a, b) => (a..=b).contains(&oscurecido(host, nivel)),
+        C::LuzCielo(a, b) => nivel.brightness(host, LightLayer::Sky, p).is_some_and(|l| (a..=b).contains(&l)),
+        C::Cerca { bloques, fluidos, radio, cuantos } => {
+            (!bloques.is_empty() && caja(p, radio).filter(|&q| es_bloque(host, nivel, q, bloques)).take(cuantos as usize).count() == cuantos as usize)
+                || (!fluidos.is_empty() && caja(p, radio).filter(|&q| es_fluido(host, nivel, q, fluidos)).take(cuantos as usize).count() == cuantos as usize)
+        }
+        C::Colmena { distancia: d, miel } => {
+            // El punto de interés más cercano (colmena o nido) a esa distancia, y con esa miel.
+            let colmenas = ["minecraft:beehive", "minecraft:bee_nest"];
+            caja(p, d)
+                .filter(|q| (0..3).map(|i| (q[i] - p[i]).pow(2)).sum::<i32>() <= d * d && es_bloque(host, nivel, *q, &colmenas))
+                .min_by_key(|q| (0..3).map(|i| (q[i] - p[i]).pow(2)).sum::<i32>())
+                .and_then(|q| nivel.block_state(host, q))
+                .and_then(|e| host.block_states().property(e, "honey_level").ok().flatten().map(str::to_owned))
+                .is_some_and(|v| v == miel.to_string())
+        }
+    }
 }
 /// Como `PriorityProvider`: de las que cumplen, las de mayor prioridad, y entre ellas a suertes.
 fn sortea(host: &mut dyn ServerHost, nivel: LevelRef, pos: [i32; 3], c: &Criatura) -> String {
     let (mut mejor, mut hay) = (i32::MIN, Vec::new());
     for v in c.variantes {
-        for &(pr, cnd) in v.sale {
+        for (pr, cnd) in v.sale {
+            let pr = *pr;
             if pr >= mejor && vale(host, nivel, pos, cnd) {
                 if pr > mejor {
                     hay.clear();
@@ -242,6 +359,9 @@ fn poner(host: &mut dyn ServerHost, e: EntityRef, c: &Criatura, v: Estado) {
     if v.trofeo {
         e.add_tag(host, "trofeo");
     }
+    if v.de_cubo {
+        e.add_tag(host, "de_cubo");
+    }
     if !v.variante.is_empty() {
         e.add_tag(host, &format!("v.{}", v.variante.replace(':', ".")));
     }
@@ -270,6 +390,54 @@ pub fn llega(host: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) ->
     };
     poner(host, e, c, v);
     Flow::Continue
+}
+
+/// El trofeo suelta de más lo que su tabla le daba de más.
+pub fn suelta(host: &mut dyn ServerHost, event: &mut LivingDropsEvent<'_>) -> Flow {
+    let Some(c) = cual(event.kind) else { return Flow::Continue };
+    let trofeo = DATOS.get().and_then(|d| d.get(host, Holder::Entity(event.entity), |v| v.trofeo).ok()) == Some(true);
+    if !trofeo {
+        return Flow::Continue;
+    }
+    for &(objeto, min, max) in c.botin {
+        let (ns, nombre) = objeto.split_once(':').unwrap_or(("minecraft", objeto));
+        let cocido = format!("{ns}:cooked_{nombre}");
+        let claves: Vec<_> = [objeto, cocido.as_str()].iter().filter_map(|id| mod_api::Identifier::parse(id).ok().and_then(|i| host.item_key(&i))).collect();
+        for d in event.drops.iter_mut().filter(|d| claves.contains(&d.stack.item())) {
+            let mas = host.entity(event.entity).and_then(|e| e.level(host));
+            let n = mas.and_then(|n| n.with_random(host, |r| r.next_int_bound(max - min + 1))).unwrap_or(0);
+            d.stack.set_count((min + n) as u32);
+        }
+    }
+    Flow::Continue
+}
+
+/// `Mob.checkDespawn` de un pez de Minecraft: la plantilla nunca desaparece.
+pub fn lejos(host: &dyn Host, event: &mut MobDespawnEvent<'_>) {
+    let Some(c) = cual(event.kind).filter(|c| c.nada) else { return };
+    let e = event.mob.entity();
+    let marca: Vec<u16> = "de_cubo".encode_utf16().collect();
+    let de_cubo = e.tags(host).is_some_and(|t| t.iter_utf16().any(|x| x == marca.as_slice()));
+    if de_cubo || e.custom_name(host).ok().flatten().is_some() || event.mob.persistence_required(host) == Some(true) {
+        *event.result = Despawn::Deny;
+        return;
+    }
+    let mut cerca: Option<f64> = None;
+    let Some(nivel) = e.level(host) else { return };
+    let _ = nivel.visit_online_players(host, &mut |j| {
+        let je = j.entity();
+        if je.level(host) == Some(nivel) && j.is_spectator(host) != Some(true) && let Some(q) = je.position(host) {
+            let d = (0..3).map(|i| (q[i] - event.pos[i]).powi(2)).sum::<f64>().sqrt();
+            cerca = Some(cerca.map_or(d, |c| c.min(d)));
+        }
+        ControlFlow::Continue(())
+    });
+    let Some(d) = cerca else { return };
+    static SUERTE: AtomicU32 = AtomicU32::new(1);
+    let dado = SUERTE.fetch_add(0x9E37_79B9, Ordering::Relaxed).wrapping_mul(0x2545_F491) >> 8;
+    if d > c.lejos || (d > 32.0 && event.mob.no_action_time(host) > Some(600) && dado % 800 == 0) {
+        *event.result = Despawn::Allow;
+    }
 }
 
 pub fn medida(host: &dyn Host, event: &mut EntitySizeEvent<'_>) {

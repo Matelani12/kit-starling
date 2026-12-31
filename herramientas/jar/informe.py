@@ -208,15 +208,18 @@ for r, que in ALTA:
 # Sus criaturas (criaturas.py): cuántas van y qué les falta.
 if (out/"criaturas.json").is_file() and (cr := json.loads((out/"criaturas.json").read_text()))["criaturas"]:
     if not cr["dejadas"]: lineas = [l for l in lineas if not l.startswith("criaturas o vehículos propios")]
-    lineas.append(f"criaturas: {len(cr['criaturas'])} nacen con su talla, vida, huevo, variantes y aparición; se mueven como peces o como la plantilla de Minecraft, sin su comportamiento propio (bancos, ataques, cebo, cría), sin desaparecer al alejarse y sin botín extra de trofeo" + "".join(f"; {k}: {v}" for k, v in sorted(cr["dejadas"].items())))
-    nv = sum(a.startswith("variante ") for a in cr["avisos"]); resto = [a for a in cr["avisos"] if not a.startswith("variante ")]
-    if nv: lineas.append(f"{nv} variantes de criatura no salen solas: su condición de aparición no se sabe expresar")
+    lineas.append(f"criaturas: {len(cr['criaturas'])} nacen con su talla, vida, huevo, variantes y aparición; se mueven como peces o como la plantilla de Minecraft, sin su comportamiento propio (bancos, ataques, cebo, cría), con su botín de trofeo y desapareciendo al alejarse" + "".join(f"; {k}: {v}" for k, v in sorted(cr["dejadas"].items())))
+    nv = [a.removeprefix("variante ") for a in cr["avisos"] if a.startswith("variante ")]; resto = [a for a in cr["avisos"] if not a.startswith("variante ")]
+    if nv: lineas.append(f"{len(nv)} variantes de criatura no salen solas (o solo en parte) y en el original sí: {'; '.join(nv)}")
+    if cr.get("nunca"): lineas.append(f"{len(cr['nunca'])} variantes tampoco salen solas en el original")
     if resto: lineas.append(f"avisos de criaturas: {'; '.join(resto[:6])}")
 # El dibujo de sus criaturas (modelos.py).
 if (out/"modelos.json").is_file():
     md = json.loads((out/"modelos.json").read_text()); v = collections.defaultdict(list)
     for x in md["avisos"]: c, _, q = x.partition(": "); v[q].append(c)
     lineas.append(f"dibujo de criaturas: {len(md['dibujos'])} de {md['total']} con su modelo, {md['animadas']} con movimiento; sin sombra propia" + "".join(f"; {q} ({algunos(c)})" for q, c in sorted(v.items())))
+# Sus pestañas del creativo (pestanas.py): solo se dice lo que no queda como en el original.
+if (out/"pestanas.json").is_file() and ((pt := json.loads((out/"pestanas.json").read_text()))["de_reserva"] or pt["omitidos"]): lineas.append(f"pestañas: {len(pt['de_reserva'])} objetos van a la pestaña con el nombre del mod (en el original van en pestañas de Minecraft o no se ha podido leer dónde); {len(pt['omitidos'])} no salen en ninguna, como en el original: {', '.join(pt['omitidos'][:4])}")
 # Lo que trae para el mundo como archivos sí pasa; se dice para poder probarlo.
 nom = lambda n: n.split("/")
 mundo = collections.Counter("/".join(nom(n)[2:4]) if nom(n)[2] == "worldgen" else nom(n)[2] for n in z.namelist()

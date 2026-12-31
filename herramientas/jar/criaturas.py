@@ -106,35 +106,38 @@ def de_config(texto, antes):
 def leer(p): return json.loads(p.read_text(encoding="utf-8-sig"))
 def escribir(p, d): p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps(d, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
-# Condiciones de aparición de una variante: se reconocen por lo que consulta su `test`. None: no se sabe expresar.
-MIRA = {"isBrightOutside": "dia", "isDarkOutside": "noche", "canSeeSky": "cielo", "isRaining": "lluvia"}
-def condicion(x, hondo=0):
-    if isinstance(x, Cosa) and x.que.endswith(("List.of", "List.copyOf")): x = list(x.args[0] if len(x.args) == 1 and isinstance(x.args[0], list) else x.args)
-    if isinstance(x, list):
-        v = [condicion(y, hondo) for y in x]; return None if None in v else "".join(v)
-    if not isinstance(x, Obj) or x.clase not in P or hondo > 4: return None
-    todo = "\n".join(t or "" for t in P[x.clase]["metodos"].values())
-    if "terms" in x.campos and re.search(r"\.allOf:", todo): return condicion(x.campos["terms"], hondo + 1)
-    t = "\n".join(t or "" for (n, _), t in P[x.clase]["metodos"].items() if n == "test")
-    hay = [v for k, v in MIRA.items() if re.search(rf"\.{k}\w*:", t)]
-    if "nextFloat" in t:
-        n = [y for y in (*x.campos.values(), *x.args) if isinstance(y, float)]
-        return f"azar({n[0]});" if len(n) == 1 else None
-    if "isThundering" in t and getattr(x.campos.get("thundering"), "que", "") != "java/util/Optional.empty": return None
-    return hay[0] + ";" if len(hay) == 1 else None
-def selectores(x, hondo=0):
-    """[(condiciones, prioridad)] de los ajustes de aparición de una variante."""
-    if hondo > 6: return []
-    if isinstance(x, Cosa):
-        if x.que.endswith("PriorityProvider.alwaysTrue"): return [("", x.args[-1])]
-        return [s for y in x.args for s in selectores(y, hondo + 1)]
-    if isinstance(x, list): return [s for y in x for s in selectores(y, hondo + 1)]
-    if isinstance(x, Obj):
-        if x.clase.endswith("PriorityProvider$Selector") and x.args: return [(condicion(x.args[0]) if len(x.args) > 1 else "", x.args[-1])]
-        return [s for y in (*x.args, *x.campos.values()) for s in selectores(y, hondo + 1)]
-    return []
+# Condiciones de aparición de una variante: del `spawn_settings` de su archivo de datos, a `criatura::Condicion`.
+def rango(x, lo, hi):
+    return (x, x) if isinstance(x, (int, float)) else (x.get("min", lo), x.get("max", hi))
+def lista(x): return [x] if isinstance(x, str) else list(x or [])
+def condicion(c):
+    """La condición en Rust, o el nombre de lo que no se sabe expresar (`NoSe`)."""
+    if c is None: return "criatura::Condicion::Todas(&[])"
+    tipo = c.get("type", "?"); que = tipo.split(":")[-1]
+    q = lambda v: "&[" + ", ".join(R_(x) for x in lista(v)) + "]"
+    if que in ("all_of", "any_of"): return f"criatura::Condicion::{'Todas' if que == 'all_of' else 'Alguna'}(&[{', '.join(condicion(x) for x in c['terms'])}])"
+    if que == "inverted": return f"criatura::Condicion::No(&{condicion(c['term'])})"
+    if que == "probability": return f"criatura::Condicion::Probabilidad({float(c['chance'])})"
+    if que == "random_chance": return f"criatura::Condicion::UnoDe({int(c['chance'])})"
+    if que in ("is_day", "is_night", "see_sky"): return {"is_day": "criatura::Condicion::Dia", "is_night": "criatura::Condicion::Noche", "see_sky": "criatura::Condicion::Cielo"}[que]
+    if que == "is_raining": return f"criatura::Condicion::Lluvia({'Some(' + str(c['thundering']).lower() + ')' if 'thundering' in c else 'None'})"
+    if que == "biome": return f"criatura::Condicion::Bioma({q(c['biomes'])})"
+    if que == "moon_brightness": return "criatura::Condicion::Luna({!r}, {!r})".format(*map(float, rango(c["range"], 0.0, 1.0)))
+    if que == "height": return "criatura::Condicion::Altura({}, {})".format(*rango(c["height"], -30000000, 30000000))
+    if que == "sky_darken": return "criatura::Condicion::Oscurecido({}, {})".format(*rango(c["darken"], 0, 15))
+    if que == "sky_brightness": return "criatura::Condicion::LuzCielo({}, {})".format(*rango(c["brightness"], 0, 15))
+    if que in ("block_range", "minimum_block_range"):
+        return f"criatura::Condicion::Cerca {{ bloques: {q(c.get('blocks'))}, fluidos: {q(c.get('fluids'))}, radio: {c['range']}, cuantos: {c.get('size', 1)} }}"
+    if que == "has_beehive": return f"criatura::Condicion::Colmena {{ distancia: {c['distance']}, miel: {c.get('honey_level', 5)} }}"
+    extra = c.get("continentalness") or c.get("mob_effect") or c.get("attribute") or ""
+    raise NoSe(f"{que} {extra}".strip())
+class NoSe(Exception): pass
+def R_(x): return json.dumps(x, ensure_ascii=False)
+def condiciones(c):
+    if "never" in json.dumps(c): raise NoSe("never")
+    return condicion(c)
 
-criaturas, dejadas, avisos = [], {}, set()
+criaturas, dejadas, avisos, nunca = [], {}, set(), []
 for i, o in sorted(tipos_.items()):
     c = clase_de(o)
     if not c or o.campos.get("categoria") == "MISC": continue
@@ -157,7 +160,7 @@ for i, o in sorted(tipos_.items()):
         if not (getattr(a[0], "que", "").startswith("Attributes.") and isinstance(a[1], (int, float))): continue
         atr_ = a[0].que.split(".")[1].lower()
         if atr_ in DE_TODOS or (plantilla != "wandering_trader" and atr_.startswith("attack_")): atributos["minecraft:" + atr_] = float(a[1])
-        else: avisos.add(f"atributo minecraft:{atr_}: la plantilla {plantilla} no lo tiene")
+        elif not (nada and atr_.startswith(("attack_", "tempt_"))): avisos.add(f"atributo minecraft:{atr_}: la plantilla {plantilla} no lo tiene")
     sonidos = {}
     for clave, m in (("ambient", "getAmbientSound"), ("hurt", "getHurtSound"), ("death", "getDeathSound")):
         if (q := metodo(mias, m)) and (s := sonido_de(llama(*q, Obj(c), tuple(Cosa("daño") for _ in tipos(q[2]))))): sonidos[clave] = s
@@ -167,21 +170,23 @@ for i, o in sorted(tipos_.items()):
     prob = next((v for t in codigo if "nextFloat" in t and (v := de_config(t, "fcmp")) is not None), None)
     vida = next((v for t in codigo if "setBaseValue" in t and "Attributes.MAX_HEALTH" in t and (v := de_config(t, "(?:f2d|i2d|invoke)")) is not None), None)
     trofeo = (prob, vida) if prob is not None and vida is not None else None
-    # Variantes: el orden y los ids de sus archivos; las condiciones, de su `bootstrap` en papel.
+    # Variantes: el orden, los ids y las condiciones, de sus archivos.
     fichas = {f"{ns}:{p.stem}": leer(p) for p in sorted((carry/f"data/{ns}/{nombre}_variant").glob("*.json"))}
-    R.variantes = {}
-    if fichas:
-        for k in propias:
-            q = [(n, d) for (n, d), t in P[k]["metodos"].items() if n == "bootstrap" and t and "BootstrapContext" in d]
-            llaves = {f for f, t in P[k]["campos"].items() if t == "Lnet/minecraft/resources/ResourceKey;"}
-            if q and llaves and k.rsplit("/", 1)[-1].lower().startswith(nombre.replace("_", "")): llama(k, *q[0], None, (Cosa("alta"),))
     variantes = []
     for v, f in sorted(fichas.items(), key=lambda x: (x[1].get("order", 0), x[0])):
-        sel = selectores(R.variantes.get(v)) if v in R.variantes else []
-        validos = [(cnd, pr) for cnd, pr in sel if cnd is not None and isinstance(pr, int)]
-        if not validos: avisos.add(f"variante {v}: su condición de aparición no se sabe expresar (no sale sola)")
+        sel = f.get("spawn_settings", {}).get("entity", f.get("spawn_conditions"))
+        # Sin ajustes propios vale el `fallback(0)` de su códec: sale siempre, con prioridad 0.
+        if sel is None: sel = [{"priority": 0}]
+        validos, faltan = [], []
+        for s in sel:
+            try: validos.append((condiciones(s.get("condition")), int(s.get("priority", 0))))
+            except NoSe as e:
+                if str(e) == "never": nunca.append(v)
+                else: faltan.append(str(e))
+        if not sel: nunca.append(v)
+        if faltan: avisos.add(f"variante {v}: {'en parte, ' if validos else ''}falta «{', '.join(faltan)}»")
         variantes.append({"id": v, "textura": f.get("texture"), "sale": validos})
-    if variantes and not any(x["sale"] for x in variantes): variantes[0]["sale"] = [("", 0)]; avisos.add(f"{i}: no se han leído las condiciones de sus variantes")
+    if variantes and not any(x["sale"] for x in variantes): variantes[0]["sale"] = [("criatura::Condicion::Todas(&[])", 0)]; avisos.add(f"{i}: no se han leído las condiciones de sus variantes")
     # Huevo y cubo: por el nombre del objeto, como los de Minecraft.
     objetos = {k for k in (f"{ns}:{nombre}_spawn_egg", f"{ns}:{nombre}_bucket") if (carry/f"assets/{ns}/items/{k.split(':')[1]}.json").is_file()}
     huevo = next((k for k in objetos if k.endswith("_egg")), ""); cubo = next((k for k in objetos if k.endswith("_bucket")), "") if nada else ""
@@ -243,24 +248,38 @@ def limpia(x, quien):
             return v[0] if len(v) == 1 else {"type": "minecraft:all_of", "terms": v}
         y["predicate"] = pred
     return y
+def extra(x, objeto=None):
+    """(objeto, mínimo, máximo) de cada `set_count` atado al trofeo; lo quita de la tabla."""
+    if isinstance(x, list):
+        sale = []
+        for y in list(x):
+            if isinstance(y, dict) and str(y.get("type", "")).endswith("set_count") and re.search(r'"trophy": true', json.dumps(y.get("condition", {}))) and objeto:
+                sale.append((objeto, *map(int, rango(y["count"], 0, 0)))); x.remove(y)
+            else: sale += extra(y, objeto)
+        return sale
+    if not isinstance(x, dict): return []
+    if str(x.get("type", "")).endswith(":item"): objeto = x.get("name", objeto)
+    return [s for v in x.values() for s in extra(v, objeto)]
+botin = {}
 for p in carry.glob("data/*/loot_table/**/*.json"):
     d = leer(p); quien = p.parent.name == "entities" and f"{p.relative_to(carry/'data').parts[0]}:{p.stem}" in mios
-    if (n := limpia(d, quien)) != d: escribir(p, n)
+    antes = json.dumps(d); q = extra(d)
+    if quien and q: botin[f"{p.relative_to(carry/'data').parts[0]}:{p.stem}"] = q
+    if (n := limpia(d, quien)) != d or antes != json.dumps(d): escribir(p, n)
 
-def R_(x): return json.dumps(x, ensure_ascii=False)
 def F(v): return ", ".join(repr(float(x)) for x in v)
 def variante(v):
-    sale = ", ".join(f"({pr}, {R_(cnd)})" for cnd, pr in v["sale"])
+    sale = ", ".join(f"({pr}, {cnd})" for cnd, pr in v["sale"])
     return f"criatura::Variante {{ id: {R_(v['id'])}, sale: &[{sale}] }}"
 if criaturas:
     filas = "".join(f"""            criatura::Criatura {{ id: {R_(c['id'])}, nada: {R_(c['nada'])}, tam: [{F(c['tam'][:2])}], tam_trofeo: [{F(c['tam_trofeo'][:2])}],
-                prob_trofeo: {float((c['trofeo'] or (0, 0))[0])}, vida_trofeo: {float((c['trofeo'] or (0, 0))[1])}, huevo: {R_(c['huevo'])}, cubo: {R_(c['cubo'])}, atributos: &[{", ".join(f"({R_(k)}, {float(v)})" for k, v in c['atributos'].items())}],
+                prob_trofeo: {float((c['trofeo'] or (0, 0))[0])}, vida_trofeo: {float((c['trofeo'] or (0, 0))[1])}, huevo: {R_(c['huevo'])}, cubo: {R_(c['cubo'])}, botin: &[{", ".join(f"({R_(o)}, {a}, {b})" for o, a, b in botin.get(c["id"], []))}], lejos: {64 if "WATER_AMBIENT" in str(c["categoria"]) else 128}.0, atributos: &[{", ".join(f"({R_(k)}, {float(v)})" for k, v in c['atributos'].items())}],
                 variantes: &[{", ".join(map(variante, c['variantes']))}] }},
 """ for c in criaturas)
     escribir(salida/"piezas/criatura.json", {"modulo": "criatura", "nombre": "Criatura", "cuenta": len(criaturas),
         "partes": "        static CRIATURAS: &[criatura::Criatura] = &[\n" + filas + "        ];\n        criatura::registrar(r, CRIATURAS);",
         "ganchos": {"entity_join_level": "criatura::llega(host, event)", "entity_size": "criatura::medida(host, event);",
-            "living_breathe": "criatura::respira(host, event);", "mob_spawn_position_check": "criatura::sitio(event);", "entity_interact": "criatura::tocar(host, event)",
+            "living_breathe": "criatura::respira(host, event);", "living_drops": "criatura::suelta(host, event)", "mob_despawn": "criatura::lejos(host, event);", "mob_spawn_position_check": "criatura::sitio(event);", "entity_interact": "criatura::tocar(host, event)",
             "living_entity_use_item_start": "criatura::no_bebe(host, event)"}})
-(salida/"criaturas.json").write_text(json.dumps({"criaturas": criaturas, "dejadas": dejadas, "avisos": sorted(avisos), "marcas": sorted(marcas), "entradas": sorted(entradas)}, ensure_ascii=False, indent=1))
+(salida/"criaturas.json").write_text(json.dumps({"criaturas": criaturas, "dejadas": dejadas, "nunca": nunca, "avisos": sorted(avisos), "marcas": sorted(marcas), "entradas": sorted(entradas)}, ensure_ascii=False, indent=1))
 print("criaturas:", len(criaturas), "variantes", sum(len(c["variantes"]) for c in criaturas), "apariciones", puestas, "cubos", sum(bool(c["cubo"]) for c in criaturas), "huevos", sum(bool(c["huevo"]) for c in criaturas), ("dejadas " + str(dejadas)) if dejadas else "")
